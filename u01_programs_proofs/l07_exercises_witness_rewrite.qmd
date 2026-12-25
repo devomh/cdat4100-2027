@@ -1,0 +1,593 @@
+---
+title: "For Every, There Is: A Witness, and Equals for Equals: exercises"
+unit: "I"
+lesson: 7
+type: exercises
+tags: [for every, there is, witness, equality, rewriting]
+difficulty: introductory
+lean-project: l07_lab_witness_rewrite
+---
+
+# For Every, There Is: A Witness, and Equals for Equals: exercises
+
+> **Concept page:** [For Every, There Is: A Witness, and Equals for Equals](l07_concept_witness_rewrite.qmd). Read it first.
+
+Answer each exercise on paper first. Then run your answer: write it in `Scratch.lean`, in the lab's folder,
+`l07_lab_witness_rewrite`, and run `lake lean Scratch.lean` there. The
+[setup of the lab](l07_lab_witness_rewrite.md#get-the-project-and-build-it) says how to get the folder. The file starts with this line, once:
+
+```lean
+import Totals
+```
+
+When an exercise asks for a proof, write it in steps, with the tactics of lessons 05 to 07: `intro`, `exact`, `apply`, `constructor` and
+`have`; `exfalso`, `contradiction`, `left`, `right` and `cases`; `exists`, `obtain` and `rw`. To type the new symbols, see
+[section 2 of the concept page](l07_concept_witness_rewrite.qmd#c2-witness) for `∃` and [section 3 of the concept page](l07_concept_witness_rewrite.qmd#c3-back) for `←`.
+In every exercise, `P` and `Q` are any properties of numbers, `Nat → Prop`.
+
+## For every
+
+#### Exercise 1 (Basic)
+
+**For every number.**
+
+Prove each statement in steps.
+
+**(a)** `(∀ x, P x) → (∀ x, Q x) → ∀ x, P x ∧ Q x`
+
+First, on paper: `intro hp hq x` takes in three things. What is each one, and what is left to prove?
+
+**(b)** `(∀ x, P x ∧ Q x) → ∀ x, Q x`
+
+::: {.solucion}
+**Answer:** in (a), `hp` and `hq` are hypotheses, claims about every number; `x` is a number; `P x ∧ Q x` is left. The two proofs:
+
+```lean
+theorem ex1_a (P Q : Nat → Prop) :
+    (∀ x, P x) → (∀ x, Q x) → ∀ x, P x ∧ Q x := by
+  intro hp hq x
+  constructor
+  · exact hp x
+  · exact hq x
+
+theorem ex1_b (P Q : Nat → Prop) : (∀ x, P x ∧ Q x) → ∀ x, Q x := by
+  intro h x
+  exact (h x).2
+```
+
+**(a)** The statement has two arrows and then a `∀`, and `intro` takes in one thing for each:
+
+- `hp : ∀ x, P x` says that every number has `P`;
+- `hq : ∀ x, Q x` says that every number has `Q`;
+- `x : Nat` is a number, and nothing else is known about it.
+
+`constructor` turns `P x ∧ Q x` into two goals, `P x` and then `Q x`. A claim about every number, given `x`, is a proof about `x`:
+`hp x` proves `P x`, and `hq x` proves `Q x`. The two claims are used for the same number.
+
+`exact hp` does not close the goal `P x`: `hp` is about every number, and the goal is about one. Give it the number.
+
+**(b)** Here one hypothesis gives a pair for each number. `h x` proves `P x ∧ Q x`, and `(h x).2` is its second part, a proof of `Q x`.
+
+`h.2` is refused: `h` is not a pair until it is given a number. The parentheses in `(h x).2` say that the number goes first.
+[Section 1 of the concept page](l07_concept_witness_rewrite.qmd#c1-take) takes in a number in the same way.
+:::
+
+## There is
+
+#### Exercise 2 (Basic)
+
+**Find one.**
+
+For each statement, find a witness on paper, and then write the proof.
+
+**(a)** `∃ n : Nat, n * n = 49`
+
+**(b)** `∃ i : Nat, lookup [4, 7] i = none`
+
+**(c)** `∃ xs : List Nat, sort4 xs ≠ xs`
+
+**(d)** In which of the three is there more than one witness?
+
+::: {.solucion}
+**Answer:** (a) 7; (b) 2; (c) a list such as `[2, 1]`; (d) in (b) and in (c). The proofs:
+
+```lean
+theorem ex2_a : ∃ n : Nat, n * n = 49 := by
+  exists 7
+
+theorem ex2_b : ∃ i : Nat, lookup [4, 7] i = none := by
+  exists 2
+
+theorem ex2_c : ∃ xs : List Nat, sort4 xs ≠ xs := by
+  exists [2, 1]
+```
+
+**(a)** $7 \cdot 7 = 49$.
+
+**(b)** The products of `[4, 7]` are at the positions 0 and 1, so 2 is the first position past the end. The witness 1 does not fit: at
+position 1 is the last product, and `lookup [4, 7] 1` is `some 7`.
+
+**(c)** The witness is a list here, because the statement says `∃ xs : List Nat`. `sort4` puts a list in order and loses the repeated values. So
+a list that is not ordered fits, such as `[2, 1]`, which gives `[1, 2]`; and so does a list with a repeated value, such as `[3, 3]`, which gives `[3]`.
+
+In all three, `exists` closes the goal by computing. Another step after it is an error, because no goal is left.
+
+**(d)** In (b), every number from 2 on is a witness. In (c), many lists are. In (a), only 7 is: a smaller number has a smaller square, and a
+larger number a larger one.
+:::
+
+#### Exercise 3 (Intermediate)
+
+**One number with both.**
+
+**(a)** Prove in steps:
+
+```{.lean .norun}
+(∃ x, P x ∧ Q x) → (∃ x, P x) ∧ (∃ x, Q x)
+```
+
+**(b)** With `h : ∀ x, P x → Q (x + 3)` at hand, prove in steps:
+
+```{.lean .norun}
+(∃ x, P x) → ∃ x, Q (x + 1)
+```
+
+**(c)** Does the implication of (a) go back? Read `P x` as "`x` is 2" and `Q x` as "`x` is 3".
+
+::: {.solucion}
+**Answer:** (a) and (b) are proved below; in (b) the witness is `x + 2`. In (c), no: the implication does not go back.
+
+```lean
+theorem ex3_a (P Q : Nat → Prop) :
+    (∃ x, P x ∧ Q x) → (∃ x, P x) ∧ (∃ x, Q x) := by
+  intro h
+  obtain ⟨x, hx⟩ := h
+  constructor
+  · exists x
+    exact hx.1
+  · exists x
+    exact hx.2
+
+theorem ex3_b (P Q : Nat → Prop) (h : ∀ x, P x → Q (x + 3)) :
+    (∃ x, P x) → ∃ x, Q (x + 1) := by
+  intro hp
+  obtain ⟨x, hx⟩ := hp
+  exists x + 2
+  exact h x hx
+```
+
+**(a)** One `obtain`, before `constructor`, gives a number `x` and `hx : P x ∧ Q x`. The same `x` serves for both parts: `hx.1` proves
+`P x`, and `hx.2` proves `Q x`.
+
+**(b)** `obtain` gives `x` and `hx : P x`, and the rule gives `h x hx : Q (x + 3)`. The goal asks for `Q` of the witness plus 1, so
+the number that is 1 less than `x + 3` fits. After `exists x + 2` the goal is `Q (x + 2 + 1)`, and for Lean `x + 2 + 1` and `x + 3` are
+the same, by computing.
+
+With `exists x + 3`, the goal is `Q (x + 3 + 1)`, and the rule does not give that.
+
+**(c)** With this reading, `(∃ x, P x) ∧ (∃ x, Q x)` holds: some number is 2, and some number is 3. But `∃ x, P x ∧ Q x` fails: no
+number is both. The name `x` in the two parts is not the same number. Each `∃` has its own witness, and the two need not be equal.
+:::
+
+#### Exercise 4 (Intermediate)
+
+**For each one, or for all.**
+
+Three claims:
+
+1. `∀ a : Nat, ∃ c : Nat, c = a + a`
+2. `∃ c : Nat, ∀ a : Nat, c = a + a`
+3. `∃ xs : List Nat, ∀ i : Nat, lookup xs i = none`
+
+**(a)** Say each claim in words, with "each" or "all".
+
+**(b)** Which claims hold?
+
+**(c)** Prove in Lean the ones that hold. For one that fails, say in words why no witness serves.
+
+::: {.solucion}
+**Answer:** (1) holds, (2) fails, (3) holds.
+
+**(a)** In words:
+
+- **(1)** each number has a double;
+- **(2)** there is one number that is the double of all numbers;
+- **(3)** there is a shelf that has no product at any position: one shelf, for all positions.
+
+**(b), (c)** The proofs of (1) and (3):
+
+```lean
+theorem ex4_1 : ∀ a : Nat, ∃ c : Nat, c = a + a := by
+  intro a
+  exists a + a
+
+theorem ex4_3 : ∃ xs : List Nat, ∀ i : Nat, lookup xs i = none := by
+  exists []
+  intro i
+  exact rfl
+```
+
+In (1), `a` is taken in first, and the witness `a + a` depends on it. With the lines exchanged, `exists a + a` comes before `intro a`, and Lean
+refuses it: the goal still begins with `∀`, and there is no `a` yet.
+
+In (3), the witness goes first, and it is the empty shelf. After `exists []` the goal begins with `∀`, and `intro i` goes on. For any `i`,
+`lookup [] i` is `none`, by computing.
+
+**(2)** fails. One number `c` would have to be the double of all numbers: for $a = 0$ it would have to be 0, and for $a = 1$ it would have to be 2.
+No number is both.
+
+**(1)** holds and **(2)** fails, so "one for each" does not give "one for all". But the order of (2) is not wrong by itself: (3) has it too, and there one
+witness does serve for all. [Section 2 of the concept page](l07_concept_witness_rewrite.qmd#c2-order) compares the two orders.
+:::
+
+## Rewriting
+
+#### Exercise 5 (Basic)
+
+**What does each rewrite leave?**
+
+`h : a = b` and `k : b = c` are at hand, and the goal is `a + a = c + a`. Start from that goal each time.
+
+**(a)** What does `rw [h]` leave?
+
+**(b)** And `rw [← k]`?
+
+**(c)** And `rw [k]`?
+
+**(d)** Finish the proof from (a), and from (b), with one more rewrite each.
+
+::: {.solucion}
+**Answer:** (a) `b + b = c + b`. (b) `a + a = b + a`. (c) Nothing: Lean refuses the step. (d) `rw [k]` after (a), and `rw [h]` after (b).
+
+These are the two proofs, with the goal after each line:
+
+```{.lean .goals}
+theorem ex5_a (a b c : Nat) (h : a = b) (k : b = c) : a + a = c + a := by
+  rw [h]
+  rw [k]
+
+theorem ex5_b (a b c : Nat) (h : a = b) (k : b = c) : a + a = c + a := by
+  rw [← k]
+  rw [h]
+```
+
+~~~text
+after line 2:
+a b c : Nat
+h : a = b
+k : b = c
+⊢ b + b = c + b
+
+after line 3:
+no goals
+
+after line 6:
+a b c : Nat
+h : a = b
+k : b = c
+⊢ a + a = b + a
+
+after line 7:
+no goals
+~~~
+
+**(a)** `h` says `a = b`, so `rw [h]` replaces each `a` by `b`. There are three, two on the left and one on the right, and all of them change.
+
+**(b)** The arrow says that the equality is used from right to left: `k` says `b = c`, so `rw [← k]` replaces each `c` by `b`. It does not
+exchange the two sides of the goal.
+
+**(c)** `rw [k]` looks for a `b` in the goal, to replace it by `c`, and `a + a = c + a` has no `b`. Lean stops with "Did not find an occurrence of the
+pattern". It does not change the `c` into `b`: that is `rw [← k]`.
+
+**(d)** After (a), `rw [k]` makes both sides `c + c`, and `rw` closes the goal, an equality with the same expression on both sides. `rw [← k]`
+serves too: both sides become `b + b`. After (b), `rw [h]` makes both sides `b + b`, and `rw [← h]` makes both `a + a`.
+
+The step refused in (c) serves after (a), when the goal has a `b`.
+:::
+
+#### Exercise 6 (Intermediate)
+
+**Rewrite with what you know of total.**
+
+Prove each statement in steps.
+
+**(a)** `total (x :: y :: xs) = x + y + total xs`
+
+The library's `Nat.add_assoc` says `n + m + k = n + (m + k)`.
+
+**(b)** With `h : total xs = total ys` at hand:
+
+```{.lean .norun}
+total (x :: xs) ≤ b → total (x :: ys) ≤ b
+```
+
+Rewrite the hypothesis first.
+
+::: {.solucion}
+**Answer:** (a) `total_next` twice, and then `Nat.add_assoc`. (b) `total_next` and `h` in the hypothesis, and `total_next` in the goal.
+
+```{.lean .goals}
+theorem ex6_a (x y : Nat) (xs : List Nat) :
+    total (x :: y :: xs) = x + y + total xs := by
+  rw [total_next]
+  rw [total_next]
+  rw [Nat.add_assoc]
+
+theorem ex6_b (x b : Nat) (xs ys : List Nat) (h : total xs = total ys) :
+    total (x :: xs) ≤ b → total (x :: ys) ≤ b := by
+  intro hx
+  rw [total_next, h] at hx
+  rw [total_next]
+  exact hx
+```
+
+~~~text
+after line 2:
+x y : Nat
+xs : List Nat
+⊢ total (x :: y :: xs) = x + y + total xs
+
+after line 3:
+x y : Nat
+xs : List Nat
+⊢ x + total (y :: xs) = x + y + total xs
+
+after line 4:
+x y : Nat
+xs : List Nat
+⊢ x + (y + total xs) = x + y + total xs
+
+after line 5:
+no goals
+
+after line 8:
+x b : Nat
+xs ys : List Nat
+h : total xs = total ys
+⊢ total (x :: xs) ≤ b → total (x :: ys) ≤ b
+
+after line 9:
+x b : Nat
+xs ys : List Nat
+h : total xs = total ys
+hx : total (x :: xs) ≤ b
+⊢ total (x :: ys) ≤ b
+
+after line 10:
+x b : Nat
+xs ys : List Nat
+h : total xs = total ys
+hx : x + total ys ≤ b
+⊢ total (x :: ys) ≤ b
+
+after line 11:
+x b : Nat
+xs ys : List Nat
+h : total xs = total ys
+hx : x + total ys ≤ b
+⊢ x + total ys ≤ b
+
+after line 12:
+no goals
+~~~
+
+**(a)** The two rewrites with `total_next` take out `x` and then `y`, and the left side is `x + (y + total xs)`. The right side,
+`x + y + total xs`, adds the same three numbers with the parentheses in the other place. `rw [Nat.add_assoc]` changes the right side: it moves the
+parentheses there, and the two sides are the same. `rw [← Nat.add_assoc]` changes the left side instead, and closes the goal too.
+
+`Nat.add_comm` does not do that: it exchanges the two numbers of a sum. Here it leaves `y + total xs + x = x + y + total xs`.
+
+**(b)** `rw [total_next, h] at hx` is two rewrites in one step, from left to right. The left side of `hx` is first `x + total xs`, and then `x + total ys`.
+The goal is rewritten with `total_next` too, and then it is what `hx` says.
+
+The order counts. `rw [h] at hx` as the first step is refused: `hx` has `total (x :: xs)`, and no `total xs` to replace. `total_next` makes it appear.
+[Section 3 of the concept page](l07_concept_witness_rewrite.qmd#c3-fact) rewrites with `total_next` in the same way.
+:::
+
+## Proofs that stop
+
+#### Exercise 7 (Advanced)
+
+**Three proofs that stop.**
+
+Lean refuses each of these proofs, and its message is below each one.
+
+**(1)**
+
+```{.lean .fails}
+theorem stop1 : ∃ xs : List Nat, total xs = 6 ∧ sort4 xs = xs := by
+  exists [3, 3]
+```
+
+~~~text
+unsolved goals
+⊢ total [3, 3] = 6 ∧ sort4 [3, 3] = [3, 3]
+~~~
+
+**(2)**
+
+```{.lean .fails}
+theorem stop2 (x y : Nat) (xs : List Nat) (h : total xs = y) :
+    total (x :: xs) = x + y := by
+  rw [h]
+```
+
+~~~text
+Tactic `rewrite` failed: Did not find an occurrence of the pattern
+  total xs
+in the target expression
+  total (x :: xs) = x + y
+
+x y : Nat
+xs : List Nat
+h : total xs = y
+⊢ total (x :: xs) = x + y
+~~~
+
+**(3)**
+
+```{.lean .fails}
+theorem stop3 (P : Nat → Prop) : (∃ x, P x) → P 3 := by
+  intro h
+  obtain ⟨x, hx⟩ := h
+  exact hx
+```
+
+~~~text
+Type mismatch
+  hx
+has type
+  P x
+but is expected to have type
+  P 3
+~~~
+
+For each one: is the statement true? If it is, which step has to change, or is missing? Repair the proof. If it is false, give the case that shows it.
+
+::: {.solucion}
+**Answer:** (1) is true: the witness does not fit. (2) is true: the goal does not have the left side of `h` yet. (3) is false.
+
+The repairs of (1) and (2):
+
+```lean
+theorem done1 : ∃ xs : List Nat, total xs = 6 ∧ sort4 xs = xs := by
+  exists [1, 2, 3]
+
+theorem done2 (x y : Nat) (xs : List Nat) (h : total xs = y) :
+    total (x :: xs) = x + y := by
+  rw [total_next]
+  rw [h]
+```
+
+**(1)** `[3, 3]` costs 6, so the first part of the goal holds. The second does not: `sort4` loses a 3, and `sort4 [3, 3]` is `[3]`. The open goal is false,
+but it is about `[3, 3]`. The statement asks for some list, and another one fits: `[1, 2, 3]`, or `[6]`. Each costs 6, is
+ordered and has no repeated value.
+
+**(2)** `h` speaks of `total xs`, and the goal of `total (x :: xs)`. `rw [total_next]` goes first: the goal becomes `x + total xs = x + y`, which has the left
+side of `h`.
+
+There is another way. `rw [← h]` replaces `y` by `total xs`, and the goal becomes `total (x :: xs) = x + total xs`. That is `total_next`, and
+`exact total_next x xs` closes it.
+
+`exact h` is not a repair: `h` is about `total xs`, and the goal is about `total (x :: xs)`.
+
+**(3)** `obtain` gives a number `x` with `P x`, and nothing says that it is 3. That the goal speaks of 3 does not make 3 the witness. For the case, read `P x` as
+"`x` is 5": there is a number with `P`, and `P 3` does not hold. The statement is false, so no step repairs the proof.
+:::
+
+## In another place
+
+#### Exercise 8 (Advanced)
+
+**Copies of every server.**
+
+A company keeps copies of its servers on disks. `Copy : Nat → Nat → Prop` is a property of two numbers: `Copy d s` says that disk `d` has a good
+copy of server `s`. These are three conclusions from its reports:
+
+1. "Every server has a good copy on some disk. So there is a disk with a good copy of every server."
+2. "There is a disk with a good copy of every server. So every server has a good copy on some disk."
+3. "We restored server 3 from disk 2, and it worked. So every server has a good copy."
+
+**(a)** Write in Lean the two sentences of (1).
+
+**(b)** Judge (1) and (2). Prove in Lean what follows; for what does not follow, give a case.
+
+**(c)** Judge (3). What does the test prove, written with `∃`? What would the conclusion need? And if disk 2 had failed, would the conclusion be refuted?
+
+::: {.solucion}
+**Answer:** (1) does not follow, (2) follows, (3) does not follow.
+
+**(a)** The first sentence is `∀ s, ∃ d, Copy d s`: one disk for each server. The second is `∃ d, ∀ s, Copy d s`: one disk for all of them.
+
+**(b)** **(1)** does not follow. For the case, read `Copy d s` as `d = s`: disk `d` has the copy of server `d`, and of no other. Every server has a disk, and no
+disk has them all. Two of each are enough to see it: two servers and two disks, each disk with the copy of one server. The error is to read "some disk" as one
+and the same disk for every server.
+
+**(2)** follows. One disk for all of them serves for each one:
+
+```lean
+theorem one_disk (Copy : Nat → Nat → Prop) :
+    (∃ d, ∀ s, Copy d s) → ∀ s, ∃ d, Copy d s := by
+  intro h s
+  obtain ⟨d, hd⟩ := h
+  exists d
+  exact hd s
+```
+
+`obtain` gives the disk `d` and `hd : ∀ s, Copy d s`. The witness is that `d`, whatever the server `s` is, and `hd s` proves `Copy d s`.
+
+**(c)** **(3)** does not follow. The test proves `∃ s, ∃ d, Copy d s`, with the witnesses 3, the server, and 2, the disk. It also proves
+`∃ d, Copy d 3`, which says more, since it keeps the server. The strongest sentence names both: `Copy 2 3`, disk 2 has a good copy of server 3.
+
+The conclusion is `∀ s, ∃ d, Copy d s`, and it needs a disk for each server; the test says nothing about server 4. One witness proves "there is", not "for every", as in
+[section 2 of the concept page](l07_concept_witness_rewrite.qmd#c2-tests).
+
+A failure of disk 2 would not refute the conclusion: server 3 may have a good copy on another disk. What refutes it is one server for which every disk fails.
+:::
+
+## Special cases and common errors
+
+**The hypothesis is right, and the goal is still open.** Lean refuses the next proof:
+
+:::: {.error-comun}
+**Incorrect:** "After `rw [h] at ha`, the hypothesis says what the goal asks, so the proof is finished."
+
+```{.lean .fails}
+theorem not_done (P : Nat → Prop) (a b : Nat) (h : a = b)
+    (ha : P a) : P b := by
+  rw [h] at ha
+```
+
+~~~text
+unsolved goals
+P : Nat → Prop
+a b : Nat
+h : a = b
+ha : P b
+⊢ P b
+~~~
+
+`ha` is now a proof of `P b`, and the goal `P b` is still open. `rw` closes an equality with the same expression on both sides; it does not look at
+what is at hand.
+
+**Correct:** give the hypothesis to the goal, with `exact ha`:
+
+```{.lean .norun}
+theorem not_done (P : Nat → Prop) (a b : Nat) (h : a = b)
+    (ha : P a) : P b := by
+  rw [h] at ha
+  exact ha
+```
+::::
+
+**A "for every" has nothing to open.** Lean refuses the next proof too:
+
+:::: {.error-comun}
+**Incorrect:** "`h` is about numbers, so `obtain` takes a number out of it."
+
+```{.lean .fails}
+theorem open_every (P : Nat → Prop) (h : ∀ x, P x) : P 3 := by
+  obtain ⟨x, hx⟩ := h
+```
+
+~~~text
+Tactic `rcases` failed: `h : ∀ (x : Nat), P x` is not an inductive datatype
+~~~
+
+`h` holds no witness that could be taken out: it asks you for a number. (`rcases` is the name that Lean uses inside `obtain`.)
+
+**Correct:** give `h` the number of the goal. `h 3` is the proof:
+
+```{.lean .norun}
+theorem open_every (P : Nat → Prop) (h : ∀ x, P x) : P 3 := by
+  exact h 3
+```
+::::
+
+**A pair opens too.** `obtain` opens a pair `p ∧ q` as well, and gives names to its two parts:
+
+```lean
+theorem open_a_pair (p q : Prop) (h : p ∧ q) : q := by
+  obtain ⟨hp, hq⟩ := h
+  exact hq
+```

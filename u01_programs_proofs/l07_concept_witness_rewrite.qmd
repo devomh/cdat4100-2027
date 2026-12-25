@@ -1,0 +1,600 @@
+---
+title: "For Every, There Is: A Witness, and Equals for Equals"
+unit: "I"
+lesson: 7
+type: concept
+tags: [Lean 4, for every, there is, witness, exists, obtain, rw, rewriting]
+difficulty: introductory
+duration: "55 mins"
+lean-project: l07_lab_witness_rewrite
+---
+
+## Learning objectives
+
+By the end of this lesson you will be able to:
+
+- **Prove** with "for every" and "there is": (a) prove a claim about every value, with `intro`; (b) prove that there is a value, with a witness and `exists`. *(Apply)*
+- **Use** a "there is" that is at hand: (a) open it with `obtain`; (b) make a new witness from the one that it gives. *(Apply)*
+- **Rewrite** with an equality: (a) in the goal, in either direction, with a hypothesis or a fact; (b) in a hypothesis, with `at`. *(Apply)*
+- **Diagnose** a proof that stops: (a) a witness that does not fit; (b) a rewrite that finds nothing to replace. *(Analyze)*
+- **Distinguish** claims that sound alike: (a) "for each one there is one" and "there is one for all"; (b) what a passed test proves and what a claim about every input needs. *(Analyze)*
+
+> **Where this sits:** [Lesson 06](l06_concept_negation_disjunction.qmd) used a claim about every list, and refuted it with one case. This lesson proves such claims, proves that there is a case, and replaces equals by equals. Lesson 08 goes on to induction.
+
+> **Practice:** [Lab 3, first half](l07_lab_witness_rewrite.md) · [Exercises with solutions](l07_exercises_witness_rewrite.qmd)
+
+> **Before, during and after the class.** Before the class, run `git pull` in the clone that you made in lesson 01. The class goes through sections 1 to 3, and then the lab up to its Exercise 2. The rest is for later: **To read later**,
+> the common errors, the frequent question, the lab's Exercises 3 and 4 and the exercise page.
+
+## Why this matters {#why-this-matters}
+
+**Lesson 06's test asks whether the answer is a permutation of the list. `sort4` failed it with `[4, 2, 4]`, and lesson 06 proved from it that `sort4` does not give a permutation of every list. But `sort4` passed the test with `[3, 1, 2]`. What does a passed test prove? Write the statement in words, as strong as you can defend.**
+
+Keep your sentence. A passed test does prove something, and it is less than it seems.
+
+To say exactly what, you need two kinds of statement: "for every list" and "there is a list". Section 1 proves the first kind and section 2 the second, and the end of section 2 comes back to your sentence. Section 3 is about another step: putting one thing in the place of another that is equal to it.
+
+## 1. For every: take one in
+
+### Take in any number {#c1-take}
+
+First, a place to run the code of this page. The `git pull` brought the folder `l07_lab_witness_rewrite`. In that folder make a new `Scratch.lean`, with this first line:
+
+```lean
+import Totals
+```
+
+As before, run it with `lake lean Scratch.lean`. The module `Totals` has functions that you know from lessons 01 to 04, `total`, `lookup`, `sort2` and `sort4`, and the fact `total_next`.
+
+Here is a claim about orders, which are lists of prices: an order with one product costs the price of that product. A test with the price 3 says it for 3, and for no other price. How do you prove it for every price, when you cannot try them all?
+
+**Take in one number, of which you know nothing, and prove the claim for it.** The step is `intro x`:
+
+```{.lean .goals}
+theorem single : ∀ x : Nat, total [x] = x := by
+  intro x
+  exact rfl
+```
+
+~~~text
+after line 2:
+x : Nat
+⊢ total [x] = x
+
+after line 3:
+no goals
+~~~
+
+After `intro x` there is an `x : Nat` at hand. It is a number and not a hypothesis: no line says which number it is, or anything else about it. The goal is now about that `x`. Lean computes both sides to the same expression, with `x` in it, and `exact rfl` closes the goal.
+
+Since the proof used nothing about `x`, it serves for 3, for 0 and for every other number. That is why proving the claim for `x` proves it for all.
+
+In lesson 04 the values went before the colon, as arguments: `theorem single (x : Nat) : total [x] = x`. With `∀` they are in the statement, and `intro` takes them in. The two forms say the same.
+
+### A property, and a rule for every number {#c1-property}
+
+In lesson 04, `p` stood for any proposition. Now let `P` stand for any **property** of a number, such as "is at most 10". A property gives a proposition for each number, so its type is `P : Nat → Prop`. **`P 3` is the proposition "3 has the property", and `P x` says the same of `x`.** If `P` is "is at most 10", then `P 3` says that 3 is at most 10, which is true, and `P 12` says that 12 is at most 10, which is false.
+
+Suppose now that every number has `P`, and that there is a rule: for every `x`, if `x` has `P`, then `x` has `Q`. Then every number has `Q`:
+
+```{.lean .goals}
+theorem rule_for_all (P Q : Nat → Prop) (hp : ∀ x, P x)
+    (h : ∀ x, P x → Q x) : ∀ x, Q x := by
+  intro x
+  apply h
+  exact hp x
+```
+
+~~~text
+after line 2:
+P Q : Nat → Prop
+hp : ∀ (x : Nat), P x
+h : ∀ (x : Nat), P x → Q x
+⊢ ∀ (x : Nat), Q x
+
+after line 3:
+P Q : Nat → Prop
+hp : ∀ (x : Nat), P x
+h : ∀ (x : Nat), P x → Q x
+x : Nat
+⊢ Q x
+
+after line 4:
+P Q : Nat → Prop
+hp : ∀ (x : Nat), P x
+h : ∀ (x : Nat), P x → Q x
+x : Nat
+⊢ P x
+
+after line 5:
+no goals
+~~~
+
+The goal begins with "for every", so `intro x` goes first. The goal is then `Q x`, and `h` is a rule that ends in `Q` of a number: `apply h` goes back from `Q x` to `P x`. You need not write the `x` there: Lean finds it in the goal `Q x`, and `apply h x` does the same. The last step uses `hp`, a claim about every number, for this one: `exact` asks for a proof of `P x`, and that is `hp x`, not `hp` alone. In the same way, `h [3, 4]` was a proof about `[3, 4]` in lesson 06.
+
+Lean prints `∀ x, P x` with the type that it found for `x`: `∀ (x : Nat), P x`. It is the same statement.
+
+So there are two sides to "for every". When it is the goal, you take in a number that you do not choose. When it is at hand, you choose the number, and you give it.
+
+## 2. There is: give one, or open one
+
+### Give one {#c2-witness}
+
+In lesson 03's lab a shelf was a list of units in stock, and `lookup xs i` gave the units of product `i` on the shelf `xs`. Is there a product with 8 units on the shelf `[5, 0, 8]`? Products 0, 1 and 2 have 5, 0 and 8 units. So the answer is yes, and to convince somebody you name the product: product 2.
+
+"There is an `x` with `P x`" is written `∃ x, P x`, and mathematics uses the same sign, $\exists$. With Lean's extension you type `\ex` for `∃`. **To prove `∃ x, P x`, give one value, the witness, and prove what is said of it.** The step is `exists`, with the witness after it:
+
+```{.lean .goals}
+theorem on_shelf : ∃ i : Nat, lookup [5, 0, 8] i = some 8 := by
+  exists 2
+```
+
+~~~text
+after line 2:
+no goals
+~~~
+
+`exists 2` puts 2 in the place of `i`. What is left to prove is `lookup [5, 0, 8] 2 = some 8`: there is a product 2, and it has 8 units. Lean closes that by computing, so no goal remains.
+
+`exists` closes what is left when it can be computed, as here, or when it is already at hand. If not, it stays as the goal, and you go on.
+
+As a term, the proof is a pair:
+
+```lean
+theorem on_shelf_term : ∃ i : Nat, lookup [5, 0, 8] i = some 8 :=
+  ⟨2, rfl⟩
+```
+
+You have written such pairs since lesson 04, for `p ∧ q`, with `\<` and `\>` for the angle brackets. There, both parts are proofs. **Here the first part is a number, the witness, and the second is a proof of what is said of that number.**
+
+### A witness that does not fit {#c2-misfit}
+
+What if you give another product? The next block fails:
+
+```{.lean .fails}
+theorem on_shelf_one : ∃ i : Nat, lookup [5, 0, 8] i = some 8 := by
+  exists 1
+```
+
+~~~text
+unsolved goals
+⊢ lookup [5, 0, 8] 1 = some 8
+~~~
+
+Lean took the step: `exists 1` gives a number, and a number is what was asked for. Then Lean asks for the proof. What stays open says that product 1 has 8 units. It has 0, so nobody can prove that goal.
+
+This is a wrong turn, as in lesson 05: Lean accepts a step that fits the goal, even when the goal it leaves cannot be proved. The statement is still true, as `exists 2` showed. **When the goal that a witness leaves is false, go back: another witness may fit.**
+
+One witness that fails says nothing about the others. To say that *no* product has 8 units, you would need a proof about every product.
+
+### Open one, and give the next {#c2-open}
+
+Now the "there is" is not the goal, but at hand. Somebody proved `∃ x, P x`, and you want to use it. There is a number with `P`, but which one? The statement does not say. What you can do is open it:
+
+```{.lean .norun}
+obtain ⟨x, hx⟩ := hp
+```
+
+**With `hp : ∃ x, P x` at hand, this step gives a number `x` and `hx : P x`, what is known of it.** You do not choose the number. You choose only the two names.
+
+Here is a use. Some number has `P`; and if a number `x` has `P`, then its double, `x + x`, has `Q`. So some number has `Q`:
+
+```{.lean .goals}
+theorem the_double (P Q : Nat → Prop) (h : ∀ x, P x → Q (x + x)) :
+    (∃ x, P x) → ∃ y, Q y := by
+  intro hp
+  obtain ⟨x, hx⟩ := hp
+  exists x + x
+  exact h x hx
+```
+
+~~~text
+after line 2:
+P Q : Nat → Prop
+h : ∀ (x : Nat), P x → Q (x + x)
+⊢ (∃ x, P x) → ∃ y, Q y
+
+after line 3:
+P Q : Nat → Prop
+h : ∀ (x : Nat), P x → Q (x + x)
+hp : ∃ x, P x
+⊢ ∃ y, Q y
+
+after line 4:
+P Q : Nat → Prop
+h : ∀ (x : Nat), P x → Q (x + x)
+x : Nat
+hx : P x
+⊢ ∃ y, Q y
+
+after line 5:
+P Q : Nat → Prop
+h : ∀ (x : Nat), P x → Q (x + x)
+x : Nat
+hx : P x
+⊢ Q (x + x)
+
+after line 6:
+no goals
+~~~
+
+`intro hp` takes in the first claim. After `obtain`, `hp` is gone, and `x` and `hx` are at hand in its place. Now the goal asks for a witness, and you have one number. Does `x` serve? Nobody knows whether `x` itself has `Q`: with `exists x` the goal would be `Q x`, and nothing at hand gives it. What the rule `h` gives is `Q (x + x)`. **So the witness is `x + x`, an expression made from the number that `obtain` gave.** Then `h x hx` proves what is left: the rule, for this number, with the proof that it has `P`.
+
+The order of the steps matters. Before `obtain` there is no `x` to give.
+
+### One for each, or one for all? {#c2-order}
+
+Two people talk about orders and budgets. One says: "each order has a budget that it fits". The other says: "there is one budget that every order fits". Do they say the same?
+
+The first statement begins with "for every", so its proof takes in an order `xs` first. Then it needs a budget for that order, and the order's own total serves:
+
+```{.lean .goals}
+theorem each_has_one : ∀ xs : List Nat, ∃ b : Nat, total xs ≤ b := by
+  intro xs
+  exists total xs
+  exact Nat.le_refl (total xs)
+```
+
+~~~text
+after line 2:
+xs : List Nat
+⊢ ∃ b, total xs ≤ b
+
+after line 3:
+xs : List Nat
+⊢ total xs ≤ total xs
+
+after line 4:
+no goals
+~~~
+
+The witness was given after `xs` was taken in, and it uses `xs`: another order gets another budget. The goal that `exists` leaves says that a number is at most itself. The library has that fact, `Nat.le_refl`, and it closes the goal.
+
+The second statement puts "there is" first. In lesson 06 the budget 10 failed: the order `[8, 5]` costs more. The budget 13 lets that order in, and has the same trouble with another one. Whatever the budget `b`, the order `[b + 1]`, with one product, costs one more than `b`. The module `Totals` has that fact with the name `one_over`: `one_over b` proves `¬ total [b + 1] ≤ b`. So no budget serves for every order:
+
+```{.lean .goals}
+theorem none_for_all : ¬ ∃ b : Nat, ∀ xs : List Nat, total xs ≤ b := by
+  intro h
+  obtain ⟨b, hb⟩ := h
+  apply one_over b
+  exact hb [b + 1]
+```
+
+~~~text
+after line 2:
+h : ∃ b, ∀ (xs : List Nat), total xs ≤ b
+⊢ False
+
+after line 3:
+b : Nat
+hb : ∀ (xs : List Nat), total xs ≤ b
+⊢ False
+
+after line 4:
+b : Nat
+hb : ∀ (xs : List Nat), total xs ≤ b
+⊢ total [b + 1] ≤ b
+
+after line 5:
+no goals
+~~~
+
+Take in the claim, and open it: it gives a budget `b`, and `hb`, which says that every order fits `b`. The goal is `False`, so `apply one_over b` leaves what `one_over b` denies, that `[b + 1]` fits. But `hb` says that of every order, and `hb [b + 1]` says it of this one. The budget that the claim gives breaks on that order.
+
+::: {.callout-important title="The order of the two decides"}
+In `∀ xs, ∃ b, ...` the witness is given after `xs` is taken in, and it may use `xs`. In `∃ b, ∀ xs, ...` the witness comes first, and it has to serve for every `xs`. The second says more. Here the first claim holds, and the second, the same words in another order, fails.
+:::
+
+### What a passed test proves {#c2-tests}
+
+Back to your sentence. The test asks whether the answer of a function is a permutation of the list. `sort4` answers `[1, 2, 3]` to `[3, 1, 2]`, and passes. It answers `[2, 4]` to `[4, 2, 4]`, and fails.
+
+The strongest sentence that the passed test supports names the list: **"`sort4` gives a permutation of `[3, 1, 2]`"**. If you forget which list it was, you keep something weaker: "there is a list of which `sort4` gives a permutation". That is a statement with `∃`, and **the input that passed is its witness**:
+
+```lean
+theorem sort4_once : ∃ xs : List Nat, (sort4 xs).isPerm xs = true := by
+  exists [3, 1, 2]
+
+theorem sort2_once : ∃ xs : List Nat, (sort2 xs).isPerm xs = true := by
+  exists []
+```
+
+Compare your sentence with these two. If it names the list, it is as strong as this test allows. If it says "some list", it is right, and you can defend more. If it speaks of every list, the test does not support it, and for `sort4` it is false, as the other test shows:
+
+| Test of `sort4` | What it proves | In Lean it is |
+|-----------------------|------------------------------------------------|----------------------|
+| passed, `[3, 1, 2]` | there is a list of which it gives a permutation | a witness, for `∃` |
+| failed, `[4, 2, 4]` | not of every list does it give a permutation | a counterexample, for `¬ ∀` |
+
+Both are true of `sort4`. The passed test does not take back the failed one.
+
+Now look at the second theorem of the block. `sort2` answers `[]` to every list, so it is not a sort. Yet there is a list of which it gives a permutation, the empty one. So a specification that says "there is a list" asks very little. A sort has to give a permutation of *every* list, and one passed test does not prove a claim about every list.
+
+## 3. Equals for equals
+
+### Replace equals by equals {#c3-rewrite}
+
+If `a` and `b` are the same number, then what you say of one you can say of the other. In a proof, that is a step. **With `h : a = b`, `rw [h]` puts `b` in the place of each `a` of the goal.** The name is short for "rewrite". Two equalities, used one after the other:
+
+```{.lean .goals}
+theorem chain (a b c : Nat) (h : a = b) (k : b = c) : a + 1 = c + 1 := by
+  rw [h]
+  rw [k]
+```
+
+~~~text
+after line 2:
+a b c : Nat
+h : a = b
+k : b = c
+⊢ b + 1 = c + 1
+
+after line 3:
+no goals
+~~~
+
+`rw [h]` changes `a + 1` to `b + 1`, and leaves the rest of the goal as it was. Then `rw [k]` changes `b` to `c`. Both sides are now `c + 1`, and there is nothing more to write: **when a rewrite leaves the same expression on both sides of the equality, `rw` closes the goal by itself.**
+
+Would `exact rfl` alone do it, as in section 1? No. `a` and `c` are any numbers, and nothing that Lean computes says that they are equal. The reason is in `h` and `k`, and `rw` is how you use it.
+
+### From right to left, and at a hypothesis {#c3-back}
+
+Two numbers are equal, `a = b`, and `a` has the property `P`. So `b` has it. The first attempt fails:
+
+```{.lean .fails}
+theorem same_property (P : Nat → Prop) (a b : Nat) (h : a = b)
+    (ha : P a) : P b := by
+  rw [h]
+```
+
+~~~text
+Tactic `rewrite` failed: Did not find an occurrence of the pattern
+  a
+in the target expression
+  P b
+
+P : Nat → Prop
+a b : Nat
+h : a = b
+ha : P a
+⊢ P b
+~~~
+
+**`rw [h]` looks for the left side of `h`**, which is `a`. The goal is `P b`, and there is no `a` in it. "Did not find an occurrence of the pattern" says that there is nothing to replace. The statement is true; the rewrite goes in the wrong direction. There are two ways out.
+
+The first is to use the equality from right to left. You type `\l` for the arrow:
+
+```{.lean .goals}
+theorem same_back (P : Nat → Prop) (a b : Nat) (h : a = b)
+    (ha : P a) : P b := by
+  rw [← h]
+  exact ha
+```
+
+~~~text
+after line 2:
+P : Nat → Prop
+a b : Nat
+h : a = b
+ha : P a
+⊢ P b
+
+after line 3:
+P : Nat → Prop
+a b : Nat
+h : a = b
+ha : P a
+⊢ P a
+
+after line 4:
+no goals
+~~~
+
+**`rw [← h]` puts `a` in the place of each `b`.** The goal becomes `P a`, and that is what `ha` says.
+
+The second is to leave the goal alone and rewrite the hypothesis:
+
+```{.lean .goals}
+theorem same_at (P : Nat → Prop) (a b : Nat) (h : a = b)
+    (ha : P a) : P b := by
+  rw [h] at ha
+  exact ha
+```
+
+~~~text
+after line 2:
+P : Nat → Prop
+a b : Nat
+h : a = b
+ha : P a
+⊢ P b
+
+after line 3:
+P : Nat → Prop
+a b : Nat
+h : a = b
+ha : P b
+⊢ P b
+
+after line 4:
+no goals
+~~~
+
+**`rw [h] at ha` rewrites `ha` in place of the goal.** Here `h` goes from left to right, because `ha` does have an `a`. Now `ha` says `P b`, and the goal is the same as before.
+
+::: {.callout-tip title="Before a rewrite, look"}
+Which side of `h` does the goal have? If it has the left side, `rw [h]`. If it has the right side, `rw [← h]`. If what you want to change is a hypothesis, ask the same of the hypothesis, and add `at` with its name.
+:::
+
+### Rewrite with a fact {#c3-fact}
+
+The equality does not have to be a hypothesis. **A fact with arguments that ends in an equality serves for `rw` as well: Lean finds arguments that fit, or you give them.**
+
+Two orders cost the same. Put one more product in front, the same in both. They still cost the same:
+
+```{.lean .goals}
+theorem same_front (x : Nat) (xs ys : List Nat)
+    (h : total xs = total ys) : total (x :: xs) = total (x :: ys) := by
+  rw [total_next]
+  rw [total_next]
+  rw [h]
+```
+
+~~~text
+after line 2:
+x : Nat
+xs ys : List Nat
+h : total xs = total ys
+⊢ total (x :: xs) = total (x :: ys)
+
+after line 3:
+x : Nat
+xs ys : List Nat
+h : total xs = total ys
+⊢ x + total xs = total (x :: ys)
+
+after line 4:
+x : Nat
+xs ys : List Nat
+h : total xs = total ys
+⊢ x + total xs = x + total ys
+
+after line 5:
+no goals
+~~~
+
+The goal has `total (x :: xs)`, and `h` speaks of `total xs`, so `rw [h]` would find nothing to replace at the start. Lesson 04's `total_next` opens the way: `total_next x xs` says that `total (x :: xs) = x + total xs`. You write only its name, and Lean takes the first place where it fits, the total on the left. The second `rw [total_next]` does the same for the total on the right. Now the goal has `total xs` in it, `rw [h]` replaces it by `total ys`, and both sides are the same.
+
+Sometimes the first place where a fact fits is not the one that you want. The library's `Nat.add_comm n m` says that `n + m = m + n`, and it fits wherever there is a sum. Then give the arguments:
+
+```lean
+theorem first_two (a b c : Nat) : a + b + c = b + a + c := by
+  rw [Nat.add_comm a b]
+```
+
+With `a` and `b` given, only `a + b` changes. Both sides are then `b + a + c`, and the goal is closed. Without them, `rw [Nat.add_comm]` takes the whole left side, the sum of `a + b` and `c`, and the goal that is left is `c + (a + b) = b + a + c`.
+
+## To read later {#to-read-later}
+
+**A counterexample, for any property.** Lesson 06 refuted one claim at a time: every order fits the budget 10, or `sort4` gives a permutation of every list. Each time, one case was enough. Now you can prove that this always works: **if there is a number that lacks the property, then not every number has it, whatever the property is.**
+
+```{.lean .goals}
+theorem not_all (P : Nat → Prop) (h : ∃ x, ¬ P x) : ¬ ∀ x, P x := by
+  intro hp
+  obtain ⟨x, hx⟩ := h
+  apply hx
+  exact hp x
+```
+
+~~~text
+after line 2:
+P : Nat → Prop
+h : ∃ x, ¬P x
+hp : ∀ (x : Nat), P x
+⊢ False
+
+after line 3:
+P : Nat → Prop
+hp : ∀ (x : Nat), P x
+x : Nat
+hx : ¬P x
+⊢ False
+
+after line 4:
+P : Nat → Prop
+hp : ∀ (x : Nat), P x
+x : Nat
+hx : ¬P x
+⊢ P x
+
+after line 5:
+no goals
+~~~
+
+`h` says that there is a number without `P`. The goal is a negation, so `intro hp` takes in the claim that every number has `P`, and leaves `False`. `obtain` opens `h`: it gives the number `x`, and `hx` says that `x` does not have `P`. The goal is `False` and `hx` is a negation, so `apply hx` leaves `P x`. The claim gives that, as it gives it for any number: `hp x`.
+
+## Common errors {#common-errors}
+
+**1. A witness that is not at hand yet.** This block fails, with two messages:
+
+```{.lean .fails}
+theorem too_soon (P Q : Nat → Prop) (h : ∀ x, P x → Q x)
+    (hp : ∃ x, P x) : ∃ x, Q x := by
+  exists x
+```
+
+~~~text
+Unknown identifier `x`
+
+unsolved goals
+P Q : Nat → Prop
+h : ∀ (x : Nat), P x → Q x
+hp : ∃ x, P x
+⊢ Q sorry
+~~~
+
+*Why:* in `hp : ∃ x, P x`, `x` is only a name inside the statement. No number with that name is at hand, so Lean does not know the `x` of `exists x`. The second message is a consequence of the first: Lean goes on with `sorry` in the place of the witness that it did not find. *Correction:* open `hp` first, with `obtain ⟨x, hx⟩ := hp`. Then there is a number to give, `exists x` leaves the goal `Q x`, and `exact h x hx` closes it.
+
+**2. A step after the end.** This one fails too:
+
+```{.lean .fails}
+theorem after_the_end (a b : Nat) (h : a = b) : a + 1 = b + 1 := by
+  rw [h]
+  exact rfl
+```
+
+~~~text
+No goals to be solved
+~~~
+
+*Why:* `rw [h]` left `b + 1` on both sides and closed the goal by itself. `exact rfl` then has nothing to prove, and Lean says so. *Correction:* take the last line away. An `exists` that closes its goal gives the same message when another step follows.
+
+## A frequent question {#a-frequent-question}
+
+**"When is computing enough, and when do I rewrite?"** `exact rfl` serves when Lean, by computing, brings both sides to the same expression. `rw` serves when the reason is a hypothesis, or a fact that computing does not reach.
+
+- `total [3, 4] = 7`: the list is written out, and Lean computes its total. `exact rfl` is enough.
+- `total (x :: xs) = total (x :: ys)`: Lean gets as far as `x + total xs` and `x + total ys`, and stops there, since `xs` and `ys` are any lists. That these two are equal is what `h` says, so the proof has to use `h`.
+- `a + b + c = b + a + c`: `a` and `b` are any numbers, and Lean does not exchange them by computing. That they can change places is what the fact `Nat.add_comm a b` says, and section 3 rewrites with it.
+
+There is a second use of `rw`: it brings the goal to a form in which `h` finds its left side. Computing does reach `total_next`, and section 3 rewrites with it all the same. `rw [h]` looks for `total xs` in the goal as it is written, and `total_next` puts it there.
+
+## Exercises
+
+- The [lab](l07_lab_witness_rewrite.md) is the first half of Lab 3. You read the goal that a proof leaves open, and you have four tasks: *the colleague's order* (Exercise 1), *equal totals* (Exercise 2), *one more, and still approved* (Exercise 3) and *what the colleague's order is good for* (Exercise 4).
+- In the [exercises with solutions](l07_exercises_witness_rewrite.qmd):
+    - *For every* (Exercise 1): prove a claim about every number from two others.
+    - *There is* (Exercises 2 to 4): find a witness, make one from another, and decide between one for each and one for all.
+    - *Rewriting* (Exercises 5 and 6): say what each rewrite leaves, and rewrite with what you know of `total`.
+    - *Proofs that stop* (Exercise 7): read three proofs that stop, and say what is wrong with each one.
+    - *In another place* (Exercise 8): the copies of every server: decide what follows, and what does not.
+
+## Summary
+
+| Concept | When | Call / formula |
+|--------------|----------------------------------------------|------------------------|
+| **Proving for every** | to prove a claim about every number, take in a number of which nothing is known; what is proved of it holds for every number | `intro x`; in mathematics, $\forall x,\ P(x)$ |
+| **Property** | gives a proposition for each number: `P 3` says that 3 has the property | `P : Nat → Prop` |
+| **There is, witness, `exists`** | a proof is a pair, a value and a proof of what is said of it; the step gives the witness 2 and leaves the goal `P 2`, unless Lean can close it at once | `∃ x, P x`, `exists 2`; in mathematics, $\exists x,\ P(x)$ |
+| **A witness that does not fit** | Lean accepts any witness of the right type; when the goal it leaves cannot be proved, that alone does not make the statement false | another witness may fit |
+| **`obtain`** | with `h : ∃ x, P x` at hand, puts at hand a number `x` and `hx : P x`; nothing else is known of `x`, and it can be used to make another witness | `obtain ⟨x, hx⟩ := h` |
+| **For each one, one for all** | in the first, `y` may depend on `x`; in the second, one `y` has to serve for every `x`, which says more | `∀ x, ∃ y, ...`, `∃ y, ∀ x, ...` |
+| **What a test proves** | an input that passes is a witness: there is an input on which the function passes the test, and not that it passes on every input | `∃ xs, ...` |
+| **`rw`, rewrite** | with `h : a = b`, replaces each `a` in the goal by `b`; when both sides are then the same expression, the goal is closed | `rw [h]` |
+| **Direction, `at`** | the first replaces each `b` by `a`; the second rewrites the hypothesis `hx` in place of the goal; Lean refuses a rewrite when there is nothing to replace | `rw [← h]`, `rw [h] at hx` |
+| **`rw` with a fact** | takes a fact with arguments too: Lean finds arguments that fit, or you give them | `rw [Nat.add_comm a b]` |
+
+## Key points
+
+- To prove "for every `x`", take in a number of which you know nothing, with `intro x`. To prove "there is an `x`", give a witness, with `exists`, and prove what is said of it.
+- With "there is an `x`" at hand, `obtain ⟨x, hx⟩ := h` gives you the number and what is known of it. You do not choose that number; you can make a new witness from it.
+- With `h : a = b`, `rw [h]` replaces `a` by `b`, and `rw [← h]` replaces `b` by `a`. Look at what the goal has, and choose the direction.
+- A witness that does not fit leaves a goal that cannot be proved. That alone does not make the statement false: another witness may fit.
+- "For each one there is one" lets the witness change from one to the next. "There is one for all" asks for a single witness that serves every time.
+
+## Where to go deeper
+
+Both are optional: what the lab and the exercises need is on this page.
+
+- **To read the same ideas with terms in the place of steps:** *Theorem Proving in Lean 4*, [Quantifiers and Equality](https://lean-lang.org/theorem_proving_in_lean4/Quantifiers-and-Equality/), its sections 4.1, "The Universal Quantifier", 4.2, "Equality", and 4.4, "The Existential Quantifier".
+- **To see more of `rw`:** the same book, [Tactics](https://lean-lang.org/theorem_proving_in_lean4/Tactics/), section 5.6, "Rewriting".

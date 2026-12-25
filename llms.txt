@@ -4,7 +4,7 @@
 
 - [Home](https://devomh.github.io/cdat4100-2027/index.md)
 
-## Unit I — Programs, Propositions and Proofs (L01–L06)
+## Unit I — Programs, Propositions and Proofs (L01–L07)
 
 - [L01 · Testing a sort](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l01_concept_wrong_sort.md)
 - [L01 · Exercises](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l01_exercises_wrong_sort.md)
@@ -24,3 +24,6 @@
 - [L06 · Negation and disjunction](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l06_concept_negation_disjunction.md)
 - [L06 · Exercises](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l06_exercises_negation_disjunction.md)
 - [L06 · Lab](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l06_lab_negation_disjunction.md)
+- [L07 · A witness, and rewriting](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l07_concept_witness_rewrite.md)
+- [L07 · Exercises](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l07_exercises_witness_rewrite.md)
+- [L07 · Lab](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l07_lab_witness_rewrite.md)
