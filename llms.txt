@@ -1,0 +1,11 @@
+# CDAT 4100 — Introduction to Formal Verification with Lean 4
+
+> The pages of this course as Markdown text, one file a page: the same content as the site's HTML pages, without the navigation.
+
+- [Home](https://devomh.github.io/cdat4100-2027/index.md)
+
+## Unit I — Programs, Propositions and Proofs (L01)
+
+- [L01 · Testing a sort](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l01_concept_wrong_sort.md)
+- [L01 · Exercises](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l01_exercises_wrong_sort.md)
+- [L01 · Lab](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l01_lab_wrong_sort.md)

@@ -1,0 +1,81 @@
+---
+title: "CDAT 4100 — Introduction to Formal Verification with Lean 4"
+subtitle: "Programs, what they should do, and proofs that a machine checks"
+toc: false
+---
+
+A function passes every test you wrote. Is it correct? This course starts from a sort that returns
+an ordered list and is not a sort, and asks what "correct" has to say for a machine to check it.
+You write small programs in Lean 4, state what each one must do for every input, and build proofs
+that Lean checks step by step. Then you give the same problem to two other tools, Dafny and
+CrossHair, and compare what each one can show. The course ends with a project of your own: a
+statement fixed before the proof begins, candidate repairs from an AI assistant, and an account of
+what the final proof still takes on trust.
+
+The course is written for people who can program, trace a recursion and write a simple proof by
+induction. It assumes no functional programming and no proof assistant.
+
+Everything here runs. Every output and every goal on these pages is what Lean printed for the code
+beside it.
+
+::: {.callout-important}
+## Independent study
+
+This is a self-directed course, not an approved course of any institution.
+:::
+
+## How the course works
+
+- **Concept pages** explain an idea with code that runs, and show what Lean answers at each step.
+- **Labs** are small Lean projects. You build one on your own computer, read the test that fails,
+  repair the code or finish the proof, and let Lean compare your work with the lab's contract.
+- **Exercise pages** ask you to predict an output or the next goal, with the answers one click
+  away.
+
+## Course coverage
+
+| Unit | Lessons | What you will do |
+|-----------|---|--------------------|
+| 1. Programs, Propositions and Proofs | L01-L10 | Write functions on lists, state what they should do, and prove your first facts by cases, rewriting and induction |
+| 2. Algorithm Correctness and State | L11-L18 | Prove that insertion sort is correct, that a counter never leaves its bounds, and that a recursion ends |
+| 3. Automated Verification and Its Limits | L20-L25 | Specify one search in Lean, Dafny and Python, and tell a proof from a counterexample and from a run that settles nothing |
+| 4. AI-Assisted Verification and Project Defense | L26-L29 | Attack a contract, freeze it, repair code with an AI assistant against it, and rebuild the result from a clean copy |
+
+The missing numbers are the practical and the project's defense.
+
+## Running the labs
+
+The labs run on your own computer.
+
+- **Install Lean once,** with its version manager, [elan](https://lean-lang.org/install/). Every
+  lab names the Lean release it uses, and elan fetches that release the first time you build.
+- **An editor with Lean's goal view** shows what is left to prove as you move through a proof.
+  VS Code with the Lean 4 extension has it.
+- **Each lab is a folder.** `lake build` builds it and runs its tests. `lake comparator` checks
+  that your solution states what the lab's contract states, with no step left open.
+- **The contract check runs on Linux.** On another system, do the labs in a Linux environment.
+
+## What you will be able to do
+
+By the end of the course you should be able to:
+
+1. Write recursive functions on numbers, lists and your own data types in Lean, and show that they
+   end.
+2. Turn a requirement into a statement about every input, and find a wrong program that a weaker
+   statement accepts.
+3. Build a proof by cases, rewriting, simplification and induction, and say what the induction
+   hypothesis gives you.
+4. Prove a property of a function and an invariant of a system that changes state.
+5. Compare what Lean, Dafny and CrossHair establish about one program.
+6. List what a checked proof depends on, and what lies between the proof and the program that runs.
+7. Reproduce a verification from a clean copy, and detect a statement that was changed along the
+   way.
+
+## How you are assessed
+
+| | |
+|---|---|
+| **Ten labs** (35%) | Through week 13, each one checked by the tool it uses |
+| **Practical** (20%) | In week 10: a small recursive function, its statement and four lemmas, in 75 minutes |
+| **Comparative audit** (15%) | In week 14: one search contract in three tools, and what each run established |
+| **Project** (30%) | A verified component or a verifier-guided repair, with a review and a defense |

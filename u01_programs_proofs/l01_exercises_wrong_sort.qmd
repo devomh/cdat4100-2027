@@ -1,0 +1,477 @@
+---
+title: "A Sort That Is Not One: exercises"
+unit: "I"
+lesson: 1
+type: exercises
+tags: [lean, sorting, testing, specification, permutation]
+difficulty: introductory
+lean-project: l01_lab_wrong_sort
+---
+
+# A Sort That Is Not One: exercises
+
+> **Concept page:** [A Sort That Is Not One: What a Test Shows](l01_concept_wrong_sort.qmd). Read it first.
+
+Answer each exercise on paper first. Then run your answer in `Scratch.lean`, the file you made in
+[section 1 of the concept page](l01_concept_wrong_sort.qmd#c1-eval), with `lake lean Scratch.lean`. The functions that you write go
+in that file too. This page's blocks use the lab's module, so the file starts with this line, once:
+
+```lean
+import Candidates
+```
+
+## Results and properties
+
+#### Exercise 1 (Basic)
+
+**What will Lean print?**
+
+Here are four calls:
+
+1. `sort1 [2, 0, 2]`
+2. `sort3 [5, 5]`
+3. `sort4 [2, 0, 2]`
+4. `sort3 [2, 0, 1]`
+
+**(a)** Write what each one prints. Use what
+[section 3 of the concept page](l01_concept_wrong_sort.qmd#c3-permutation) says that each candidate does.
+
+**(b)** Which of the four results are the ones that a sort returns for that list?
+
+::: {.solucion}
+**Answer:** **(a)** `[0, 2, 2]`, `[0, 1]`, `[0, 2]`, `[0, 1, 2]`. **(b)** In the order of the calls: right, wrong, wrong, right.
+
+**(a)** Read each call as the function's name and its input, then apply the candidate's description.
+
+- `sort1` sorts. The values 2, 0, 2 in order are 0, 2, 2.
+- `sort3` returns `0, 1, 2, ...`, as many numbers as the input has elements. The input `[5, 5]` has two, so the result is `[0, 1]`.
+- `sort4` returns the values in order, each once. The input has the values 0 and 2, so the second 2 is lost.
+- `sort3` again, now with three elements: `[0, 1, 2]`.
+
+```lean
+#eval sort1 [2, 0, 2]
+#eval sort3 [5, 5]
+#eval sort4 [2, 0, 2]
+#eval sort3 [2, 0, 1]
+```
+
+~~~text
+[0, 2, 2]
+[0, 1]
+[0, 2]
+[0, 1, 2]
+~~~
+
+**(b)** Compare each result with its input. A sort keeps every value, as many times as it occurs, and puts them in order.
+
+- The first result is right.
+- The second is wrong: 0 and 1 are not in `[5, 5]`.
+- The third is wrong: 2 occurs twice in the input and once in the result.
+- The fourth is right, by luck. `sort3` returns `[0, 1, 2]` for any three elements, and here the elements were 0, 1 and 2.
+
+One right result does not make `sort3` a sort: the second call already shows that it is not one.
+:::
+
+#### Exercise 2 (Intermediate)
+
+**Ordered? A permutation?**
+
+Six pairs, each one an input and a result:
+
+1. `[5, 3, 5]` gives `[3, 5, 5]`
+2. `[5, 3, 5]` gives `[3, 5]`
+3. `[5, 3, 5]` gives `[5, 5, 3]`
+4. `[5, 3, 3]` gives `[3, 5, 5]`
+5. `[]` gives `[]`
+6. `[3, 5]` gives `[0, 1]`
+
+**(a)** For each pair: is the result ordered? Is it a permutation of the input?
+
+**(b)** Which pair passes three checks (ordered, the same length, the same members) and is still wrong?
+
+**(c)** One pair shows that ordered is not enough. Another shows that a permutation is not enough. Name one of each and explain.
+
+::: {.solucion}
+**Answer:** **(a)** Ordered and a permutation, in that order for each pair: 1: yes, yes; 2: yes, no; 3: no, yes; 4: yes, no;
+5: yes, yes; 6: yes, no. **(b)** Pair 4. **(c)** Pair 2, 4 or 6 for the first; pair 3 for the second.
+
+**(a)** For "ordered", look only at the result: is each element at most the next one? For "permutation", count each value in the
+input and in the result.
+
+| Pair | Ordered? | A permutation? | What decides it |
+|---|-----|-------|---------------------|
+| 1 | yes | yes | 3 once and 5 twice, in both lists |
+| 2 | yes | no | 5 occurs twice in the input, once in the result |
+| 3 | no | yes | the result has 5 before 3; the counts agree |
+| 4 | yes | no | 3 occurs twice in the input, once in the result |
+| 5 | yes | yes | no element is out of place, and no value has a different count |
+| 6 | yes | no | 0 and 1 are not in the input |
+
+Two of these are easy to miss. In pair 1 the neighbors 5 and 5 are equal, and "at most" allows that. In pair 5 the list `[]` is
+ordered, as [section 2 of the concept page](l01_concept_wrong_sort.qmd#c2-ordered) says.
+
+**(b)** In pair 4 both lists have three elements, and their members are 3 and 5. The counts are what differs: 3 occurs twice in the
+input and once in the result, and 5 the reverse. Lean agrees:
+
+```lean
+#eval [3, 5, 5].length == [5, 3, 3].length
+#eval sameMembers [5, 3, 3] [3, 5, 5]
+#eval [3, 5, 5].isPerm [5, 3, 3]
+```
+
+~~~text
+true
+true
+false
+~~~
+
+**(c)** In pair 2 the result `[3, 5]` is ordered, but it lost a 5. In pair 3 the result `[5, 5, 3]` has every value the right number
+of times, but it is not ordered. A sort's result needs both properties.
+:::
+
+## Tests and wrong functions
+
+#### Exercise 3 (Intermediate)
+
+**Write the tests.**
+
+The input is `[5, 1, 5, 2]`.
+
+**(a)** Write a `#guard` that compares what `sort1` returns with the right result.
+
+**(b)** Write two more that need no expected result, one for each property of sorting.
+
+**(c)** Change `sort1` to `sort4` in the three lines. Which of them stop the build?
+
+::: {.solucion}
+**Answer:** **(a)** and **(b)** are the three lines of the first block. **(c)** The first and the third.
+
+**(a), (b)** The right result is `[1, 2, 5, 5]`. The other two lines ask for the two properties: the result is ordered, and it is a
+permutation of the input.
+
+```lean
+#guard sort1 [5, 1, 5, 2] == [1, 2, 5, 5]
+#guard isOrdered (sort1 [5, 1, 5, 2])
+#guard (sort1 [5, 1, 5, 2]).isPerm [5, 1, 5, 2]
+```
+
+Lean says nothing, so the three tests pass.
+
+**(c)** `sort4` returns `[1, 2, 5]`, with one 5. That list is ordered, so the second line passes. It is not the expected result, and it
+is not a permutation of the input, so the first and the third lines fail:
+
+```{.lean .fails}
+#guard sort4 [5, 1, 5, 2] == [1, 2, 5, 5]
+#guard isOrdered (sort4 [5, 1, 5, 2])
+#guard (sort4 [5, 1, 5, 2]).isPerm [5, 1, 5, 2]
+```
+
+~~~text
+Expression
+  sort4 [5, 1, 5, 2] == [1, 2, 5, 5]
+did not evaluate to `true`
+Expression
+  (sort4 [5, 1, 5, 2]).isPerm [5, 1, 5, 2]
+did not evaluate to `true`
+~~~
+
+Two mistakes to look for in your lines:
+
+- **The parentheses around the call.** In `isOrdered sort1 [5, 1, 5, 2]`, Lean takes `sort1` alone as the argument of `isOrdered`, and
+  reports an error: `sort1` is a function, not a list. Write `isOrdered (sort1 [5, 1, 5, 2])`.
+- **`#eval` in place of `#guard`.** With `#eval`, the first line for `sort4` prints `false` and the build passes. A `#guard` stops it.
+:::
+
+#### Exercise 4 (Intermediate)
+
+**One input that gives it away.**
+
+Three functions claim to sort:
+
+```lean
+def sortDown (xs : List Nat) : List Nat := (sort1 xs).reverse
+def firstThree (xs : List Nat) : List Nat := (sort1 xs).take 3
+def noZeros (xs : List Nat) : List Nat :=
+  if xs.contains 0 then [] else sort1 xs
+```
+
+`.reverse` turns a list around. `.take 3` keeps the first three elements, or all of them if there are fewer. `.contains 0` asks
+whether 0 is in the list.
+
+For each function:
+
+**(a)** Give a list with elements on which its result is right.
+
+**(b)** Give the shortest list you can find on which it is wrong.
+
+**(c)** Say in words all the lists on which it is wrong.
+
+::: {.solucion}
+**Answer:** the table has one list for each function in (a) and in (b). Other lists serve too, except in (b) for `noZeros`: `[0]` is its only
+shortest one.
+
+| Function | (a) Right on | (b) Wrong on | (c) All the lists on which it is wrong |
+|-----|-----|------|-------------|
+| `sortDown` | `[7, 7]` | `[1, 2]` | those with at least two different values |
+| `firstThree` | `[6, 1, 6]` | `[1, 1, 1, 1]` | those of four elements or more |
+| `noZeros` | `[3, 1]` | `[0]` | those that contain 0 |
+
+Write `(a, b)` to print two values together. In each line, the first result is right and the second is wrong:
+
+```lean
+#eval (sortDown [7, 7], sortDown [1, 2])
+#eval (firstThree [6, 1, 6], firstThree [1, 1, 1, 1])
+#eval (noZeros [3, 1], noZeros [0])
+```
+
+~~~text
+([7, 7], [2, 1])
+([1, 6, 6], [1, 1, 1])
+([1, 3], [])
+~~~
+
+- `sortDown` puts the larger values first. If all the values are equal, the list turned around is the same list, so a list such as
+  `[7, 7]` does not give it away. Two different values do, and two elements are enough for that.
+- `firstThree` loses what comes after the third element. With three elements or fewer it loses nothing. A long list also shows the
+  error, but four elements are enough.
+- `noZeros` returns `[]` when it sees a 0. The list `[0]` has one element, and the only shorter list, `[]`, has no 0.
+:::
+
+#### Exercise 5 (Advanced)
+
+**Write the impostor.**
+
+For each set of tests, give a function that passes them and is not a sort, with a list on which it is wrong.
+
+**(a)** The check "ordered, and as long as the input", for every list. One of the four candidates serves.
+
+**(b)** Three tests: `sort [2, 1] == [1, 2]`, `sort [7] == [7]` and `sort [] == []`. Write a function of your own.
+
+**(c)** All 125 lists of `allLists 3 5`, from [section 4 of the concept page](l01_concept_wrong_sort.qmd#c4-many). Write a function of
+your own.
+
+::: {.solucion}
+**Answer:** **(a)** `sort3`, wrong on `[5]`. **(b)** `knowsPair`, wrong on `[3, 1]`. **(c)** `noNines`, wrong on `[9]`. For (b) and (c)
+many other functions serve.
+
+**(a)** `sort3` returns `0, 1, 2, ...`, as many numbers as the input has elements: always ordered, always the right length. On `[5]` it
+returns `[0]`. The other two wrong candidates fail the check on some list: `sort2` returns a list that is too short for `[5]`, and
+`sort4` one that is too short for `[5, 5]`.
+
+**(b)** Of the three lists in the tests, only `[2, 1]` has to change. So `knowsPair` changes that list and returns any other as it is.
+
+**(c)** The function must be right on every list of three values below 5, so it has to be wrong somewhere else. `noNines` is wrong only on
+lists that contain 9, and no value in the 125 lists reaches 5.
+
+```lean
+def knowsPair (xs : List Nat) : List Nat :=
+  if xs == [2, 1] then [1, 2] else xs
+
+#eval (knowsPair [2, 1], knowsPair [7], knowsPair [])
+#eval knowsPair [3, 1]
+
+def noNines (xs : List Nat) : List Nat :=
+  if xs.contains 9 then [] else sort1 xs
+
+#eval failures noNines (allLists 3 5)
+#eval noNines [9]
+```
+
+~~~text
+([1, 2], [7], [])
+[3, 1]
+0
+[]
+~~~
+
+The `0` is the number of lists, among the 125, on which `noNines` is wrong.
+
+A function that is wrong on one of the 125 lists does not serve for (c). `knowsPair` is an example: it returns `[2, 1, 0]` as it is.
+And 125 tests still leave room for an impostor: a list of four elements, or one with a value of 5 or more, is not among them.
+:::
+
+## What a verdict shows
+
+#### Exercise 6 (Intermediate)
+
+**Four classmates' files.**
+
+Four classmates did the lab, and each one has a `Work.lean`. In all four files `impostor` is `sort4` and `witness` is `[4, 2, 4]`. The
+lab's six facts end each file. As the lab gives them, they are:
+
+```{.lean .norun}
+theorem keeps_sort1 : accepts sort1 = true := by decide
+theorem rejects_sort2 : accepts sort2 = false := by decide
+theorem rejects_sort3 : accepts sort3 = false := by decide
+theorem rejects_sort4 : accepts sort4 = false := by decide
+theorem accepts_impostor : accepts impostor = true := by decide
+theorem impostor_is_wrong : meetsSpec impostor witness = false := by decide
+```
+
+**(a)** Files A and B have the six facts as they are, and a suite of their own:
+
+- In file A, `accepts` is `isOrdered (sort [3, 1, 2])`.
+- In file B, `accepts` is `sort [3, 1, 2] == [3, 1, 2]`.
+
+For each one: which facts does the build report, and what is wrong with the suite?
+
+**(b)** Files C and D keep the lab's first suite, `sort [3, 1, 2] == [1, 2, 3]`, and change `rejects_sort4`:
+
+- File C changes what it says, to `accepts sort4 = true`.
+- File D puts `sorry` in place of its proof.
+
+For each one: does the build pass? Does `lake comparator` accept the file, and why?
+
+::: {.solucion}
+**Answer:** **(a)** File A: `rejects_sort2`, `rejects_sort3`, `rejects_sort4`. File B: `keeps_sort1`, `accepts_impostor`. **(b)** The
+build passes for C and for D, and comparator accepts neither.
+
+**(a)** Work out what the suite answers for each candidate, then read the facts.
+
+*File A.* The four candidates return an ordered list for `[3, 1, 2]`, so the suite accepts all four. The three facts that say that a
+wrong candidate is rejected are false. The suite looks only at the result, and never compares it with the input.
+
+*File B.* The expected result, `[3, 1, 2]`, is wrong: it is not ordered. No candidate returns it, so the suite turns all four away, the
+sort included. That breaks `keeps_sort1`. It also breaks `accepts_impostor`, because the impostor here is `sort4`. The repair is in the
+suite: the expected result is `[1, 2, 3]`. The fact `keeps_sort1` is right as it stands, and changing it would only hide the error.
+
+**(b)** The build passes in both, with the nine warnings of `Contract.lean`, one for each hole. File D has one more, in `Work.lean`.
+
+*File C.* The lab's first suite does accept `sort4`, so the changed fact is true and Lean proves it. But it is not the fact that the
+contract states. Comparator compares the two statements and refuses the file:
+
+~~~text
+Challenge and solution theorem statement do not match: 'rejects_sort4'
+~~~
+
+*File D.* Lean takes `sorry` as a proof and gives a warning, not an error. Comparator looks at what each proof rests on. A `sorry` rests
+on `sorryAx`, which the lab does not permit:
+
+~~~text
+Illegal axiom detected: 'sorryAx'
+~~~
+
+So "the build passes" does not mean that the lab is done. The build checks the facts as your file writes them; comparator also checks that
+they are the contract's facts and that their proofs are finished
+([section 6 of the concept page](l01_concept_wrong_sort.qmd#c6-contract)).
+:::
+
+#### Exercise 7 (Advanced)
+
+**What do the tests show?**
+
+True or false? Give a reason for each one. The 125 tests are those of
+[section 4 of the concept page](l01_concept_wrong_sort.qmd#c4-many): is the result ordered, and a permutation of the input, for each list
+of `allLists 3 5`?
+
+1. `f` fails one test, and the test is right. So `f` is not a sort.
+2. `g` passes all 125 tests. So `g` is a sort.
+3. `sort1 [2, 3, 1] == [1, 3, 2]` answers `false`. So `sort1` is not a sort.
+4. `f` and `g` pass all the tests of one suite. So they return the same result for every list.
+5. `h` passes all 125 tests. So `h` is right on every list of three values below 5.
+
+::: {.solucion}
+**Answer:** (1) true, (2) false, (3) false, (4) false, (5) true.
+
+1. **True.** The specification speaks of every list, and one list on which `f` is wrong breaks it.
+2. **False.** `noNines`, from Exercise 5, passes the 125 tests and is wrong on `[9]`. What the tests show is that `g` is right on those
+   125 lists.
+3. **False.** Read the test before you blame the function. The expected result, `[1, 3, 2]`, is not ordered, so the test is wrong. `sort1`
+   returns `[1, 2, 3]`, which is right.
+4. **False.** `sort1` and `noNines` pass all 125 tests, and on `[9]` one returns `[9]` and the other `[]`. What the suite shows is that
+   each function passes on the lists it tries.
+5. **True.** Those are the lists that were tried, all of them. "Tests prove nothing" goes too far: they decide the lists that they try, and
+   here the claim is about no other list.
+:::
+
+## In another place
+
+#### Exercise 8 (Advanced)
+
+**The largest element.**
+
+A function claims to return the largest element of a list of natural numbers.
+
+**(a)** State two properties that its result must have.
+
+**(b)** Here are two wrong candidates: `total` returns the sum, and `firstOf` the first element, or 0 for `[]`.
+
+```lean
+def total (xs : List Nat) : Nat := xs.sum
+def firstOf (xs : List Nat) : Nat := xs.headD 0
+```
+
+Which property does each one have for every list with elements? Find a list on which each lacks the other.
+
+**(c)** Can any function meet both properties for `[]`? What would you change?
+
+::: {.solucion}
+**Answer:** **(a)** The result is at least each element, and it is an element of the list. **(b)** `total` has the first property and
+`firstOf` the second; on `[2, 3]` each lacks the other. **(c)** No. Change the specification.
+
+**(a)** The first property alone is not enough: 100 is at least each element of `[2, 3]`, and it is not the largest one. The second alone
+is not enough either: 2 is an element of `[2, 3]`.
+
+**(b)** A sum of natural numbers is at least each one of them, so `total` has the first property. The first element is in the list, so
+`firstOf` has the second. On `[2, 3]`:
+
+```lean
+#eval total [2, 3]
+#eval firstOf [2, 3]
+```
+
+~~~text
+5
+2
+~~~
+
+`total` returns 5, which is not in the list. `firstOf` returns 2, which is less than 3.
+
+This is the same situation as with sorting: each wrong function has one property and lacks the other
+([section 5 of the concept page](l01_concept_wrong_sort.qmd#c5-properties)).
+
+**(c)** The second property asks for an element of the list, and `[]` has none, so no result will do. The answer 0 is not an exception: 0 is
+not an element of `[]`. The error is in what was asked, so change the specification. Either state it for lists with elements, or say what
+the function gives for `[]`. Lesson 03 has a type for "no result".
+:::
+
+## Special cases and common errors
+
+**A special case.** For `[]` a sort returns `[]`, so `sort2` is right there.
+
+::: {.error-comun}
+**Incorrect:** to use `==` for "these two lists have the same elements".
+
+`==` also compares the order, so two lists with the same elements in another order are not equal. `isPerm` ignores the order and counts each
+value:
+
+```lean
+#eval [4, 1, 1] == [1, 4, 1]
+#eval [4, 1, 1].isPerm [1, 4, 1]
+```
+
+~~~text
+false
+true
+~~~
+
+**Correct:** use `==` to compare a result with the list you expect, and `isPerm` to ask whether one list is a permutation of the other.
+:::
+
+::: {.error-comun}
+**Incorrect:** "`sort1 [2, 3, 1] == [1, 3, 2]` answers `false`, so `sort1` is wrong."
+
+A test can be wrong too. Here the expected result was typed with 3 before 2.
+
+**Correct:** before you blame the function, check the expected result against the two properties. Is it ordered? Is it a permutation of the
+input? In this test it is a permutation and it is not ordered, so the test is what has to change. File B of Exercise 6 has the same error.
+:::
+
+::: {.error-comun}
+**Incorrect:** to edit a fact so that the build passes, as in file C of Exercise 6.
+
+The fact says what is asked of your file. With another fact, the build answers another question, and comparator refuses the file.
+
+**Correct:** leave the fact as it is, and change the function that it speaks of. For `rejects_sort4` that function is your suite, `accepts`:
+[Exercise 1 of the lab](l01_lab_wrong_sort.md#exercise-1-a-stronger-suite).
+:::

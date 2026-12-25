@@ -1,0 +1,496 @@
+---
+title: "A Sort That Is Not One: What a Test Shows"
+unit: "I"
+lesson: 1
+type: concept
+tags: [Lean 4, testing, sorting, ordered, permutation, specification, guard, contract]
+difficulty: introductory
+duration: "45 mins"
+lean-project: l01_lab_wrong_sort
+---
+
+## Learning objectives
+
+By the end of this lesson you will be able to:
+
+- **Test** a function that claims to sort: (a) call it with `#eval` and compare its result with the right one; (b) write the test as a `#guard`, which stops the build when it fails. *(Apply)*
+- **Tell** a wrong function from a sort: (a) find an input on which it fails; (b) find a wrong function that a given check or set of tests accepts. *(Analyze)*
+- **Explain** what sorting requires: (a) decide, for an input and a result, whether the result is ordered and whether it is a permutation of the input; (b) explain why one property without the other is not enough. *(Understand)*
+- **Judge** what a set of tests shows about a function: (a) after a test that fails; (b) after tests that all pass. *(Evaluate)*
+- **Meet** a lab's contract: (a) read which fact a failed build names, and say what it means; (b) write a test suite that keeps the sort and turns the wrong candidates away; (c) tell what `lake comparator` checks that a build does not. *(Apply)*
+
+> **Where this sits:** This is the first lesson of the course. It calls functions and tests them, without opening them. Lesson 02 reads their code.
+
+> **Practice:** [Lab 1, part A](l01_lab_wrong_sort.md) · [Exercises with solutions](l01_exercises_wrong_sort.qmd)
+
+> **Before, during and after the class.** Before the class, install Lean with [its installer](https://lean-lang.org/install/). Exercise 2 of the lab also needs Linux and the program
+> `bubblewrap`: [the lab's setup](l01_lab_wrong_sort.md#get-the-project-and-build-it) says how to check that it runs, and how to get it. The class goes through sections 1 to 6 and starts the lab, up to its Exercise 2. The rest is for later: **To read later**,
+> the common errors, the frequent question, the lab's Exercise 3 and the exercise page.
+
+## Why this matters {#why-this-matters}
+
+**Someone hands you a function and says that it sorts a list of natural numbers. You may call it; you may not read it.** Which three lists would you give it, and what would you look for in each result?
+
+Write the three lists down now, and next to each one what you would look for. Keep them: section 5 asks whether they would have caught a function that is wrong.
+
+The question is harder than it looks. Before asking whether a function sorts, somebody has to say what sorting requires, and which results would show that the function does not do it. A program that checks other programs has the same problem, and a proof does too: somebody has to say what "sorts" means.
+
+That is the course in one sentence: programs, statements about them, and proofs that Lean checks. This lesson has the first two. No proof is asked of you before lesson 05.
+
+## 1. Calling a function
+
+### Ask Lean for a value {#c1-eval}
+
+You need a place to run what this page shows. With Lean installed, get the lab's project, once:
+
+~~~bash
+git clone https://github.com/{{< var repo.org >}}/{{< var repo.name >}}.git
+~~~
+
+Its folder is `{{< var repo.name >}}/u01_programs_proofs/l01_lab_wrong_sort`. In that folder, make a file named `Scratch.lean`. It is yours, for trying things, and it is no part of the lab. Its first line brings in the module that holds this lesson's functions:
+
+```lean
+import Candidates
+```
+
+Below that line, ask for two values:
+
+```lean
+#eval sort1 [3, 1, 2]
+#eval sort1 []
+```
+
+~~~text
+[1, 2, 3]
+[]
+~~~
+
+To see them on your machine, run this command in the project's folder:
+
+~~~bash
+lake lean Scratch.lean
+~~~
+
+It compiles `Candidates` if needed, and prints each value. The first run may also download the Lean release that the project names. An editor with the Lean 4 extension shows the same values beside the code. Do not run `lake build` yet: that comes in the lab.
+
+`#eval` computes an expression and prints its value. The expression `sort1 [3, 1, 2]` applies a function, `sort1`, to a list. In Lean you apply a function by writing its argument after its name, with a space and no comma.
+
+The argument is a list of natural numbers (0, 1, 2, and so on). Lean calls that type `List Nat`, and `[]` is the empty list. The lists `[3, 1, 2]` and `[1, 2, 3]` are different: two lists are equal when they have the same elements in the same order.
+
+### Four candidates {#c1-candidates}
+
+The module has four functions that claim to sort: `sort1`, `sort2`, `sort3` and `sort4`. Call such a function a **candidate**. All four have the same type: a list of natural numbers goes in, and a list of natural numbers comes out.
+
+Give each one the list `[3, 1, 2]`. First write down the result that a sort must return. Then look:
+
+```lean
+#eval sort1 [3, 1, 2]
+#eval sort2 [3, 1, 2]
+#eval sort3 [3, 1, 2]
+#eval sort4 [3, 1, 2]
+```
+
+~~~text
+[1, 2, 3]
+[]
+[0, 1, 2]
+[1, 2, 3]
+~~~
+
+By eye, two of them are out. `sort2` lost the list. `sort3` returned a 0 that was not there, and lost the 3. Two are left, `sort1` and `sort4`.
+
+Your eye was enough for four short results. It would not be for a thousand lists. The next step is a check that Lean can run.
+
+## 2. A check on the result
+
+[]{#c2-ordered}The first thing to ask of a sort's result is that it never goes down. A list is **ordered** when each element is at most the next one:
+
+$$x_1 \le x_2 \le \dots \le x_n$$
+
+Equal neighbors are allowed. The empty list and a list of one element are ordered too: they have no pair of neighbors that could be wrong.
+
+The module has this question as a function, `isOrdered`. It answers `true` or `false`, a value of the type `Bool`:
+
+```lean
+#eval isOrdered [1, 2, 2, 5]
+#eval isOrdered [2, 1, 3]
+#eval isOrdered []
+```
+
+~~~text
+true
+false
+true
+~~~
+
+The two 2s side by side do no harm. In `[2, 1, 3]` the first pair is wrong, and one wrong pair is enough.
+
+### All four pass {#c2-empty}
+
+A **check** is a function that answers `true` or `false`. A **test** applies a check to what a candidate returns for one input. Here is the same test for the four candidates. The argument of `isOrdered` is itself a call, so it goes in parentheses:
+
+```lean
+#eval isOrdered (sort1 [3, 1, 2])
+#eval isOrdered (sort2 [3, 1, 2])
+#eval isOrdered (sort3 [3, 1, 2])
+#eval isOrdered (sort4 [3, 1, 2])
+```
+
+~~~text
+true
+true
+true
+true
+~~~
+
+All four pass, and we have already seen that two of them are wrong. Look at `sort2`. It returns `[]` for every list, and `[]` is ordered. So it passes this check whatever the input is, and it is not a sort.
+
+::: {.callout-important title="What the check cannot see"}
+A check that looks only at the result cannot know what went in. `isOrdered` receives `[]`, and nothing tells it that three numbers were lost.
+:::
+
+Nothing is broken in `isOrdered`: it answers its own question correctly. The trouble is that its question asks for less than sorting requires. The name for that is a **weak specification**. Section 5 says what a specification is.
+
+## 3. A check on the result and the input
+
+[]{#c3-length}A check that compares the result with the input can turn `sort2` away. Start with the lengths. The input has 3 elements, so the result must have 3:
+
+```lean
+#eval (sort1 [3, 1, 2]).length == 3
+#eval (sort2 [3, 1, 2]).length == 3
+#eval (sort3 [3, 1, 2]).length == 3
+#eval (sort4 [3, 1, 2]).length == 3
+```
+
+~~~text
+true
+false
+true
+true
+~~~
+
+`.length` after a list gives its number of elements, and `==` compares two values and answers a `Bool`. `sort2` is out. `sort3` is not: it keeps the length and invents the elements.
+
+### The same members {#c3-members}
+
+So compare the elements. `sameMembers xs ys` answers whether each element of one list is in the other, both ways:
+
+```lean
+#eval sameMembers [3, 1, 2] (sort1 [3, 1, 2])
+#eval sameMembers [3, 1, 2] (sort3 [3, 1, 2])
+#eval sameMembers [3, 1, 2] (sort4 [3, 1, 2])
+```
+
+~~~text
+true
+false
+true
+~~~
+
+Now `sort3` is out: its 0 is not in the input, and the input's 3 is not in its result. `sort4` is still in. On this input its result is ordered, has the same length and has the same members.
+
+::: {.callout-tip title="Your turn"}
+Find a list on which `sort1` and `sort4` return different results. Try three lists in `Scratch.lean` before you open the answer. Run them with `lake lean Scratch.lean`.
+:::
+
+::: {.callout-note collapse="true" title="The answer"}
+A list with a repeated value. For example, `[4, 2, 4]`:
+
+```lean
+#eval sort1 [4, 2, 4]
+#eval sort4 [4, 2, 4]
+#eval sameMembers [4, 2, 4] (sort4 [4, 2, 4])
+```
+
+~~~text
+[2, 4, 4]
+[2, 4]
+true
+~~~
+
+`sort4` returned one 4 where the input has two. The last line says that `sameMembers` did not notice.
+:::
+
+### Count each value: a permutation {#c3-permutation}
+
+On `[4, 2, 4]`, the list from the answer above, `sort4` returns `[2, 4]`: it drops the second 4. `sameMembers` still passes, because 4 is in both lists, and being in a list does not say how many times.
+
+So count. By hand: 4 occurs twice in the input and once in the result. A sort may move the values, and it may not add or lose any. One list is a **permutation** of another when each value occurs in both the same number of times. `ys.isPerm xs` decides it. Write the result first and then the input:
+
+```lean
+#eval (sort1 [4, 2, 4]).isPerm [4, 2, 4]
+#eval (sort4 [4, 2, 4]).isPerm [4, 2, 4]
+```
+
+~~~text
+true
+false
+~~~
+
+`sort4` is out too. The tests turned three candidates away. What each of the four does on every list, no test has shown, so take it from this page for now:
+
+- `sort1` sorts.
+- `sort2` returns `[]` for every list.
+- `sort3` returns `0, 1, 2, ...`, as many numbers as the input has elements.
+- `sort4` returns the values in order, each once.
+
+Lesson 02 reads their code. Lessons 13 to 15 prove the first line, the one on `sort1`.
+
+## 4. Tests that Lean runs
+
+[]{#c4-guard}So far somebody has to read each `true` and each `false`. With `#guard`, nobody does. It takes a check's answer, and it says nothing when the answer is `true`:
+
+```lean
+#guard isOrdered (sort1 [4, 2, 4])
+#guard (sort1 [4, 2, 4]).isPerm [4, 2, 4]
+```
+
+Both tests passed, so Lean printed nothing. When the answer is `false`, `#guard` is an error. The same check on `sort4` fails:
+
+```{.lean .fails}
+#guard (sort4 [4, 2, 4]).isPerm [4, 2, 4]
+```
+
+~~~text
+Expression
+  (sort4 [4, 2, 4]).isPerm [4, 2, 4]
+did not evaluate to `true`
+~~~
+
+To **build** a project is to have Lean check each of its files; the command is `lake build`, and you will run it in the lab. (It leaves your `Scratch.lean` alone: that file is yours, not the project's.) A file with a failed `#guard` does not build. So a wrong result stops the work by itself, and nobody has to read the output to notice.
+
+### A hundred and twenty-five tests at once {#c4-many}
+
+The first comparison, by eye, needed the right result, `[1, 2, 3]`. The two checks `isOrdered` and `isPerm` need no expected result typed by hand: the input and what the candidate returned are enough. So they can run on any list. The module joins them: `meetsSpec sort xs` asks whether `sort xs` is ordered and a permutation of `xs`.
+
+Two more functions make many tests of it. `allLists 3 5` gives every list of three values below 5, and `failures sort lists` counts the lists on which `meetsSpec` answers `false`:
+
+```lean
+#eval (allLists 3 5).length
+#eval failures sort1 (allLists 3 5)
+#eval failures sort2 (allLists 3 5)
+#eval failures sort3 (allLists 3 5)
+#eval failures sort4 (allLists 3 5)
+```
+
+~~~text
+125
+0
+125
+119
+65
+~~~
+
+There are 125 lists because each of the three places has five possible values, and $5^3 = 125$. Read the other numbers one by one:
+
+- `sort1` fails on none of them.
+- `sort2` fails on all of them: each list has three elements, and `[]` has none.
+- `sort3` is right on only 6. It returns `[0, 1, 2]` for every list of three, which is right when the input is an arrangement of 0, 1 and 2.
+- `sort4` is right on the 60 lists with no repeated value: $5 \cdot 4 \cdot 3 = 60$. It is wrong on the other 65.
+
+### A wrong function for any tests {#c4-impostor}
+
+`sort1` passed 125 tests. Could a wrong function pass them too? Start with one test, `sort [3, 1, 2] == [1, 2, 3]`, where `sort` stands for the candidate. Here is a function made to pass it:
+
+```lean
+def knowsOne (xs : List Nat) : List Nat :=
+  if xs == [3, 1, 2] then [1, 2, 3] else []
+
+#eval knowsOne [3, 1, 2]
+#eval knowsOne [2, 1]
+```
+
+~~~text
+[1, 2, 3]
+[]
+~~~
+
+Read the definition from left to right. `def` starts it, and `knowsOne` is the name. `(xs : List Nat)` is the argument with its type, and the `List Nat` after the parentheses is the type of the result. After `:=` comes the result itself: `if` the input is `[3, 1, 2]`, `then` it is `[1, 2, 3]`, and `else` it is `[]`.
+
+A definition with no argument names a value. The lab's file has this one:
+
+```{.lean .norun}
+def witness : List Nat := [4, 2, 4]
+```
+
+`knowsOne` passes the test and is not a sort. An **impostor** is a wrong function that a set of tests accepts.
+
+::: {.callout-note title="There is always an impostor"}
+For any finite list of tests that a sort passes, there is an impostor: a function that is right on the inputs tried and returns `[]` on every other list. It passes, since on each input tried it returns what the sort returns. It is not a sort, since some list with elements was not tried, and there it returns `[]`.
+:::
+
+So the 125 tests have an impostor as well. For more tests than one, the `if` gets longer, or you find a better idea. That is [Exercise 2 of the lab](l01_lab_wrong_sort.md#exercise-2-an-impostor-for-your-own-suite).
+
+## 5. What sorting requires
+
+[]{#c5-properties}Sections 2 and 3 tried three checks that were too weak. We can now say what they were too weak for. A **specification** says what a function must do for every input. For sorting it has two parts: for every list, the result is ordered, and the result is a permutation of the input. For a function $f$ on lists, and for every list $x$:
+
+$$
+\begin{aligned}
+&\text{(1)}\quad f(x) \text{ is ordered;} \\
+&\text{(2)}\quad f(x) \text{ is a permutation of } x.
+\end{aligned}
+$$
+
+For one list `xs`, the check is `meetsSpec f xs`. The specification asks for it on every list.
+
+Neither property is enough alone. To see it, take `sort2` and a function that returns its input as it came, and give both the list `[2, 1]`:
+
+```lean
+def unchanged (xs : List Nat) : List Nat := xs
+
+#eval isOrdered (sort2 [2, 1])
+#eval (sort2 [2, 1]).isPerm [2, 1]
+#eval isOrdered (unchanged [2, 1])
+#eval (unchanged [2, 1]).isPerm [2, 1]
+```
+
+~~~text
+true
+false
+false
+true
+~~~
+
+`sort2` has property (1) for every list, and not property (2). `unchanged` has property (2) for every list, since any list is a permutation of itself, and not property (1). Each of them has one of the two properties, and neither is a sort.
+
+This table collects the four candidates and the checks of sections 2 and 3:
+
+| Check | On the list | `sort1` | `sort2` | `sort3` | `sort4` |
+|-------|------|------|------|------|------|
+| ordered | `[3, 1, 2]` | passes | passes | passes | passes |
+| same length | `[3, 1, 2]` | passes | fails | passes | passes |
+| same members | `[3, 1, 2]` | passes | fails | fails | passes |
+| permutation | `[4, 2, 4]` | passes | fails | fails | fails |
+
+Read it by columns. `sort4` stays in until the last row, where both the check and the list are new.
+
+### What a test shows {#c5-verdicts}
+
+Go back to the three lists that you wrote down at the start. Would one of them have caught `sort4`? Only a list with a repeated value does. If none of yours repeats a value, `sort4` returns the right result on all three. And the list is only half of it: on `[4, 2, 4]`, "is it ordered?" passes. You also had to notice the missing 4, for example by counting the 4s or by knowing the right result.
+
+The specification speaks of every list, and a test speaks of one. So a test that fails and a test that passes do not weigh the same:
+
+- **A test that fails.** If the test is right, one is enough: the function is not a sort. `sort4` fell to `[4, 2, 4]`.
+- **Tests that pass.** They answer only for the inputs they tried. `sort1` passed every test in sections 1 to 4, and that does not make it a sort. Lessons 13 to 15 prove that it is one, for every list.
+
+"If the test is right" matters. The test `sort1 [3, 1, 2] == [3, 2, 1]` answers `false`, and nothing is wrong with `sort1`: the expected result is wrong. After a failure, look at the test too.
+
+## 6. The lab's contract
+
+[]{#c6-accepts}In the lab you write tests, and Lean judges them. A **test suite** can be written as a function that takes a candidate and answers `true` when the candidate passes each test. This one has a single test:
+
+```lean
+def accepts (sort : List Nat → List Nat) : Bool :=
+  sort [3, 1, 2] == [1, 2, 3]
+
+#eval accepts sort1
+#eval accepts sort2
+#eval accepts sort3
+#eval accepts sort4
+```
+
+~~~text
+true
+false
+false
+true
+~~~
+
+The argument, `sort`, is itself a function, and its type says so: `List Nat → List Nat`, from a list to a list. In `accepts sort1` the candidate goes in by its name, with no list after it: `accepts` is the one that calls it.
+
+With one test, the suite keeps `sort1`, turns `sort2` and `sort3` away, and lets `sort4` through. To ask for more, join tests with `&&`, "and": `a && b` is `true` when both sides are, so `true && false` is `false`. The lab starts from this suite, and there you decide what to add.
+
+### Facts, holes and a judge {#c6-contract}
+
+How does the lab say what a good suite must do? With **facts**. This is one of them:
+
+```lean
+theorem rejects_sort2 : accepts sort2 = false := by decide
+```
+
+`theorem` is Lean's word for a fact. After it comes the fact's name, `rejects_sort2`. After the colon comes its statement: `accepts sort2` is `false`. One `=` states that two things are equal; `==` computes an answer, `true` or `false`. After `:=` comes the proof, and `by decide` has Lean compute the answer. Lean says nothing here, so the fact holds. Notice what it states: `sort2` is wrong, and the fact that the suite turns it away is true. The lab writes these lines for you. If a fact is false, its line fails, and the build with it.
+
+A lab comes with a **contract**, the file `Contract.lean`. It states the facts, and it leaves the word `sorry` wherever your file must supply something. Each `sorry` there is a **hole**. This contract has nine: three definitions and six proofs. Your file, `Work.lean`, fills the holes and leaves the statements as they are. Its six proofs come finished, so your work is on the three definitions.
+
+Who checks that you kept to the contract? Not `lake build`: it checks your file by itself. Here are two of the ways to make a build pass without a better suite:
+
+- change what a fact says;
+- put `sorry` in place of its proof, which leaves only one more warning, beside those that the contract's own holes already give.
+
+`lake comparator` turns both away. It also checks your file against the contract: the file must prove the contract's own statements, and nothing may rest on `sorry`. [The lab's setup](l01_lab_wrong_sort.md#get-the-project-and-build-it) has the commands.
+
+## To read later {#to-read-later}
+
+**The two properties leave no choice.** For each list of natural numbers there is exactly one ordered permutation. The reason: the smallest value has to come first, then the smallest of the rest, and so on until none is left. So two functions that meet the specification return the same result for every list. They may work in different ways, and their results cannot differ.
+
+**`by decide` has a limit.** It would be natural to use all the lists of section 4 as the lab's suite: `failures sort (allLists 3 5) == 0`. `#eval` counted the failures on those 125 lists with no trouble. But `by decide` limits how deep a computation may go, and with that suite the build stops at a fact with the message "maximum recursion depth has been reached". So the lab's suite holds a few chosen lists, and the work is in choosing them well.
+
+## Common errors {#common-errors}
+
+**Leaving the parentheses out.** This line fails:
+
+```{.lean .fails}
+#eval isOrdered sort1 [3, 1, 2]
+```
+
+~~~text
+Application type mismatch: The argument
+  sort1
+has type
+  List Nat → List Nat
+but is expected to have type
+  List Nat
+in the application
+  isOrdered sort1
+~~~
+
+*Why:* Lean reads `sort1` and `[3, 1, 2]` as two arguments of `isOrdered`. The first one is a function, and `isOrdered` expects a list. *Correction:* write `isOrdered (sort1 [3, 1, 2])`.
+
+**"Ordered means that each element is less than the next."** *Why it is wrong:* `[1, 2, 2, 5]` is ordered, and its two 2s are equal. With "less than", a list with a repeated value would have no ordered permutation. *Correction:* each element is *at most* the next one.
+
+**Test lists that are all alike.** *Why it is wrong:* on the 60 lists of section 4 with no repeated value, `sort4` never fails. Sixty tests of one kind missed what one list of another kind shows. *Correction:* choose lists that differ in kind: empty, one element, a repeated value, already ordered, in reverse.
+
+## A frequent question {#a-frequent-question}
+
+**"If tests prove nothing about every list, why test?"** Because a failed test, if it is right, settles the matter at once, and costs one line. `sort4` fell to one list.
+
+A test also tries the specification. We arrived at `meetsSpec` through three checks that were too weak, and each time a wrong function that passed showed the weakness. That matters for proofs too. A proof is about whatever was stated, so a weak statement can be proved of a wrong function: `sort2` always returns an ordered list, and that has a proof. Test before you prove, then: tests find wrong functions and weak statements cheaply.
+
+## Exercises
+
+- In the [lab](l01_lab_wrong_sort.md), after you read the first failure, you have three tasks: *a stronger suite* (Exercise 1), *an impostor for your own suite* (Exercise 2) and *write down what failed* (Exercise 3).
+- In the [exercises with solutions](l01_exercises_wrong_sort.qmd):
+    - *Results and properties* (Exercises 1 and 2): predict what Lean prints, and decide whether a result is ordered and whether it is a permutation.
+    - *Tests and wrong functions* (Exercises 3 to 5): write tests, find the input that gives a function away, and write an impostor.
+    - *What a verdict shows* (Exercises 6 and 7): judge four classmates' files, and say what a set of tests shows.
+    - *In another place* (Exercise 8): the largest element of a list.
+
+## Summary
+
+| Concept | When | Call / formula |
+|-----|----------|------------|
+| **Evaluate** | to compute an expression and print its value | `#eval sort1 [3, 1, 2]` |
+| **Guard** | to have a test stop the build: silent on `true`, an error on `false` | `#guard isOrdered (sort1 [4, 2, 4])` |
+| **Ordered** | each element is at most the next one; equal neighbors are allowed | `isOrdered ys` |
+| **Permutation** | each value occurs in both lists the same number of times | `ys.isPerm xs` |
+| **Specification of sorting** | for every list, the result is ordered and is a permutation of the input | on one list: `meetsSpec sort xs` |
+| **A failed test** | when the test is right, it shows that the function is not a sort | `sort4` on `[4, 2, 4]` |
+| **Tests that pass** | they answer only for the inputs they tried | `sort4` on `[3, 1, 2]` |
+| **Impostor** | a wrong function that a set of tests accepts; any finite list of tests that a sort passes has one | `knowsOne` |
+| **Contract and comparator** | to check that your file proves the contract's own statements, and that nothing rests on `sorry` | `lake comparator` |
+
+## Key points
+
+- Sorting requires two properties of the result, for every list: it is ordered (each element is at most the next one), and it is a permutation of the input (each value occurs as many times as in the input).
+- `#eval` prints a value, and somebody has to read it. `#guard` says nothing when its check answers `true`, and it is an error when the answer is `false`: the file does not build.
+- One failed test, if the test is right, shows that a function is not a sort. Tests that pass answer only for the inputs they tried.
+- For any finite list of tests that a sort passes, there is a wrong function that passes them too: right on the inputs tried, wrong on some other.
+- A build checks your file by itself. `lake comparator` also checks that it proves the statements of the contract, unchanged, and that nothing rests on `sorry`.
+
+## Where to go deeper
+
+Both are optional: what the lab and the exercises need is on this page.
+
+- **To practice calling functions:** *Functional Programming in Lean*, [Evaluating Expressions](https://lean-lang.org/functional_programming_in_lean/Getting-to-Know-Lean/Evaluating-Expressions/).
+- **How a proof is checked against a statement:** the Lean 4.37.1 reference, [Validating a Lean Proof](https://lean-lang.org/doc/reference/4.37.1/ValidatingProofs/), its part on comparator. Lesson 10 reads it.

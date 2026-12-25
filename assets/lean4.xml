@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE language SYSTEM "language.dtd">
+<!-- A small syntax definition for Lean 4, written for this course's pages: pandoc ships none.
+     It colours keywords, tactics, commands (#eval, #check), comments, strings and numbers, and
+     marks `sorry`. Used through Quarto's `syntax-definitions`. -->
+<language name="Lean" section="Sources" version="1" kateversion="5.0" extensions="*.lean"
+          mimetype="text/x-lean" author="courses_2027" license="MIT">
+  <highlighting>
+    <list name="keywords">
+      <item>def</item><item>theorem</item><item>lemma</item><item>example</item>
+      <item>inductive</item><item>structure</item><item>class</item><item>instance</item>
+      <item>where</item><item>namespace</item><item>end</item><item>open</item>
+      <item>import</item><item>section</item><item>variable</item><item>universe</item>
+      <item>axiom</item><item>abbrev</item><item>private</item><item>protected</item>
+      <item>partial</item><item>unsafe</item><item>noncomputable</item><item>mutual</item>
+      <item>deriving</item><item>fun</item><item>match</item><item>with</item>
+      <item>if</item><item>then</item><item>else</item><item>let</item><item>have</item>
+      <item>show</item><item>from</item><item>do</item><item>return</item><item>for</item>
+      <item>in</item><item>by</item><item>at</item><item>termination_by</item>
+      <item>decreasing_by</item>
+    </list>
+    <list name="tactics">
+      <item>intro</item><item>exact</item><item>apply</item><item>constructor</item>
+      <item>cases</item><item>rcases</item><item>obtain</item><item>induction</item>
+      <item>rfl</item><item>rw</item><item>simp</item><item>omega</item><item>decide</item>
+      <item>unfold</item><item>split</item><item>refine</item><item>left</item>
+      <item>right</item><item>exfalso</item><item>contradiction</item><item>exists</item>
+      <item>by_cases</item><item>rename_i</item><item>grind</item>
+    </list>
+    <list name="types">
+      <item>Nat</item><item>Int</item><item>Bool</item><item>Prop</item><item>Type</item>
+      <item>List</item><item>Option</item><item>String</item><item>Array</item>
+      <item>Unit</item><item>True</item><item>False</item>
+    </list>
+    <list name="alerts">
+      <item>sorry</item>
+    </list>
+    <contexts>
+      <context name="Normal" attribute="Normal" lineEndContext="#stay">
+        <Detect2Chars attribute="Comment" context="LineComment" char="-" char1="-"/>
+        <Detect2Chars attribute="Comment" context="BlockComment" char="/" char1="-"/>
+        <DetectChar attribute="String" context="String" char="&quot;"/>
+        <RegExpr attribute="Command" context="#stay" String="#[a-z_]+"/>
+        <keyword attribute="Alert" context="#stay" String="alerts"/>
+        <keyword attribute="Keyword" context="#stay" String="keywords"/>
+        <keyword attribute="Tactic" context="#stay" String="tactics"/>
+        <keyword attribute="Type" context="#stay" String="types"/>
+        <RegExpr attribute="Number" context="#stay" String="\b[0-9]+\b"/>
+      </context>
+      <context name="LineComment" attribute="Comment" lineEndContext="#pop"/>
+      <context name="BlockComment" attribute="Comment" lineEndContext="#stay">
+        <Detect2Chars attribute="Comment" context="BlockComment" char="/" char1="-"/>
+        <Detect2Chars attribute="Comment" context="#pop" char="-" char1="/"/>
+      </context>
+      <context name="String" attribute="String" lineEndContext="#stay">
+        <Detect2Chars attribute="String" context="#stay" char="\" char1="&quot;"/>
+        <DetectChar attribute="String" context="#pop" char="&quot;"/>
+      </context>
+    </contexts>
+    <itemDatas>
+      <itemData name="Normal" defStyleNum="dsNormal"/>
+      <itemData name="Keyword" defStyleNum="dsKeyword"/>
+      <itemData name="Tactic" defStyleNum="dsFunction"/>
+      <itemData name="Type" defStyleNum="dsDataType"/>
+      <itemData name="Command" defStyleNum="dsPreprocessor"/>
+      <itemData name="Comment" defStyleNum="dsComment"/>
+      <itemData name="String" defStyleNum="dsString"/>
+      <itemData name="Number" defStyleNum="dsDecVal"/>
+      <itemData name="Alert" defStyleNum="dsAlert"/>
+    </itemDatas>
+  </highlighting>
+  <general>
+    <comments>
+      <comment name="singleLine" start="--"/>
+      <comment name="multiLine" start="/-" end="-/"/>
+    </comments>
+    <keywords casesensitive="1" weakDeliminator="?_'!"/>
+  </general>
+</language>

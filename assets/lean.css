@@ -1,0 +1,3 @@
+/* A block that is meant to fail, and a tactic block whose goals the page shows. */
+div.sourceCode:has(> pre.fails) { border-left: 4px solid #b3261e; }
+div.sourceCode:has(> pre.goals) { border-left: 4px solid #2d6a9f; }

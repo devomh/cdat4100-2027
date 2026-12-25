@@ -1,0 +1,8 @@
+{
+  "challenge_module": "Contract",
+  "solution_module": "Work",
+  "theorem_names": ["keeps_sort1", "rejects_sort2", "rejects_sort3", "rejects_sort4",
+                    "accepts_impostor", "impostor_is_wrong"],
+  "definition_names": ["accepts", "impostor", "witness"],
+  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
+}
