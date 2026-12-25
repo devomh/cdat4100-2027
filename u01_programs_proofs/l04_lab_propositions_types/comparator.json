@@ -1,0 +1,8 @@
+{
+  "challenge_module": "Contract",
+  "solution_module": "Work",
+  "theorem_names": ["lookup_empty", "lookup_first", "lookup_next", "missing_next",
+                    "missing_both"],
+  "definition_names": ["lookup"],
+  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
+}

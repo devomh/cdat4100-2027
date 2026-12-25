@@ -1,0 +1,552 @@
+---
+title: "Propositions as Types: Proofs of Implications and Conjunctions: exercises"
+unit: "I"
+lesson: 4
+type: exercises
+tags: [lean, propositions, proofs, rfl, implication, conjunction]
+difficulty: introductory
+lean-project: l04_lab_propositions_types
+---
+
+# Propositions as Types: Proofs of Implications and Conjunctions: exercises
+
+> **Concept page:** [Propositions as Types: Proofs of Implications and Conjunctions](l04_concept_propositions_types.qmd). Read it first.
+
+Answer each exercise on paper first. Then run your answer: write it in a file `Scratch.lean` in the lab's folder,
+`l04_lab_propositions_types`, and run `lake lean Scratch.lean` there. The
+[setup of the lab](l04_lab_propositions_types.md#get-the-project-and-build-it) says how to get the folder, and
+[section 3 of the concept page](l04_concept_propositions_types.qmd#c3-pair) how to type the symbols. The file starts with this line, once:
+
+```lean
+import Sums
+```
+
+It brings `total` and `firstN`, from lesson 03. The code of both is in
+[section 1 of the concept page](l04_concept_propositions_types.qmd#c1-rfl): `total` under "Proved by computing", and `firstN` under "True, and refused".
+
+## Propositions and proofs
+
+#### Exercise 1 (Basic)
+
+**Which of these has a proof?**
+
+Here are four expressions:
+
+- `3 + 4`
+- `3 + 4 == 8`
+- `3 + 4 = 8`
+- `[1, 2] = [2, 1]`
+
+**(a)** What is the type of each?
+
+**(b)** Which are propositions? Does any of those have a proof?
+
+**(c)** Lean accepts this line. What is `seven`, and what is its type?
+
+```{.lean .norun}
+theorem seven : 3 + 4 = 7 := rfl
+```
+
+**(d)** Does Lean accept the next line, after that one? What would its message compare?
+
+```{.lean .norun}
+theorem eight : 3 + 4 = 8 := seven
+```
+
+::: {.solucion}
+**Answer:** **(a)** `Nat`, `Bool`, `Prop` and `Prop`. **(b)** The last two are propositions, and neither has a proof. **(c)** `seven` is a proof,
+and its type is the proposition `3 + 4 = 7`. **(d)** No. The message compares the type that `seven` has with the type expected.
+
+**(a)** Ask Lean with `#check`:
+
+```lean
+#check 3 + 4
+#check 3 + 4 == 8
+#check 3 + 4 = 8
+#check [1, 2] = [2, 1]
+```
+
+~~~text
+3 + 4 : Nat
+3 + 4 == 8 : Bool
+3 + 4 = 8 : Prop
+[1, 2] = [2, 1] : Prop
+~~~
+
+The first is a number. The second, with `==`, is a check, and its answer is `true` or `false`. The other two, with `=`, are statements.
+
+**(b)** What has type `Prop` is a proposition: the last two. Both are false, so there is no proof of either. The sum is 7, and 7 is not 8. The
+two lists have the same numbers in another order, and that makes them different lists.
+
+**(c)** `seven` is the name of a value, as in any definition. That value is a proof, and the type of a proof is what it proves: here,
+`3 + 4 = 7`.
+
+**(d)** The next block has both lines, and it fails at the second:
+
+```{.lean .fails}
+theorem seven : 3 + 4 = 7 := rfl
+
+theorem eight : 3 + 4 = 8 := seven
+```
+
+~~~text
+Type mismatch
+  seven
+has type
+  3 + 4 = 7
+but is expected to have type
+  3 + 4 = 8
+~~~
+
+`seven` is a proof, but of another proposition. Lean compares the two types and refuses it.
+
+Three mistakes to look for in your answer:
+
+- **`Bool` for `3 + 4 = 8`, because it is false.** The type does not depend on that: `3 + 4 = 7` is a `Prop` too. What makes a `Bool` here is `==`.
+- **"`3 + 4 = 8` is not a proposition", for the same reason.** It is a false one. What it does not have is a proof.
+- **`Nat` for the type of `seven`.** The name sounds like a number, but the type is what stands after the colon.
+:::
+
+#### Exercise 2 (Intermediate)
+
+**Each element twice.**
+
+`twice` writes each element of a list twice:
+
+```lean
+def twice : List Nat → List Nat
+  | [] => []
+  | x :: xs => x :: x :: twice xs
+```
+
+State and prove (a) and (b), each with a name of your own.
+
+**(a)** `twice [3, 5]` is `[3, 3, 5, 5]`.
+
+**(b)** What `twice` gives for `x :: xs`, for every `x` and every `xs`, from `twice xs`.
+
+**(c)** Of a function `f` you know only that it passed the test (a). Of a function `g` you know that `g []` is `[]`, and the fact (b) with `g`
+in the place of `twice`. What do you know about `f [7, 1]`, and about `g [7, 1]`?
+
+::: {.solucion}
+**Answer:** **(a)** `twice [3, 5] = [3, 3, 5, 5]`, proved by `rfl`. **(b)** `twice (x :: xs) = x :: x :: twice xs`, proved by `rfl` too.
+**(c)** Of `f [7, 1]`, nothing. `g [7, 1]` is `[7, 7, 1, 1]`.
+
+**(a)** and **(b)** Lean accepts both facts:
+
+```lean
+theorem twice_two : twice [3, 5] = [3, 3, 5, 5] := rfl
+
+theorem twice_next (x : Nat) (xs : List Nat) :
+    twice (x :: xs) = x :: x :: twice xs := rfl
+```
+
+In (a) everything is given, and Lean computes the left side down to the list on the right. In (b) neither `x` nor `xs` is given. Lean can
+still take one step, because the second case of `twice` fits every list of the form `x :: xs`, and that step gives the right side.
+
+**(c)** The test says what `f` gives for `[3, 5]`, and says nothing about any other list. The two facts about `g` cover every list, so they can
+be used for `[7, 1]`, which is `7 :: [1]`:
+
+| Step | Expression | Why |
+|--|-----|------|
+| 1 | `g [7, 1]` | the call |
+| 2 | `7 :: 7 :: g [1]` | the fact (b), with 7 for `x` and `[1]` for `xs` |
+| 3 | `7 :: 7 :: 1 :: 1 :: g []` | the fact (b) again, with 1 for `x` and `[]` for `xs` |
+| 4 | `7 :: 7 :: 1 :: 1 :: []` | `g []` is `[]` |
+
+The last line is `[7, 7, 1, 1]`. You found it without the code of `g`.
+
+Two mistakes to look for in your answer:
+
+- **`==` in the statement.** Lean accepts `twice [3, 5] == [3, 3, 5, 5]` with `rfl`, but that statement speaks of a check's answer, not of the two
+  lists.
+- **`x :: x :: xs` on the right in (b).** The rest is not written twice there, and `rfl` does not prove it. With `[1]` for `xs`, the statement fails.
+
+If you left out `(x : Nat) (xs : List Nat)`, that is no error: Lean adds the arguments by itself. But then it refuses a call that gives them, such
+as `twice_next 4 [1, 2]`.
+:::
+
+## Implications
+
+#### Exercise 3 (Basic)
+
+**What comes in, what goes out.**
+
+`p` and `q` are any propositions. For each statement, say first what comes in, in order, and what must go out.
+
+**(a)** Read `p → q → p` in words, and prove it.
+
+**(b)** Prove `p → (p → q) → q`.
+
+::: {.solucion}
+**Answer:** **(a)** "If p, then, if q too, p." The proof is `fun hp _ => hp`. **(b)** The proof is `fun hp h => h hp`.
+
+```lean
+theorem keep (p q : Prop) : p → q → p := fun hp _ => hp
+
+theorem useIt (p q : Prop) : p → (p → q) → q := fun hp h => h hp
+```
+
+**(a)** Two proofs come in, one of `p` and then one of `q`. A proof of `p` must go out, and the first one is that. The second is not used, so its
+place has `_` and no name. If you gave it a name, Lean accepts the proof too, with a warning that the name is not used.
+
+**(b)** Two things come in: `hp`, a proof of `p`, and then `h`, a proof of `p → q`, which is a function. A proof of `q` must go out. Only `h` gives
+one, and it asks for a proof of `p`. That is `hp`, so `h hp` is the proof of `q`.
+
+Two mistakes to look for in your answer:
+
+- **`hp h`, in (b).** This gives the function to the proof of `p`. The function goes first, and its argument after it: `h hp`.
+- **`fun hp => h hp`, in (b).** Nothing took `h` in, so Lean does not know that name. Two things come in, and each needs its place after `fun`.
+:::
+
+#### Exercise 4 (Intermediate)
+
+**Two rules and two proofs.**
+
+`p`, `q`, `r` and `s` are any propositions. You have two rules, `f : p → q` and `g : q → r → s`, and two proofs, `hp : p` and `hr : r`.
+
+**(a)** What does each of these prove: `f hp`, `g (f hp)`, `g (f hp) hr`?
+
+**(b)** Lean refuses `g hp` and `g (f hp) hp`. Why, in each?
+
+**(c)** Prove `(p → q) → (q → r → s) → p → r → s`.
+
+::: {.solucion}
+**Answer:** **(a)** `q`, then `r → s`, then `s`. **(b)** In `g hp`, `g` asks for a proof of `q`, and `hp` proves `p`. In `g (f hp) hp`, a proof of
+`r` is asked for, and `hp` proves `p`. **(c)** `fun f g hp hr => g (f hp) hr`.
+
+**(a)** Read each part by its type:
+
+| Part | What it proves |
+|---|---|
+| `f hp` | `q` |
+| `g (f hp)` | `r → s` |
+| `g (f hp) hr` | `s` |
+
+`g` needs two proofs, and it takes them one at a time. With the first, what is left is still an implication.
+
+**(b)** The first argument of `g` must be a proof of `q`: `f hp`, not `hp`. The second must be a proof of `r`: `hr`, not `hp`.
+
+**(c)** Four things come in, and the last row of the table is what goes out:
+
+```lean
+theorem twoRules (p q r s : Prop) : (p → q) → (q → r → s) → p → r → s :=
+  fun f g hp hr => g (f hp) hr
+```
+
+Two mistakes to look for in your answer:
+
+- **`g f hp hr`, without the parentheses.** Lean reads it as `g` with three arguments, and the first is the function `f`, not a proof of `q`.
+- **`g (f hp)` taken for a proof of `s`.** It proves `r → s`. The proof of `r` is still to give.
+:::
+
+## Conjunctions
+
+#### Exercise 5 (Intermediate)
+
+**Build a pair, open a pair.**
+
+`p`, `q` and `r` are any propositions. Prove each statement. For (c), first say what `h.1`, `h.2.1` and `h.2.2` prove, where `h` is what comes in.
+
+**(a)** `total [2, 2] = 4 ∧ firstN 1 [2, 2] = [2]`
+
+**(b)** `p → p ∧ p`
+
+**(c)** `p ∧ (q ∧ r) → (p ∧ q) ∧ r`
+
+::: {.solucion}
+**Answer:** **(a)** `⟨rfl, rfl⟩`. **(b)** `fun hp => ⟨hp, hp⟩`. **(c)** They prove `p`, `q` and `r`, and the proof is
+`fun h => ⟨⟨h.1, h.2.1⟩, h.2.2⟩`.
+
+```lean
+theorem twoFacts : total [2, 2] = 4 ∧ firstN 1 [2, 2] = [2] := ⟨rfl, rfl⟩
+
+theorem double (p : Prop) : p → p ∧ p := fun hp => ⟨hp, hp⟩
+
+theorem regroup (p q r : Prop) : p ∧ (q ∧ r) → (p ∧ q) ∧ r :=
+  fun h => ⟨⟨h.1, h.2.1⟩, h.2.2⟩
+```
+
+**(a)** The statement has two parts, and each is an equation that Lean can compute. The proof is a pair with `rfl` for each.
+
+**(b)** One proof comes in, and both parts of the pair ask for a proof of `p`. The same proof serves twice.
+
+**(c)** Take `h` apart first:
+
+| Part | What it proves |
+|---|---|
+| `h.1` | `p` |
+| `h.2` | `q ∧ r` |
+| `h.2.1` | `q` |
+| `h.2.2` | `r` |
+
+The pair to give has a pair in its first part. That one, `⟨h.1, h.2.1⟩`, proves `p ∧ q`, and `h.2.2` proves `r`.
+
+Two mistakes to look for in your answer:
+
+- **`h.3` for the third part.** A pair has two parts. The proof of `r` is inside the second one: `h.2.2`.
+- **`⟨h.1, h.2⟩`, in (c).** It is a proof of `p ∧ (q ∧ r)` again, the statement you started from. The first part must prove `p ∧ q`, and `h.1` proves `p`.
+:::
+
+#### Exercise 6 (Advanced)
+
+**Together, or one at a time.**
+
+A rule that needs two proofs may ask for them as a pair, `p ∧ q → r`, or one after the other, `p → q → r`.
+
+**(a)** From the first form, get the second: prove `(p ∧ q → r) → p → q → r`.
+
+**(b)** From the second form, get the first: prove `(p → q → r) → p ∧ q → r`.
+
+**(c)** What do the two proofs say together about the two rules?
+
+::: {.solucion}
+**Answer:** **(a)** `fun f hp hq => f ⟨hp, hq⟩`. **(b)** `fun f h => f h.1 h.2`. **(c)** Whoever has one of the rules has the other: they ask for
+the same, in two forms.
+
+```lean
+theorem oneByOne (p q r : Prop) : (p ∧ q → r) → p → q → r :=
+  fun f hp hq => f ⟨hp, hq⟩
+
+theorem together (p q r : Prop) : (p → q → r) → p ∧ q → r :=
+  fun f h => f h.1 h.2
+```
+
+**(a)** The rule `f` comes in, then a proof of `p`, then a proof of `q`. `f` wants a pair, so the proof builds it.
+
+**(b)** The rule `f` comes in, then a pair `h`. `f` wants two proofs, one after the other, so the proof takes the pair apart.
+
+**(c)** In each of the two, a function comes in and a function goes out. `oneByOne` turns a rule of the first form into one of the second, and
+`together` goes back.
+
+Two mistakes to look for in your answer:
+
+- **`f hp hq`, in (a).** This `f` takes one argument, a pair, and `hp` is a proof of `p` alone.
+- **`f h`, in (b).** This `f` asks first for a proof of `p`, and `h` proves `p ∧ q`.
+:::
+
+## Refused proofs
+
+#### Exercise 7 (Advanced)
+
+**Four refusals.**
+
+Lean refuses each of the four proofs below, and its message is under each one. For each:
+
+**(a)** What does the message compare, and where is the mistake?
+
+**(b)** Is the statement false, or is it true, with a proof that does not fit? For a false one, give the value or the case that shows it. For a
+true one, give a proof, if this lesson has it.
+
+**(1)**
+
+```{.lean .fails}
+theorem ex7_1 (p q : Prop) : p ∧ q → q := fun h => h.1
+```
+
+~~~text
+Type mismatch
+  h.left
+has type
+  p
+but is expected to have type
+  q
+~~~
+
+**(2)**
+
+```{.lean .fails}
+theorem ex7_2 : firstN 2 [6, 4, 9] = [4, 9] := rfl
+```
+
+~~~text
+Not a definitional equality: the left-hand side
+  firstN 2 [6, 4, 9]
+is not definitionally equal to the right-hand side
+  [4, 9]
+Type mismatch
+  rfl
+has type
+  ?m.16 = ?m.16
+but is expected to have type
+  firstN 2 [6, 4, 9] = [4, 9]
+~~~
+
+**(3)**
+
+```{.lean .fails}
+theorem ex7_3 (p q : Prop) : p → q ∧ p := fun hp => ⟨hp, hp⟩
+```
+
+~~~text
+Application type mismatch: The argument
+  hp
+has type
+  p
+but is expected to have type
+  q
+in the application
+  And.intro hp
+~~~
+
+**(4)**
+
+```{.lean .fails}
+theorem ex7_4 (xs : List Nat) : total (0 :: xs) = total xs := rfl
+```
+
+~~~text
+Not a definitional equality: the left-hand side
+  total (0 :: xs)
+is not definitionally equal to the right-hand side
+  total xs
+Type mismatch
+  rfl
+has type
+  ?m.5 = ?m.5
+but is expected to have type
+  total (0 :: xs) = total xs
+~~~
+
+::: {.solucion}
+**Answer:** The statements are (1) true, (2) false, (3) false, (4) true.
+
+**(1) True.** The message compares `p`, which `h.1` proves (Lean writes it `h.left`), with `q`, which was wanted. The mistake is in the proof: the
+proof of `q` is the second part, `h.2`.
+
+**(2) False.** The message compares the two sides of the equation. The mistake is in the statement: `firstN 2 [6, 4, 9]` is `[6, 4]`, the first
+two elements, and not `[4, 9]`. No proof can repair it.
+
+**(3) False.** The message compares `p`, which `hp` proves, with `q`, which the first part of the pair must prove. The mistake is in the
+statement: nothing that comes in says anything about `q`. The case that shows it is `2 + 2 = 4` for `p` and `2 + 2 = 5` for `q`. Then `p` has a
+proof, and `q ∧ p` has none.
+
+**(4) True.** The message compares the two sides again, but here both give the same number for every list: a 0 in front adds nothing. The mistake
+is in the proof. By the second case of `total`, the left side is `0 + total xs`, and there Lean's computation stops: it goes by the number after
+the `+`, which is `total xs`, and it does not know it. So `rfl` does not serve. You have no way yet to write the whole proof yourself, but the library has the fact. It is `Nat.zero_add`, and you
+give it its argument, as in [To read later of the concept page](l04_concept_propositions_types.qmd#to-read-later).
+
+Lean accepts these proofs of (1) and (4):
+
+```lean
+theorem ex7_1' (p q : Prop) : p ∧ q → q := fun h => h.2
+
+theorem ex7_4' (xs : List Nat) : total (0 :: xs) = total xs :=
+  Nat.zero_add (total xs)
+```
+
+For (3), Lean can compute the case. With `by decide` it computes whether a statement about given values is true. The next block fails, and its message
+is the answer:
+
+```{.lean .fails}
+theorem ex7_3' : 2 + 2 = 4 → 2 + 2 = 5 ∧ 2 + 2 = 4 := by decide
+```
+
+~~~text
+Tactic `decide` proved that the proposition
+  2 + 2 = 4 → 2 + 2 = 5 ∧ 2 + 2 = 4
+is false
+~~~
+
+Two mistakes to look for in your answer:
+
+- **"Refused, so false", for (1) and (4).** The message is about this proof. Both statements have another proof, which Lean accepts.
+- **"Each part must be proved, so change the proof", for (3).** There is no proof to change to: the statement fails in the case above.
+:::
+
+## In another place
+
+#### Exercise 8 (Advanced)
+
+**An auditor's report.**
+
+An office has two rules for its invoices:
+
+- **Rule 1.** If an invoice is approved and there is money for it, it is paid.
+- **Rule 2.** If it is paid, it is entered in the books.
+
+An auditor writes three arguments:
+
+1. "An approved invoice with money for it is entered in the books."
+2. "Invoice 31 is entered in the books, so it was approved."
+3. "Invoice 40 is approved. So, if there is money for it, it is paid."
+
+**(a)** Write the two rules in Lean, with `a`, `m`, `p` and `b` for approved, money for it, paid, and in the books.
+
+**(b)** Judge each argument: does it follow from the rules? Prove the ones that do. For one that does not, give a case in which both rules hold and
+it fails.
+
+**(c)** Lean refuses a proof for (2). Is that enough to tell the auditor that (2) does not follow?
+
+::: {.solucion}
+**Answer:** **(a)** `rule1 : a ∧ m → p` and `rule2 : p → b`. **(b)** (1) follows, (2) does not follow, (3) follows. **(c)** No.
+
+**(a)** Rule 1 has "and" before its "then", so what comes in is a pair. Rule 2 takes one proof.
+
+**(b)** The two that follow have a proof, and the rules are among its arguments:
+
+```lean
+theorem audit1 (a m p b : Prop) (rule1 : a ∧ m → p) (rule2 : p → b) :
+    a ∧ m → b := fun h => rule2 (rule1 h)
+
+theorem audit3 (a m p : Prop) (rule1 : a ∧ m → p) (ha : a) : m → p :=
+  fun hm => rule1 ⟨ha, hm⟩
+```
+
+1. **It follows.** `h` proves `a ∧ m`, so `rule1 h` proves `p`, and `rule2` takes that to a proof of `b`. The two rules are chained.
+2. **It does not follow.** Take an invoice that was paid and entered in the books without approval, with money for it or not. Rule 1 says nothing
+   about it, since it was not approved. Rule 2 holds: it was paid, and it is in the books. But it was not approved.
+3. **It follows.** `ha` proves `a`, since invoice 40 is approved. When a proof `hm` of `m` comes in, the pair `⟨ha, hm⟩` is what `rule1` asks for.
+
+**(c)** One refused proof says nothing about the others: in Exercise 7, (1) and (4) were refused and are true. What shows that (2) does not follow is
+the case in (b).
+
+Two mistakes to look for in your answer:
+
+- **(2) accepted, since the rules "are the only way" to be paid.** No rule says so. Rule 1 says what happens when an invoice is approved and there is
+  money for it, and nothing about the other invoices.
+- **(3) rejected, since nobody knows whether there is money.** The argument does not say that there is. It says "if there is money for it", and that
+  is what `m → p` says.
+:::
+
+## Special cases and common errors
+
+**A name that nothing took in.** This proof of a true statement fails:
+
+::: {.error-comun}
+**Incorrect:** "The statement has `p ∧ q` before its arrow, so `h.1` is its first part."
+
+```{.lean .fails}
+theorem firstPart (p q : Prop) : p ∧ q → p := h.1
+```
+
+~~~text
+Unknown identifier `h`
+~~~
+
+The proof uses `h`, and nothing took it in. What stands before the arrow has no name until `fun h =>` gives it one.
+
+**Correct:**
+
+```{.lean .norun}
+theorem firstPart (p q : Prop) : p ∧ q → p := fun h => h.1
+```
+:::
+
+**Two special cases,** and what Lean says of them:
+
+- **A statement written with `==`.** `total [4] == 4` is a `Bool`, and in a `theorem` Lean reads it as "this check gives `true`".
+- **A proposition that `#eval` answers.** `#eval 2 + 2 = 5` prints `false`, though its type is `Prop`: Lean has a way to decide this one, as
+  `by decide` does. For a statement about every list it may have none.
+
+```lean
+theorem total_check : total [4] == 4 := rfl
+
+#check total_check
+#eval 2 + 2 = 5
+```
+
+~~~text
+total_check : (total [4] == 4) = true
+false
+~~~

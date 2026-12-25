@@ -1,0 +1,530 @@
+---
+title: "Propositions as Types: Proofs of Implications and Conjunctions"
+unit: "I"
+lesson: 4
+type: concept
+tags: [Lean 4, proposition, Prop, proof, rfl, theorem, implication, conjunction, fun]
+difficulty: introductory
+duration: "50 mins"
+lean-project: l04_lab_propositions_types
+---
+
+## Learning objectives
+
+By the end of this lesson you will be able to:
+
+- **Explain** what a proposition and a proof are in Lean: (a) tell a proposition from a number and from a check's answer, by their types; (b) say what `h : p` means, and what a false proposition does not have. *(Understand)*
+- **Prove** equations by computation, with `rfl`: (a) between given values; (b) for every value of an argument; (c) say what such a fact covers that tests leave out. *(Apply)*
+- **Construct** proofs with implications: (a) prove one, by a function; (b) use one, by applying it, and chain two. *(Apply)*
+- **Construct** proofs with conjunctions: (a) prove one, by a pair; (b) use its parts. *(Apply)*
+- **Diagnose** a proof that Lean refuses: (a) find the mistake from the type it has and the type expected; (b) decide whether the statement is false, or only this proof fails. *(Analyze)*
+
+> **Where this sits:** [Lesson 03](l03_concept_lists_options.qmd) wrote functions on lists and tested them. This lesson states facts about such functions, and proves them. Lesson 05 writes proofs in another way, with tactics.
+
+> **Practice:** [Lab 2, part B](l04_lab_propositions_types.md) · [Exercises with solutions](l04_exercises_propositions_types.qmd)
+
+> **Before, during and after the class.** Before the class, run `git pull` in the clone that you made in lesson 01. The class goes through sections 1 to 3, and then the lab up to its Exercise 2. The rest is for later: **To read later**,
+> the common errors, the frequent question, the lab's Exercise 3 and the exercise page.
+
+## Why this matters {#why-this-matters}
+
+**You are handed a function, `totalCut`, that is said to add up a list. On all 125 lists of three values below 5, it gives what `total` gives. Is it right for every list?** More lists would say no more about the next one. Section 1 states a fact about every list, and lets Lean judge the proof.
+
+Before you read on, write down one more list that you would try. Then write down how many lists would be enough.
+
+No number of lists is enough. Lesson 01 made an impostor for a suite of tests: a function that passes each of them and is still wrong. Tests speak of the inputs that were tried. A specification speaks of every input. In this lesson you state facts about every list, and you write their proofs.
+
+## 1. A proposition is a type
+
+### A statement has a type {#c1-prop}
+
+First, a place to run the code of this page. The `git pull` brought the folder `l04_lab_propositions_types`. In that folder make a new `Scratch.lean`, with this first line:
+
+```lean
+import Sums
+```
+
+As in lesson 02, run it with `lake lean Scratch.lean`. The file is only for trying things out, and it is no part of the lab.
+
+Now ask Lean for three types:
+
+```lean
+#check 2 + 2 = 4
+#check 2 + 2 = 5
+#check 2 + 2 == 5
+```
+
+~~~text
+2 + 2 = 4 : Prop
+2 + 2 = 5 : Prop
+2 + 2 == 5 : Bool
+~~~
+
+`2 + 2 = 4` is a **proposition**, a statement. Its type is `Prop`. `2 + 2 = 5` has the same type, so a false statement is a proposition too. Here `#check` says that both statements are well formed. It does not say that they hold.
+
+The third line has `==` in place of `=`, and its type is `Bool`. It is a check, as in lesson 01: its answer, `true` or `false`, is a value that Lean computes. With `=`, it is a statement, something to prove.
+
+### A proof is a value {#c1-proof}
+
+Every lab so far has had lines of the form `theorem name : statement := proof`. Read that form again. It has a name, a type and a value, as in a definition. The statement is in the place of the type, and the proof is in the place of the value:
+
+```lean
+theorem four : 2 + 2 = 4 := by decide
+
+#check four
+```
+
+~~~text
+four : 2 + 2 = 4
+~~~
+
+`#check` gives the type of an expression, and the type of `four` is the statement that it proves.
+
+::: {.callout-note}
+A proposition is itself a type, and its values are its **proofs**. `h : p` says that `h` is a proof of `p`, with the same colon as in `5 : Nat`, which says that 5 is a number.
+:::
+
+So to check a proof, Lean checks its type. Here `four` is offered as a proof of another statement, and Lean refuses it:
+
+```{.lean .fails}
+theorem five : 2 + 2 = 5 := four
+```
+
+~~~text
+Type mismatch
+  four
+has type
+  2 + 2 = 4
+but is expected to have type
+  2 + 2 = 5
+~~~
+
+This is the message that you read in lesson 02: first the type that the value has, then the type that was expected. `2 + 2 = 5` is a type, like any other proposition, but nobody has a value of it.
+
+In lesson 01, a `sorry` in the contract was a hole, for your file to fill. In this lesson's lab your own file has some too: there, `sorry` stands in the place of a proof still to write.
+
+### Proved by computing {#c1-rfl}
+
+Lean can prove some equations by computing. The proof is then `rfl`, short for "reflexivity": each thing equals itself. **`rfl` is a proof of `a = b` when Lean, by computing, brings both sides to the same expression.**
+
+Take `total` from lesson 03. The module `Sums` already has it, so this block is only to read:
+
+```{.lean .norun}
+def total : List Nat → Nat
+  | [] => 0
+  | x :: xs => x + total xs
+```
+
+The trace of `total [4, 1, 2]` goes down to `4 + (1 + (2 + 0))`, and that is 7. Both sides of the next statement become 7, and Lean accepts the proof:
+
+```lean
+theorem total_seven : total [4, 1, 2] = 7 := rfl
+```
+
+With 8 in place of 7, the two sides do not meet, and Lean refuses:
+
+```{.lean .fails}
+theorem total_eight : total [4, 1, 2] = 8 := rfl
+```
+
+~~~text
+Not a definitional equality: the left-hand side
+  total [4, 1, 2]
+is not definitionally equal to the right-hand side
+  8
+Type mismatch
+  rfl
+has type
+  ?m.12 = ?m.12
+but is expected to have type
+  total [4, 1, 2] = 8
+~~~
+
+There are two messages here. Read the first, "Not a definitional equality": it names the two sides that computing did not bring together. The second begins at "Type mismatch", and says the same in the form that you know. In it, `?m.` and a number is something that Lean left open.
+
+For facts such as `total_seven`, `by decide` serves too. The next fact is one for which it does not.
+
+### One fact for every list {#c1-every}
+
+A fact may have arguments, before the colon, as a function has. Its proof then holds for all their values:
+
+```lean
+theorem total_next (x : Nat) (xs : List Nat) :
+    total (x :: xs) = x + total xs := rfl
+
+#check total_next 4 [1, 2]
+```
+
+~~~text
+total_next 4 [1, 2] : total [4, 1, 2] = 4 + total [1, 2]
+~~~
+
+No list is given here, and yet Lean can take one step. The list has the shape `x :: xs`, so the second case of `total` answers, with `x + total xs`. That is already the right side.
+
+`total_next` is used as a function is. Given `4` and `[1, 2]`, it proves the fact about them, as the last line shows.
+
+Now the question at the start of the page. Here is the code of `totalCut`, and the test that it passed:
+
+```lean
+def totalCut : List Nat → Nat
+  | [] => 0
+  | x :: xs => if x < 100 then x + totalCut xs else totalCut xs
+
+#eval (allLists 3 5).length
+#eval differences total totalCut (allLists 3 5)
+```
+
+~~~text
+125
+0
+~~~
+
+There are 125 lists and no differences. Make the same statement of `totalCut`, with the same proof. This time Lean refuses:
+
+```{.lean .fails}
+theorem totalCut_next (x : Nat) (xs : List Nat) :
+    totalCut (x :: xs) = x + totalCut xs := rfl
+```
+
+~~~text
+Not a definitional equality: the left-hand side
+  totalCut (x :: xs)
+is not definitionally equal to the right-hand side
+  x + totalCut xs
+Type mismatch
+  rfl
+has type
+  ?m.8 = ?m.8
+but is expected to have type
+  totalCut (x :: xs) = x + totalCut xs
+~~~
+
+Lean cannot choose a line of the `if` for an unknown `x`. With 5 in place of `x`, it accepts the proof.
+
+The refusal alone does not say that the function is wrong. The code says where to try: `x` from 100 on, where the `if` leaves the number out.
+
+```lean
+#eval total [100, 5]
+#eval totalCut [100, 5]
+```
+
+~~~text
+105
+5
+~~~
+
+So the statement fails when `x` is `100` and `xs` is `[5]`. Its left side, `totalCut [100, 5]`, is 5. Its right side, `100 + totalCut [5]`, is `100 + 5`, that is 105.
+
+`totalCut` is not right for every list. No suite of numbers below 5 could have shown it, since `totalCut` leaves out only numbers from 100 on.
+
+### True, and refused {#c1-stuck}
+
+Lean refused the proof about `totalCut`, and the statement was false. The two do not always go together. Take `firstN` from lesson 03, again only to read:
+
+```{.lean .norun}
+def firstN : Nat → List Nat → List Nat
+  | 0, _ => []
+  | _ + 1, [] => []
+  | n + 1, x :: xs => x :: firstN n xs
+```
+
+The first 0 elements of any list are `[]`. The first case says so, whatever `xs` is, and Lean accepts the proof:
+
+```lean
+theorem firstN_zero (xs : List Nat) : firstN 0 xs = [] := rfl
+```
+
+The first `n` elements of the empty list are `[]` too, for every `n`. But here Lean refuses:
+
+```{.lean .fails}
+theorem firstN_empty (n : Nat) : firstN n [] = [] := rfl
+```
+
+~~~text
+Not a definitional equality: the left-hand side
+  firstN n []
+is not definitionally equal to the right-hand side
+  []
+Type mismatch
+  rfl
+has type
+  ?m.5 = ?m.5
+but is expected to have type
+  firstN n [] = []
+~~~
+
+The statement is true. If `n` is 0, the first case answers `[]`. If not, the second case does. Which of the two depends on `n`, and Lean does not know `n`, so it cannot take a step. The proof needs one part for each shape of `n`, and lesson 08 writes such proofs.
+
+::: {.callout-important}
+When Lean refuses `rfl`, it says that this proof does not fit the statement. It does not say that the statement is false. To show that a statement does not hold in general, find a case in which it fails: for `totalCut` there was one, and for `firstN n [] = []` there is none.
+:::
+
+## 2. An implication is a function
+
+### A function without a name {#c2-fun}
+
+Until now, each function that you wrote had a name, given by `def`. A short one can be written on the spot. `fun n => n + 1` is the function that takes `n` and gives `n + 1`:
+
+```lean
+#check fun n => n + 1
+#eval (fun n => n + 1) 4
+```
+
+~~~text
+fun n => n + 1 : Nat → Nat
+5
+~~~
+
+After `fun` comes a name for what comes in. After `=>` comes what goes out. The type, `Nat → Nat`, is written as for a function by cases, and the function is applied in the same way. Next, the same `fun` writes proofs.
+
+### Give me a proof of p {#c2-imp}
+
+"If p, then q" is a proposition too, an **implication**. In Lean it is written `p → q`, and in mathematics $p \Rightarrow q$. The letters `p` and `q` stand for any propositions.
+
+The arrow is the one in the type of a function, and it means the same here. **A proof of `p → q` is a function: it takes a proof of `p` and gives a proof of `q`.** A first example is "if p, then p":
+
+```lean
+theorem same (p : Prop) : p → p := fun hp => hp
+```
+
+The proposition `p` is an argument, `(p : Prop)`, as `(x : Nat)` was in `total_next`. What comes in is `hp`, a proof of `p`. What must go out is a proof of `p`, and it is there already.
+
+An implication does not say that its first part holds:
+
+```lean
+theorem still : 2 + 2 = 5 → 2 + 2 = 4 := fun _ => four
+```
+
+This fact promises a proof of `2 + 2 = 4` to whoever brings a proof of `2 + 2 = 5`. Nobody has one, so nobody can call this function. It is a proof of the implication all the same. The `_` says that what comes in is not used: `four` was at hand before.
+
+### Use it by applying it {#c2-apply}
+
+A function is used by giving it its argument, and so is an implication. **With `h : p → q` and `hp : p`, `h hp` is a proof of `q`.** The first theorem below says just that, and the other two build on it:
+
+```lean
+theorem use (p q : Prop) (h : p → q) (hp : p) : q := h hp
+
+theorem chain (p q r : Prop) (f : p → q) (g : q → r) : p → r :=
+  fun hp => g (f hp)
+
+theorem both (p q r : Prop) (f : p → q → r) : q → p → r :=
+  fun hq hp => f hp hq
+```
+
+Read `chain` with an example. `f` says: if the tests pass, the program is published. `g` says: if it is published, the clients are told. So if the tests pass, the clients are told.
+
+What stands before the colon, such as `f`, is at hand. What stands before an arrow is taken in with `fun`, as `hp` is here. To read the proof `fun hp => g (f hp)`, ask what each part proves:
+
+| Part | What it proves |
+|------|----------------|
+| `hp` | `p` |
+| `f hp` | `q` |
+| `g (f hp)` | `r` |
+
+To write such a proof, begin from the end. A proof of `r` is wanted, and here only `g` gives one. `g` asks for a proof of `q`, and `f` gives that one, from `hp`.
+
+An implication may ask for two proofs, one after another: `p → q → r` is `p → (q → r)`. In `both`, `fun hq hp =>` takes in two proofs, first the one of `q`. Then `f hp hq` gives them to `f` in the order that `f` asks for.
+
+### It does not go back {#c2-back}
+
+Now suppose that the program is published. Did the tests pass? The rule "if the tests pass, the program is published" does not say, and Lean refuses the attempt:
+
+```{.lean .fails}
+theorem back (p q : Prop) (h : p → q) (hq : q) : p := h hq
+```
+
+~~~text
+Application type mismatch: The argument
+  hq
+has type
+  q
+but is expected to have type
+  p
+in the application
+  h hq
+~~~
+
+`h` asks for a proof of `p`, and it was given a proof of `q`.
+
+Is the statement false, or is only this proof bad? Try a case: `2 + 2 = 5` for `p`, and `2 + 2 = 4` for `q`. The implication holds, by `still`. `q` holds, by `four`. But `p` does not. So there can be no proof for every `p` and `q`: `p → q` and a proof of `q` do not, in general, give a proof of `p`.
+
+The reverse of `p → q` is `q → p`, and it is another statement. Take the same case. Here `by decide` can compute whether the reverse holds, and Lean refuses it. This time the message does say that the statement is false:
+
+```{.lean .fails}
+theorem reverse : 2 + 2 = 4 → 2 + 2 = 5 := by decide
+```
+
+~~~text
+Tactic `decide` proved that the proposition
+  2 + 2 = 4 → 2 + 2 = 5
+is false
+~~~
+
+## 3. A conjunction is a pair
+
+### Two proofs in one {#c3-pair}
+
+"p and q" is a proposition too, a **conjunction**. In Lean it is written `p ∧ q`, and in mathematics $p \land q$. **A proof of it is a pair, `⟨hp, hq⟩`: a proof of `p`, then a proof of `q`.** Here are two facts about `total` in one theorem, each proved by `rfl`:
+
+```lean
+theorem sums : total [4, 2] = 6 ∧ total [] = 0 := ⟨rfl, rfl⟩
+```
+
+With one of the two proofs missing there is no pair, and Lean says "Insufficient number of fields".
+
+::: {.callout-tip title="Typing the symbols"}
+The angle brackets of a pair are not parentheses. In VS Code with Lean's extension, type what the second column shows:
+
+| Symbol | With the extension | Without it |
+|--------|--------------------|------------|
+| `→` | `\to` | `->` |
+| `∧` | `\and` | `/\` |
+| `⟨` | `\<` | — |
+| `⟩` | `\>` | — |
+
+Without the extension, write `And.intro hp hq` for the whole pair `⟨hp, hq⟩`.
+:::
+
+`And.intro` is the function that builds the pair. Lean prints a whole pair as `⟨hp, hq⟩`, but it names the function when the first part does not fit: its message then speaks of `And.intro` and that part.
+
+### Take it apart {#c3-parts}
+
+A pair can be opened again. **With `h : p ∧ q`, `h.1` is a proof of `p` and `h.2` is a proof of `q`.** Try it on the pair just made:
+
+```lean
+#check sums.1
+#check sums.2
+```
+
+~~~text
+sums.left : total [4, 2] = 6
+sums.right : total [] = 0
+~~~
+
+Lean prints `.left` and `.right` for `.1` and `.2`.
+
+Now put the two ideas together. If `p ∧ q`, then `q ∧ p`:
+
+```lean
+theorem swap (p q : Prop) : p ∧ q → q ∧ p := fun h => ⟨h.2, h.1⟩
+
+theorem middle (p q r : Prop) : p ∧ q ∧ r → q := fun h => h.2.1
+```
+
+In `swap`, what comes in is a pair, `h`. What must go out is another pair, with the proof of `q` first:
+
+| Part | What it proves |
+|------|----------------|
+| `h` | `p ∧ q` |
+| `h.2` | `q` |
+| `h.1` | `p` |
+| `⟨h.2, h.1⟩` | `q ∧ p` |
+
+With three propositions, `p ∧ q ∧ r` is `p ∧ (q ∧ r)`. The second part is again a pair, so `h.2` proves `q ∧ r`, and `h.2.1` proves `q`. That is the proof in `middle`.
+
+## To read later {#to-read-later}
+
+**The library's facts are functions too.** Lean comes with many proved facts, and you use one as you use your own: give it what it asks for. `Nat.le_trans` asks for two proofs:
+
+```lean
+#check Nat.le_trans
+
+theorem far (a b c d : Nat) (h1 : a ≤ b) (h2 : b ≤ c) (h3 : c ≤ d) : a ≤ d :=
+  Nat.le_trans (Nat.le_trans h1 h2) h3
+```
+
+~~~text
+Nat.le_trans {n m k : Nat} : n ≤ m → m ≤ k → n ≤ k
+~~~
+
+It takes a proof of `n ≤ m` and a proof of `m ≤ k`, and gives a proof of `n ≤ k`. The names in braces are not written in the call: Lean finds them from the proofs that it is given.
+
+In `far`, the inner call, `Nat.le_trans h1 h2`, proves `a ≤ c`. That answer goes into the outer call, together with `h3`, and what comes out is a proof of `a ≤ d`.
+
+One fact of this page is still without a proof: `firstN n [] = []` waits for lesson 08, which proves it by cases.
+
+## Common errors {#common-errors}
+
+**The statement is given for its proof.** Here is `same` with `p` after `=>`, in place of `hp`. Lean refuses it:
+
+```{.lean .fails}
+theorem same' (p : Prop) : p → p := fun hp => p
+```
+
+~~~text
+Type mismatch
+  p
+has type
+  Prop
+of sort `Type` but is expected to have type
+  p
+of sort `Prop`
+~~~
+
+*Why it is wrong:* `p` is the proposition, and what must go out is a proof of it. The message says so: `p` has type `Prop`, and something of type `p` was expected. The words "of sort" add nothing here. *Correction:* give the proof that came in, `fun hp => hp`.
+
+**The parts are in the wrong order.** Here is `swap` with the pair in the order in which it came. Lean refuses it:
+
+```{.lean .fails}
+theorem swap' (p q : Prop) : p ∧ q → q ∧ p := fun h => ⟨h.1, h.2⟩
+```
+
+~~~text
+Application type mismatch: The argument
+  h.left
+has type
+  p
+but is expected to have type
+  q
+in the application
+  And.intro h.left
+~~~
+
+*Why it is wrong:* a pair has an order. The statement asks for a proof of `q` first, and `h.1` proves `p`. The message names the first part that does not fit, `h.left`. *Correction:* `⟨h.2, h.1⟩`.
+
+## A frequent question {#a-frequent-question}
+
+**"If Lean accepts the proof, is the function right?"** The proof settles the statement, for every value of its arguments. Whether the statement says what was wanted is for a person to judge.
+
+`total_next` was read off the code of `total`, so it is no surprise that `rfl` proves it. The same statement has more to say when it is written before the code, as what a sum must do. Then it is a demand, and `totalCut` does not meet it.
+
+A statement can also ask too little. `total [] = 0` is a fact, but the same statement holds of a function that answers 0 for every list.
+
+## Exercises
+
+- In the [lab](l04_lab_propositions_types.md), you go back to lesson 03's shelf, now with facts about every shelf, and you have three tasks: *repair `lookup`, and prove two facts* (Exercise 1), *two missing products* (Exercise 2) and *what each fact is for* (Exercise 3).
+- In the [exercises with solutions](l04_exercises_propositions_types.qmd):
+    - *Propositions and proofs* (Exercises 1 and 2): say which statements have a proof, and state a fact of your own about every list.
+    - *Implications* (Exercises 3 and 4): say what comes in and what goes out, and use a rule that asks for two proofs.
+    - *Conjunctions* (Exercises 5 and 6): build pairs and open them, and work with two proofs given together, or one at a time.
+    - *Refused proofs* (Exercise 7): read four refusals, and decide what each one says about its statement.
+    - *In another place* (Exercise 8): an auditor's report.
+
+## Summary
+
+| Concept | When | Call / formula |
+|--------|------------|-----------|
+| **Proposition** | a statement, true or false; its type is `Prop`, and a check's answer is a `Bool` | `2 + 2 = 4` |
+| **Proof** | a value whose type is a proposition; to check a proof, Lean checks its type | `h : p` |
+| **`rfl`** | proves `a = b` when Lean, by computing, brings both sides to the same expression | `rfl` |
+| **Fact with arguments** | proved for all their values at once; given values, it proves the fact about them | `total_next 4 [1, 2]` |
+| **Implication** | to prove `p → q`: a function that takes a proof of `p` and gives a proof of `q` | `fun hp => ...` |
+| **Using an implication** | with `h : p → q` and `hp : p`, a proof of `q`; it can go into the next implication | `h hp`, `g (f hp)` |
+| **Conjunction** | to prove `p ∧ q`: a pair, a proof of `p` and then a proof of `q` | `⟨hp, hq⟩` |
+| **Parts of a conjunction** | with `h : p ∧ q`, a proof of `p` and a proof of `q` | `h.1`, `h.2` |
+| **Refused is not false** | this proof does not have the type of the statement; a case in which the statement fails shows that it is not true in general | `firstN n [] = []` |
+
+## Key points
+
+- A proposition is a type, and a proof is a value of that type: `h : p` says that `h` is a proof of `p`. A false proposition is a type too, but nobody has a proof of it.
+- A fact with arguments is proved for all their values at once. Tests speak only of the inputs that were tried.
+- A proof of `p → q` is a function. Give it a proof of `p`, and what comes back is a proof of `q`.
+- A proof of `p ∧ q` is a pair, `⟨hp, hq⟩`. From a proof `h` of it, `h.1` proves `p` and `h.2` proves `q`.
+- When Lean refuses a proof, that proof does not fit the statement. Whether the statement is false is another question, and a case in which it fails answers it.
+
+## Where to go deeper
+
+Both are optional: what the lab and the exercises need is on this page.
+
+- **To read the same ideas at more length:** *Theorem Proving in Lean 4*, [Propositions and Proofs](https://lean-lang.org/theorem_proving_in_lean4/Propositions-and-Proofs/), its first three sections.
+- **To see them beside ordinary programs:** *Functional Programming in Lean*, [Interlude: Propositions, Proofs, and Indexing](https://lean-lang.org/functional_programming_in_lean/Interlude___-Propositions___-Proofs___-and-Indexing/).

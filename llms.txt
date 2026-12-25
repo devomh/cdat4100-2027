@@ -4,7 +4,7 @@
 
 - [Home](https://devomh.github.io/cdat4100-2027/index.md)
 
-## Unit I — Programs, Propositions and Proofs (L01–L03)
+## Unit I — Programs, Propositions and Proofs (L01–L04)
 
 - [L01 · Testing a sort](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l01_concept_wrong_sort.md)
 - [L01 · Exercises](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l01_exercises_wrong_sort.md)
@@ -15,3 +15,6 @@
 - [L03 · Lists and optional values](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l03_concept_lists_options.md)
 - [L03 · Exercises](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l03_exercises_lists_options.md)
 - [L03 · Lab](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l03_lab_lists_options.md)
+- [L04 · Propositions as types](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l04_concept_propositions_types.md)
+- [L04 · Exercises](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l04_exercises_propositions_types.md)
+- [L04 · Lab](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l04_lab_propositions_types.md)

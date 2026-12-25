@@ -4,7 +4,7 @@ website:
     contents:
     - text: Home
       href: index.qmd
-    - section: Unit I — Programs, Propositions and Proofs (L01–L03)
+    - section: Unit I — Programs, Propositions and Proofs (L01–L04)
       contents:
       - text: L01 · Testing a sort
         href: u01_programs_proofs/l01_concept_wrong_sort.qmd
@@ -24,3 +24,9 @@ website:
         href: u01_programs_proofs/l03_exercises_lists_options.qmd
       - text: <span class="nav-lnum">L03 · </span>Lab
         href: u01_programs_proofs/l03_lab_lists_options.md
+      - text: L04 · Propositions as types
+        href: u01_programs_proofs/l04_concept_propositions_types.qmd
+      - text: <span class="nav-lnum">L04 · </span>Exercises
+        href: u01_programs_proofs/l04_exercises_propositions_types.qmd
+      - text: <span class="nav-lnum">L04 · </span>Lab
+        href: u01_programs_proofs/l04_lab_propositions_types.md
