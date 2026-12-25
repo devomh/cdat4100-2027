@@ -1,0 +1,658 @@
+---
+title: "Tactics and the Goal View: Proofs in Steps"
+unit: "I"
+lesson: 5
+type: concept
+tags: [Lean 4, tactic, goal, hypothesis, intro, exact, apply, constructor, have]
+difficulty: introductory
+duration: "55 mins"
+lean-project: l05_lab_tactics_goals
+---
+
+## Learning objectives
+
+By the end of this lesson you will be able to:
+
+- **Explain** a goal: (a) say what is at hand and what is left to prove; (b) say which goals a step leaves. *(Understand)*
+- **Prove** implications in steps: (a) with `intro` and `exact`; (b) with `apply`, for a rule that asks for one proof or for two. *(Apply)*
+- **Prove** conjunctions in steps: (a) with `constructor` and a block for each goal; (b) from the parts of a hypothesis. *(Apply)*
+- **Use** `have` to state and prove a fact on the way, and use that fact more than once. *(Apply)*
+- **Translate** between a proof in steps and a term: (a) from the term to the steps; (b) from the steps to the term that Lean keeps. *(Understand)*
+- **Diagnose** a proof that does not finish: (a) find in Lean's message the goal that is open, and the step that left it; (b) decide whether the proof is unfinished, took a wrong turn, or is of a false statement. *(Analyze)*
+
+> **Where this sits:** [Lesson 04](l04_concept_propositions_types.qmd) wrote its proofs whole, as terms. This lesson builds the same proofs in steps, and reads what Lean shows after each one. Lesson 06 goes on to "or" and "not".
+
+> **Practice:** [Checkpoint, part A](l05_lab_tactics_goals.md) · [Exercises with solutions](l05_exercises_tactics_goals.qmd)
+
+> **Before, during and after the class.** Before the class, run `git pull` in the clone that you made in lesson 01. The class goes through sections 1 to 3, and then the lab up to its Exercise 2. The rest is for later: **To read later**,
+> the common errors, the frequent question, the lab's Exercises 3 and 4 and the exercise page.
+
+## Why this matters {#why-this-matters}
+
+**You begin lesson 04's proof that from `p ∧ q` one gets `q ∧ p`, and you stop when you have the first part of `q ∧ p`. What do you have at hand, and what is still missing?**
+
+Before you read on, write two lists: what is at hand, and what is still to prove. Keep them. Section 3 stops the same proof at the same place, and shows Lean's lists.
+
+In a proof of one line the two lists are easy to keep in your head. In a longer proof they are the whole difficulty: you lose track of what you may use, or of what you were proving. Lean keeps both lists for you, and shows them after each step.
+
+## 1. A proof in steps
+
+### One line at a time {#c1-by}
+
+First, a place to run the code of this page. The `git pull` brought the folder `l05_lab_tactics_goals`. In that folder make a new `Scratch.lean`, with this first line:
+
+```lean
+import Orders
+```
+
+As in lesson 04, run it with `lake lean Scratch.lean`.
+
+Lesson 04 proved `p → p` with a function, `fun hp => hp`. Here is the same fact, proved in steps:
+
+```{.lean .goals}
+theorem same (p : Prop) : p → p := by
+  intro hp
+  exact hp
+```
+
+~~~text
+after line 2:
+p : Prop
+hp : p
+⊢ p
+after line 3:
+no goals
+~~~
+
+The word `by` says that the proof comes in steps. Each line after it has a **tactic**, which does one step:
+
+- `intro hp` takes in a proof of `p`, and names it `hp`.
+- `exact hp` hands that proof over.
+
+You have seen `by` before, in `by decide`: `decide` is a tactic too, one that has Lean compute the answer. This lesson's five tactics build a proof step by step.
+
+Below the code is what Lean shows after each line: what is at hand, and what is left to prove. After line 2, `hp` is at hand and `p` is left to prove. After line 3 it says `no goals`: nothing is left.
+
+The steps are indented under the `theorem`, all by the same amount.
+
+### What is left to prove {#c1-goal}
+
+To see one of these displays well, stop a proof in the middle. This is lesson 04's `chain`, with its first step only. Lean refuses it:
+
+```{.lean .fails}
+theorem chain_stopped (p q r : Prop) (f : p → q) (g : q → r) : p → r := by
+  intro hp
+```
+
+~~~text
+unsolved goals
+p q r : Prop
+f : p → q
+g : q → r
+hp : p
+⊢ r
+~~~
+
+What the message prints is a **goal**. It has two parts. Above is what is at hand, each name with its type. After `⊢` is the **conclusion**, what is left to prove. Line by line:
+
+| Line | What it is |
+|------|------------|
+| `p q r : Prop` | three propositions |
+| `f : p → q` | a hypothesis, a rule, from before the colon of the `theorem` |
+| `g : q → r` | another one, from the same place |
+| `hp : p` | a hypothesis that `intro hp` took in |
+| `⊢ r` | the conclusion |
+
+A **hypothesis** is a proof at hand, such as `hp : p`. The first line is at hand too, but `p`, `q` and `r` are propositions, not proofs.
+
+Before the step, the conclusion was `p → r`. The step moved `p` up, as `hp`, and left `r`.
+
+Lean places this message at the word `by`: the proof that starts there is not finished. It does not say that a step was wrong.
+
+::: {.callout-tip title="Two ways to see a goal"}
+- **In VS Code with Lean's extension,** the panel beside the file, the InfoView, shows the goals at the cursor. Put the cursor at the end of a line. `Ctrl+Shift+Enter` shows or hides the panel.
+- **Without an editor,** leave out the lines after that one and run the file. Lean's error, `unsolved goals`, prints what is open.
+:::
+
+### Take in, hand over {#c1-steps}
+
+Use `intro` when the goal has an arrow: what stands before the arrow becomes a hypothesis, and what stands after it is the new conclusion. Use `exact` to finish: it closes a goal with any term that proves its conclusion.
+
+The next statement has two arrows to take in:
+
+```{.lean .goals}
+theorem use_rule (p q : Prop) : (p → q) → p → q := by
+  intro h hp
+  exact h hp
+```
+
+~~~text
+after line 2:
+p q : Prop
+h : p → q
+hp : p
+⊢ q
+after line 3:
+no goals
+~~~
+
+`intro h hp` names two hypotheses, one for each arrow, and the goal that is left is `q`. The parentheses matter here: `p → q` is one thing that comes in, a rule, so `h : p → q`.
+
+`exact h hp` closes the goal. The term `h hp` is lesson 04's: a function applied to its argument. Written as a term, the whole proof is `fun h hp => h hp`. The names that `intro` takes in are the names after `fun`.
+
+### What Lean keeps {#c1-term}
+
+The steps are a way to write a proof. What do they leave behind? Ask Lean with `#print`, which shows a theorem's statement and the term that proves it:
+
+```lean
+#print same
+```
+
+~~~text
+theorem same : ∀ (p : Prop), p → p :=
+fun p hp => hp
+~~~
+
+The steps of `same` built the term `fun p hp => hp`. It is lesson 04's `fun hp => hp`, with the argument `p` in front. `∀ (p : Prop)` reads "for every proposition `p`". It is how Lean writes the argument `(p : Prop)`.
+
+So the steps build a term, and that term is the proof. Lean checks it as in lesson 04: does its type match the statement?
+
+## 2. From the goal back
+
+### What would be enough? {#c2-apply}
+
+You want a proof of `r`, and you have a rule `g : q → r`. What would be enough? A proof of `q`, since `g` does the rest. That is what `apply` does: with `g : q → r` and the goal `r`, `apply g` leaves the goal `q`.
+
+What a rule gives, once it has every proof it asks for, is the rule's **conclusion**. The rule "ends in" its conclusion. `apply` fits when the rule's conclusion is the same as the goal's.
+
+Here is `chain` again, now to the end:
+
+```{.lean .goals}
+theorem chain (p q r : Prop) (f : p → q) (g : q → r) : p → r := by
+  intro hp
+  apply g
+  apply f
+  exact hp
+```
+
+~~~text
+after line 2:
+p q r : Prop
+f : p → q
+g : q → r
+hp : p
+⊢ r
+after line 3:
+p q r : Prop
+f : p → q
+g : q → r
+hp : p
+⊢ q
+after line 4:
+p q r : Prop
+f : p → q
+g : q → r
+hp : p
+⊢ p
+after line 5:
+no goals
+~~~
+
+What is at hand does not change after line 2. Only the conclusion does: `r`, then `q`, then `p`. At that point `hp` is a proof of it, and `exact hp` closes the goal.
+
+Beside each step you can write the term as it stands so far, with `...` in the place that is still empty:
+
+| Step | What is left to prove | The term so far |
+|------|-----------------------|-----------------|
+| `intro hp` | `r` | `fun hp => ...` |
+| `apply g` | `q` | `fun hp => g ...` |
+| `apply f` | `p` | `fun hp => g (f ...)` |
+| `exact hp` | nothing | `fun hp => g (f hp)` |
+
+The last row is lesson 04's term, built from the outside in. [Lesson 04 gave the advice](l04_concept_propositions_types.qmd#c2-apply) to begin such a proof from the end. `apply` does just that, and Lean keeps the account.
+
+### A rule that asks for two proofs {#c2-two}
+
+A rule may ask for more than one proof. `apply` leaves one goal for each proof that the rule asks for and does not have yet. Here `f` asks for a proof of `p` and for a proof of `q`:
+
+```{.lean .goals}
+theorem two (p q r : Prop) (f : p → q → r) (hq : q) : p → r := by
+  intro hp
+  apply f
+  · exact hp
+  · exact hq
+```
+
+~~~text
+after line 2:
+p q r : Prop
+f : p → q → r
+hq : q
+hp : p
+⊢ r
+after line 3:
+case a
+p q r : Prop
+f : p → q → r
+hq : q
+hp : p
+⊢ p
+
+case a
+p q r : Prop
+f : p → q → r
+hq : q
+hp : p
+⊢ q
+after line 4:
+no goals
+after line 5:
+no goals
+~~~
+
+After `apply f` there are two goals, `p` and then `q`, in the order in which `f` asks for them. Both have the same hypotheses.
+
+Each goal gets a **block**, which starts with `·`. A block works on the first open goal, alone, and has to close it. The first one closes `p`, the second one closes `q`.
+
+**The labels.** The words `case a` above a goal are a name that Lean gives to it when a step leaves several goals. Later you will see `case left` and `case right`, and after two such steps a longer name, such as `case a.a`. No step on these pages uses them.
+
+**How to type it.** With Lean's extension, type `\.` to get `·`. Without it, a plain period does the same: `. exact hp`. Nobody types `⊢`: only Lean writes it.
+
+::: {.callout-important title="Inside a block, the two ways to see a goal differ"}
+After line 4 the display says `no goals`, and yet `q` is still to prove. The panel, like the goals under the code on this page, speaks of that block only. The file cut after line 4 prints the goals still open **in the whole proof**, and there it prints `⊢ q`. If the cut is inside a block that is not finished, Lean prints that block's goals in one message, and after it, separately, what is open outside the block, if anything is.
+:::
+
+### Accepted, and a wrong turn {#c2-turn}
+
+Now two rules give the same conclusion, and only `q` is at hand. The attempt below takes the first rule and stops there, so Lean refuses it:
+
+```{.lean .fails}
+theorem turn_stopped (p q r : Prop) : (p → r) → (q → r) → q → r := by
+  intro f g hq
+  apply f
+```
+
+~~~text
+unsolved goals
+p q r : Prop
+f : p → r
+g : q → r
+hq : q
+⊢ p
+~~~
+
+Lean has nothing against `apply f`: the rule gives `r`, and `r` was the conclusion. The step leaves the goal `p`. Can you close it? Look at what is at hand. `f` asks for a proof of `p`, `g` gives `r`, and `hq` proves `q`. Nothing gives `p`.
+
+Is the statement false, then? No. Go back one step, and take the other rule:
+
+```lean
+theorem turn (p q r : Prop) : (p → r) → (q → r) → q → r := by
+  intro f g hq
+  apply g
+  exact hq
+```
+
+In lesson 04, a refused proof did not make a statement false. Here the same holds for a goal that nobody can close. The step was a **wrong turn**: Lean accepted it, and it went from a goal that can be proved to one that cannot.
+
+::: {.callout-important title="Accepted is not the same as useful"}
+Lean accepts a step that fits the goal. It does not say that the step leads to a proof.
+:::
+
+**How to know that `p` cannot be proved here.** Find a case, as in lesson 04. Take `2 + 2 = 5` for `p`, and `2 + 2 = 4` for `q` and for `r`. Then both rules and `q` hold, and `p` does not. So there is no proof of `p` from these hypotheses.
+
+**Does the same case break the statement?** Here it does not: `r` holds in it, so another route may exist, and `apply g` is one. Compare it with lesson 04's [`back`](l04_concept_propositions_types.qmd#c2-back): from `p → q` and a proof of `q`, a proof of `p`. Written with arrows, that statement is `(p → q) → q → p`. Take in its two hypotheses, and the open goal is `p`, the statement's own conclusion. In the same case both hypotheses hold and `p` does not. There the statement is false, and no step helps.
+
+## 3. Several goals, and facts on the way
+
+### One goal for each part {#c3-constructor}
+
+A proof of `p ∧ q` is a pair, so it needs two proofs. `constructor` turns the goal `p ∧ q` into two goals, `p` and then `q`, one for each part of the pair.
+
+Now the proof that you stopped halfway:
+
+```{.lean .goals}
+theorem swap (p q : Prop) : p ∧ q → q ∧ p := by
+  intro h
+  constructor
+  · exact h.2
+  · exact h.1
+```
+
+~~~text
+after line 2:
+p q : Prop
+h : p ∧ q
+⊢ q ∧ p
+after line 3:
+case left
+p q : Prop
+h : p ∧ q
+⊢ q
+
+case right
+p q : Prop
+h : p ∧ q
+⊢ p
+after line 4:
+no goals
+after line 5:
+no goals
+~~~
+
+After `constructor`, the goal `case left` asks for `q` and the goal `case right` asks for `p`. They come in the order of the pair `q ∧ p`. The hypothesis `h` is a proof of `p ∧ q`, so `h.2` closes the first goal and `h.1` closes the second.
+
+You stopped after the first block, line 4. The display there says `no goals`, of that block. What is missing in the whole proof is the second goal printed after line 3, `case right`: `h : p ∧ q` is at hand, and `p` is left to prove.
+
+Compare that with your two lists. If you wrote that `q` is at hand, Lean's list does not have it. The proof of `q` is already used, in its place in the pair, and no step gave it a name. You can still get it from `h`.
+
+Which term did these steps build?
+
+```lean
+#print swap
+```
+
+~~~text
+theorem swap : ∀ (p q : Prop), p ∧ q → q ∧ p :=
+fun p q h => ⟨h.right, h.left⟩
+~~~
+
+It is lesson 04's pair, with `h.right` and `h.left` for `h.2` and `h.1`. Steps and terms mix, too: in the place of the last three lines, `exact ⟨h.2, h.1⟩` is accepted.
+
+### A fact on the way {#c3-have}
+
+Sometimes you see a fact that you will need, before you need it. `have hq : q := f hp` proves that fact, names it, and puts it at hand. The conclusion stays as it was.
+
+In the next proof the conclusion is `q ∧ r`, and both parts need a proof of `q`. The first part is `q`, and the second gives a proof of `q` to `g`:
+
+```{.lean .goals}
+theorem both_parts (p q r : Prop) (f : p → q) (g : q → r) : p → q ∧ r := by
+  intro hp
+  have hq : q := f hp
+  constructor
+  · exact hq
+  · exact g hq
+```
+
+~~~text
+after line 2:
+p q r : Prop
+f : p → q
+g : q → r
+hp : p
+⊢ q ∧ r
+after line 3:
+p q r : Prop
+f : p → q
+g : q → r
+hp : p
+hq : q
+⊢ q ∧ r
+after line 4:
+case left
+p q r : Prop
+f : p → q
+g : q → r
+hp : p
+hq : q
+⊢ q
+
+case right
+p q r : Prop
+f : p → q
+g : q → r
+hp : p
+hq : q
+⊢ r
+after line 5:
+no goals
+after line 6:
+no goals
+~~~
+
+After line 3 there is one more hypothesis, `hq : q`, and the conclusion is still `q ∧ r`. After `constructor`, both goals have `hq`. So `q` is proved once and used twice.
+
+`apply` works from the conclusion back. `have` goes forward, from what is at hand.
+
+The form of a `have` is that of a theorem: a name, a statement, a proof. The proof may be in steps too, after `:= by`.
+
+### A goal that you can test {#c3-orders}
+
+So far `p` and `q` were any propositions. The module `Orders` has facts about something more concrete. An order is a list of prices, and it fits the budget `b` when `total xs ≤ b`. `total` is lesson 03's. The module proves three facts:
+
+| Fact | It asks for | It gives |
+|----------|-------------|--------|
+| `fits_head x xs b` | `total (x :: xs) ≤ b` | `x ≤ b` |
+| `fits_tail x xs b` | `total (x :: xs) ≤ b` | `total xs ≤ b` |
+| `fits_more xs b c` | `total xs ≤ b`, and then `b ≤ c` | `total xs ≤ c` |
+
+Their proofs are terms, and you do not need to read them. What matters is what each fact asks for and what it gives. A fact given its arguments is a rule, and `apply` takes it.
+
+The next statement says: if an order fits a budget, then without its first product it fits any budget that is at least as large.
+
+```{.lean .goals}
+theorem tail_more (x : Nat) (xs : List Nat) (b c : Nat) :
+    total (x :: xs) ≤ b ∧ b ≤ c → total xs ≤ c := by
+  intro h
+  apply fits_more xs b c
+  · apply fits_tail x xs b
+    exact h.1
+  · exact h.2
+```
+
+~~~text
+after line 2:
+x : Nat
+xs : List Nat
+b c : Nat
+⊢ total (x :: xs) ≤ b ∧ b ≤ c → total xs ≤ c
+after line 3:
+x : Nat
+xs : List Nat
+b c : Nat
+h : total (x :: xs) ≤ b ∧ b ≤ c
+⊢ total xs ≤ c
+after line 4:
+case a
+x : Nat
+xs : List Nat
+b c : Nat
+h : total (x :: xs) ≤ b ∧ b ≤ c
+⊢ total xs ≤ b
+
+case a
+x : Nat
+xs : List Nat
+b c : Nat
+h : total (x :: xs) ≤ b ∧ b ≤ c
+⊢ b ≤ c
+after line 5:
+case a
+x : Nat
+xs : List Nat
+b c : Nat
+h : total (x :: xs) ≤ b ∧ b ≤ c
+⊢ total (x :: xs) ≤ b
+after line 6:
+no goals
+after line 7:
+no goals
+~~~
+
+Line 2 still belongs to the statement, so the goal after it is the one before any step. Then:
+
+- **Line 4.** The conclusion is `total xs ≤ c`. `fits_more xs b c` gives it, and asks for two proofs: `total xs ≤ b` and `b ≤ c`. The conclusion speaks of `c` and not of `b`. The budget in the middle is your choice.
+- **Line 5.** Inside the first block, `fits_tail x xs b` gives `total xs ≤ b`, and asks for `total (x :: xs) ≤ b`. A block may have several steps.
+- **Lines 6 and 7.** The two parts of `h` are the two proofs that are left.
+
+What if you choose another number for the middle? The attempt below takes `x`, and stops there, so Lean refuses it:
+
+```{.lean .fails}
+theorem tail_middle (x : Nat) (xs : List Nat) (b c : Nat) :
+    total (x :: xs) ≤ b ∧ b ≤ c → total xs ≤ c := by
+  intro h
+  apply fits_more xs x c
+```
+
+~~~text
+unsolved goals
+case a
+x : Nat
+xs : List Nat
+b c : Nat
+h : total (x :: xs) ≤ b ∧ b ≤ c
+⊢ total xs ≤ x
+
+case a
+x : Nat
+xs : List Nat
+b c : Nat
+h : total (x :: xs) ≤ b ∧ b ≤ c
+⊢ x ≤ c
+~~~
+
+The step itself is accepted, and it leaves two goals. Before you try to prove the first one, `total xs ≤ x`, test it. Take the order `[1, 2]`, so `x` is 1 and `xs` is `[2]`, and take 3 for both budgets. Lean can compute whether statements such as these hold, once every number is given:
+
+```lean
+#eval total [1, 2] ≤ 3 ∧ 3 ≤ 3
+#eval total [2] ≤ 1
+```
+
+~~~text
+true
+false
+~~~
+
+The first line is the hypothesis `h` in this case, and it holds. The second is the goal, $2 \le 1$, and it does not. So nobody can prove this goal from `h`: `x` was a wrong turn. The statement itself has a proof, the one above.
+
+When a goal is about numbers, try it on a case before you prove it. If the hypotheses hold there and the conclusion does not, no proof exists: go back.
+
+## To read later {#to-read-later}
+
+**When Lean fills in the middle.** The facts of `Orders` were given all their arguments. What happens without them? Here is `Nat.le_trans`, the library's fact from lesson 04, with no numbers:
+
+```{.lean .goals}
+theorem near (a b c : Nat) (h1 : a ≤ b) (h2 : b ≤ c) : a ≤ c := by
+  apply Nat.le_trans
+  exact h1
+  exact h2
+```
+
+~~~text
+after line 2:
+case a
+a b c : Nat
+h1 : a ≤ b
+h2 : b ≤ c
+⊢ a ≤ ?m
+
+case a
+a b c : Nat
+h1 : a ≤ b
+h2 : b ≤ c
+⊢ ?m ≤ c
+
+case m
+a b c : Nat
+h1 : a ≤ b
+h2 : b ≤ c
+⊢ Nat
+after line 3:
+case a
+a b c : Nat
+h1 : a ≤ b
+h2 : b ≤ c
+⊢ b ≤ c
+after line 4:
+no goals
+~~~
+
+After line 2 there are three goals. In the first two, `?m` is a value that Lean does not know yet: the number in the middle. The third goal, `⊢ Nat`, asks for that number itself.
+
+There is no `·` here. Without a block, a step works on the first open goal. That goal is `a ≤ ?m`, and `exact h1` closes it with a proof of `a ≤ b`. With that, it settles that `?m` is `b`. The third goal is gone, and the second one has become `b ≤ c`, which `h2` proves.
+
+In section 3 you chose the middle yourself, and no `?m` appeared.
+
+## Common errors {#common-errors}
+
+**The rule is handed over in the place of what it gives.** The goal is `q`, and `f` is a rule that gives `q`. Lean refuses `exact f`:
+
+```{.lean .fails}
+theorem rule_given (p q : Prop) (f : p → q) (hp : p) : q := by
+  exact f
+```
+
+~~~text
+Type mismatch
+  f
+has type
+  p → q
+but is expected to have type
+  q
+~~~
+
+These are lesson 04's two types: the one that the term has, and the one expected. `f` proves `p → q`, and `exact` needs a proof of `q`. To correct it, write `apply f`, and then close the goal `p`. Or hand over the finished proof: `exact f hp`.
+
+**`constructor` comes too early.** The statement ends in `q ∧ p`, so `constructor` looks right, but Lean refuses it:
+
+```{.lean .fails}
+theorem too_early (p q : Prop) : p ∧ q → q ∧ p := by
+  constructor
+```
+
+~~~text
+Tactic `constructor` failed: target is not an inductive datatype
+
+p q : Prop
+⊢ p ∧ q → q ∧ p
+~~~
+
+In "target is not an inductive datatype", Lean's "target" is the goal's conclusion, and this one has no parts to give. The goal printed below it is what to read: it is still `p ∧ q → q ∧ p`, an implication. To correct it, write `intro h` first. Then the goal is `q ∧ p`, and `constructor` works.
+
+## A frequent question {#a-frequent-question}
+
+**"Should I write the steps or the term?"** Whichever you can read later. For Lean, both end in a term.
+
+A proof of one line is clear as a term: `turn`, in section 2, is `fun _ g hq => g hq`. When you do not see the whole proof, steps let you ask Lean what is left after each one.
+
+They mix. `exact` takes a term, and a term may have `by` in a place where a proof goes.
+
+A finished proof in steps does not show its goals. To read one, put the cursor on each line and look at the panel.
+
+## Exercises
+
+- The [lab](l05_lab_tactics_goals.md) is part A of the checkpoint of week 3, ungraded. You read the goal that a colleague's proof left open, and you have four tasks: *the colleague's three steps* (Exercise 1), *two parts, and a rule* (Exercise 2), *two products in front* (Exercise 3) and *a shortcut* (Exercise 4).
+- In the [exercises with solutions](l05_exercises_tactics_goals.qmd):
+    - *Reading goals* (Exercises 1 and 2): read a proof that stopped, and say which goals each line leaves.
+    - *Implications* (Exercises 3 and 4): prove from the end, and go from a term to the steps and back.
+    - *Conjunctions, and facts on the way* (Exercises 5 and 6): work with pairs inside pairs, and prove once what you need twice.
+    - *Proofs that do not finish* (Exercise 7): read three proofs that stop, and decide what is wrong with each one.
+    - *In another place* (Exercise 8): what to ask Ana for.
+
+## Summary
+
+| Concept | When | Call / formula |
+|--------------|----------------------------------------------|------------------------|
+| **Tactic** | after `by`, a proof is written in steps, one tactic a line; after each step Lean shows what is at hand and what is left to prove | `by` |
+| **Goal** | what is left to prove: above, what is at hand; after `⊢`, the conclusion; a proof at hand is a hypothesis | `hp : p`, `⊢ r` |
+| **`intro`, `exact`** | `intro` turns the goal `p → q` into `q`, with `hp : p` at hand; `exact` closes a goal with a proof of its conclusion | `intro hp`, `exact hp` |
+| **The term** | the steps build a term, and Lean keeps and checks that term | `#print same` |
+| **`apply`** | with `f : p → q`, turns the goal `q` into the goal `p`: from what is wanted to what is enough for it | `apply f` |
+| **Block** | when a step leaves several goals; it works on the first one that is open, and has to close it | `· exact hp` |
+| **`constructor`** | turns the goal `p ∧ q` into two goals, `p` and then `q` | `constructor` |
+| **`have`** | puts a new hypothesis at hand, with its proof; the conclusion does not change | `have hq : q := f hp` |
+| **Wrong turn** | Lean accepts a step that fits the goal, even when the goals it leaves cannot be proved; such a goal does not say that the statement is false | go back a step |
+
+## Key points
+
+- A goal shows what is at hand and, after `⊢`, what is left to prove. Each step changes it, and the proof is done when no goal is open and Lean reports neither an error nor a `sorry`.
+- `apply f` works from the end: to prove what `f` gives, it leaves as goals the proofs that `f` asks for, one goal for each.
+- `constructor` turns a goal `p ∧ q` into two goals, in that order. Each one gets its own block.
+- The steps build a term, and the term is the proof. Lean checks the same thing, whether you write the steps or the term.
+- Lean accepts a step when it fits the goal, not when it is a good idea. If a goal cannot be proved, go back over the steps that led to it before you doubt the statement.
+
+## Where to go deeper
+
+Both are optional: what the lab and the exercises need is on this page.
+
+- **To read the same ideas at more length:** *Theorem Proving in Lean 4*, [Tactics](https://lean-lang.org/theorem_proving_in_lean4/Tactics/), its sections 5.1, 5.2 and 5.4. It uses tactics of later lessons too.
+- **To read a goal in full detail:** the Lean reference for 4.37.1, [Tactic Proofs](https://lean-lang.org/doc/reference/4.37.1/Tactic-Proofs/), section 14.2, "Reading Proof States".

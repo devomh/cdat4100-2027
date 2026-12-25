@@ -1,0 +1,726 @@
+---
+title: "Tactics and the Goal View: Proofs in Steps: exercises"
+unit: "I"
+lesson: 5
+type: exercises
+tags: [lean, tactics, goals, implication, conjunction, proofs]
+difficulty: introductory
+lean-project: l05_lab_tactics_goals
+---
+
+# Tactics and the Goal View: Proofs in Steps: exercises
+
+> **Concept page:** [Tactics and the Goal View: Proofs in Steps](l05_concept_tactics_goals.qmd). Read it first.
+
+Answer each exercise on paper first. Then run your answer: write it in a file `Scratch.lean` in the lab's folder,
+`l05_lab_tactics_goals`, and run `lake lean Scratch.lean` there. The
+[setup of the lab](l05_lab_tactics_goals.md#get-the-project-and-build-it) says how to get the folder. The file starts with this line, once:
+
+```lean
+import Orders
+```
+
+When an exercise asks for a proof, write it in steps, with this lesson's five tactics: `intro`, `exact`, `apply`, `constructor` and `have`.
+[Section 1 of the concept page](l05_concept_tactics_goals.qmd#c1-goal) says how to see the goals, and
+[section 2 of the concept page](l05_concept_tactics_goals.qmd#c2-two) how to type the `·` that starts a block.
+
+## Reading goals
+
+#### Exercise 1 (Basic)
+
+**A proof that stopped.**
+
+This proof has one step, and Lean refuses it with the message below:
+
+```{.lean .fails}
+theorem ex1_stopped (p q r : Prop) (f : p ∧ q → r) (hp : p) : q → r ∧ q := by
+  intro hq
+```
+
+~~~text
+unsolved goals
+p q r : Prop
+f : p ∧ q → r
+hp : p
+hq : q
+⊢ r ∧ q
+~~~
+
+**(a)** What is at hand, and which of those lines are hypotheses?
+
+**(b)** What is left to prove? What was left before the step `intro hq`?
+
+**(c)** Which one of these closes the goal? Why not the others?
+
+- `exact ⟨f hp hq, hq⟩`
+- `exact ⟨f ⟨hp, hq⟩, hq⟩`
+- `exact ⟨hq, f ⟨hp, hq⟩⟩`
+
+**(d)** Which goals does `constructor` leave here?
+
+::: {.solucion}
+**Answer:** **(a)** Three propositions, `p`, `q` and `r`, and three hypotheses, `f`, `hp` and `hq`. **(b)** `r ∧ q`; before the step, `q → r ∧ q`.
+**(c)** The second. **(d)** `r`, and then `q`.
+
+**(a)** Everything above `⊢` is at hand. The line `p q r : Prop` says that `p`, `q` and `r` are propositions. It does not say that they hold, so
+it is not a hypothesis. The other three lines are proofs at hand:
+
+- `f` proves `p ∧ q → r`. It is a rule, and a rule is a hypothesis too.
+- `hp` proves `p`.
+- `hq` proves `q`. The step `intro hq` put it there.
+
+**(b)** What is left to prove comes after `⊢`: `r ∧ q`. The statement after the colon was `q → r ∧ q`, and that was the goal before the step.
+`intro hq` took in the proof of `q`, and the goal became what comes after the arrow.
+
+**(c)** The goal `r ∧ q` needs a pair: a proof of `r`, and then a proof of `q`.
+
+- `⟨f hp hq, hq⟩` gives `hp` to `f`, and `f` asks for a pair, a proof of `p ∧ q`. Lean refuses it.
+- `⟨f ⟨hp, hq⟩, hq⟩` is right. `⟨hp, hq⟩` proves `p ∧ q`, so `f ⟨hp, hq⟩` proves `r`, and `hq` proves `q`.
+- `⟨hq, f ⟨hp, hq⟩⟩` has the right two proofs in the wrong order. It would prove `q ∧ r`.
+
+**(d)** `constructor` leaves one goal for each part, in the order of the parts: `r`, and then `q`. Both have the same things at hand, `f`, `hp` and
+`hq`. With a block for each, the proof is finished:
+
+```lean
+theorem ex1 (p q r : Prop) (f : p ∧ q → r) (hp : p) : q → r ∧ q := by
+  intro hq
+  constructor
+  · exact f ⟨hp, hq⟩
+  · exact hq
+```
+
+Three mistakes to look for in your answer:
+
+- **`p q r : Prop` counted as a hypothesis.** It names the propositions, and proves none of them.
+- **`f` left out, because it is a rule.** `f` is a proof of `p ∧ q → r`, and it is at hand like the others.
+- **`r ∧ q` read as something already known.** What comes after `⊢` is what is missing.
+:::
+
+#### Exercise 2 (Basic)
+
+**Goals after each line.**
+
+Lean accepts this proof:
+
+```{.lean .norun}
+theorem ex2 (p q r : Prop) (f : p → q → r) : p ∧ q → r := by
+  intro h
+  apply f
+  · exact h.1
+  · exact h.2
+```
+
+**(a)** On paper, after each line below `by`: which goals are open in the whole proof, and what is new at hand?
+
+**(b)** At the end of the line `· exact h.1` the panel shows `no goals`. Is the proof done there? What does Lean print if the file is cut after
+that line?
+
+::: {.solucion}
+**Answer:** **(a)** After `intro h`: `r`, with `h : p ∧ q` new at hand. After `apply f`: `p`, and then `q`. After `· exact h.1`: `q`. After
+`· exact h.2`: none. **(b)** No. Lean prints `unsolved goals`, with `⊢ q`.
+
+**(a)** The table has the goals open in the whole proof:
+
+| After the line | Open in the whole proof | New at hand |
+|:---|:---|:---|
+| `intro h` | `r` | `h : p ∧ q` |
+| `apply f` | `p`, and then `q` | nothing |
+| `· exact h.1` | `q` | nothing |
+| `· exact h.2` | none | nothing |
+
+`f` ends in `r`, which is the goal, and it asks for two proofs: one of `p` and one of `q`. So `apply f` leaves two goals, in that order. Each block
+closes one of them with a part of `h`.
+
+**(b)** Here is the proof again, with what the panel shows at the end of each line:
+
+```{.lean .goals}
+theorem ex2 (p q r : Prop) (f : p → q → r) : p ∧ q → r := by
+  intro h
+  apply f
+  · exact h.1
+  · exact h.2
+```
+
+~~~text
+after line 2:
+p q r : Prop
+f : p → q → r
+h : p ∧ q
+⊢ r
+after line 3:
+case a
+p q r : Prop
+f : p → q → r
+h : p ∧ q
+⊢ p
+
+case a
+p q r : Prop
+f : p → q → r
+h : p ∧ q
+⊢ q
+after line 4:
+no goals
+after line 5:
+no goals
+~~~
+
+After line 4, `· exact h.1`, it says `no goals`, and the goal `q` is still open. Inside a block, the panel speaks of that block only, and so do the goals under the
+code. The first block is finished; the proof is not. A file cut after that line ends with `q` open, and Lean prints `unsolved goals` with `⊢ q`. That is
+the answer of (a) for that line.
+
+Two mistakes to look for in your answer:
+
+- **One goal after `apply f`.** It is not `p ∧ q`: `f` asks for two proofs, one after the other, and not for a pair. It is not `p → q` either: `f`
+  asks for a proof of `p` and a proof of `q`, not for a rule.
+- **The two goals in the other order.** They come in the order in which `f` asks for its proofs: `p` first.
+:::
+
+## Implications
+
+#### Exercise 3 (Intermediate)
+
+**From the end.**
+
+Here `p`, `q`, `r` and `s` are any propositions. Prove each statement in steps, with `intro`, `apply` and `exact`:
+
+**(a)** `(p → q) → (q → r) → (r → s) → p → s`
+
+**(b)** `(p → q → r) → (s → q) → p → s → r`. How many goals are open after the first `apply`, and which ones?
+
+::: {.solucion}
+**Answer:** **(a)** After `intro`, the goals are `s`, `r`, `q` and `p`, in this order. **(b)** Two, `p` and `q`. Lean accepts both proofs:
+
+```lean
+theorem ex3_a (p q r s : Prop) : (p → q) → (q → r) → (r → s) → p → s := by
+  intro f g k hp
+  apply k
+  apply g
+  apply f
+  exact hp
+
+theorem ex3_b (p q r s : Prop) : (p → q → r) → (s → q) → p → s → r := by
+  intro f g hp hs
+  apply f
+  · exact hp
+  · apply g
+    exact hs
+```
+
+**(a)** Four proofs come in, and `intro` names them: the rules `f`, `g` and `k`, and `hp`. The goal is then `s`. From there, each step looks for a rule
+that ends in the goal:
+
+| Step | Why it fits | What is left to prove |
+|:---|:---|:---|
+| `intro f g k hp` | four arrows, four names | `s` |
+| `apply k` | `k : r → s` ends in `s` | `r` |
+| `apply g` | `g : q → r` ends in `r` | `q` |
+| `apply f` | `f : p → q` ends in `q` | `p` |
+| `exact hp` | `hp` proves `p` | nothing |
+
+**(b)** After `intro`, the goal is `r`. The rule `f : p → q → r` ends in `r` and asks for two proofs, so `apply f` leaves two goals:
+
+- `p`, which is at hand: `exact hp`.
+- `q`, which is not at hand. `g : s → q` ends in `q`, so this block has a step more: `apply g` leaves `s`, and `exact hs` closes it. Both
+  steps are in the block, so `exact hs` starts under `apply`.
+
+Two mistakes to look for in your answer:
+
+- **In (a), `apply f` first,** because `f` came in first. `f` ends in `q`, and the goal is `s`. Lean refuses the step. Going from the end, the rules
+  are used in the order `k`, `g`, `f`.
+- **In (b), `exact g` for the goal `q`.** `g` proves `s → q`, and not `q`. `exact (g hs)` would do it in one step.
+:::
+
+#### Exercise 4 (Intermediate)
+
+**There and back.**
+
+**(a)** This proof is a term, in lesson 04's form:
+
+```{.lean .norun}
+theorem twice_used (p q : Prop) : (p ∧ p → q) → p → q :=
+  fun f hp => f ⟨hp, hp⟩
+```
+
+Write the proof in steps, with `apply` and `constructor`. Which step stands for each piece of the term: `fun f hp`, `f`, the pair, and each `hp`?
+
+**(b)** This proof is in steps:
+
+```{.lean .norun}
+theorem ex4_b (p q r : Prop) (f : p → q) : p ∧ r → r ∧ q := by
+  intro h
+  constructor
+  · exact h.2
+  · apply f
+    exact h.1
+```
+
+Write the term that they build. Then run the proof, with `#print ex4_b` after it.
+
+::: {.solucion}
+**Answer:** **(a)** `intro f hp`, `apply f`, `constructor`, and one `exact hp` in each block. They stand for `fun f hp`, `f`, the pair, and each `hp`.
+**(b)** `fun h => ⟨h.2, f h.1⟩`.
+
+**(a)** The proof in steps:
+
+```lean
+theorem twice_used (p q : Prop) : (p ∧ p → q) → p → q := by
+  intro f hp
+  apply f
+  constructor
+  · exact hp
+  · exact hp
+```
+
+Each step writes one piece of the term, and `...` is the place that is still empty:
+
+| Step | What is left to prove | The term so far |
+|:---|:---|:---|
+| `intro f hp` | `q` | `fun f hp => ...` |
+| `apply f` | `p ∧ p` | `fun f hp => f ...` |
+| `constructor` | `p`, and then `p` | `fun f hp => f ⟨..., ...⟩` |
+| `· exact hp` | `p` | `fun f hp => f ⟨hp, ...⟩` |
+| `· exact hp` | nothing | `fun f hp => f ⟨hp, hp⟩` |
+
+`f` asks for one proof here, a proof of `p ∧ p`. So `apply f` leaves one goal, and `constructor` splits it.
+
+**(b)** The same table, from the steps to the term:
+
+| Step | What is left to prove | The term so far |
+|:---|:---|:---|
+| `intro h` | `r ∧ q` | `fun h => ...` |
+| `constructor` | `r`, and then `q` | `fun h => ⟨..., ...⟩` |
+| `· exact h.2` | `q` | `fun h => ⟨h.2, ...⟩` |
+| `· apply f` | `p` | `fun h => ⟨h.2, f ...⟩` |
+| `exact h.1`, in the same block | nothing | `fun h => ⟨h.2, f h.1⟩` |
+
+Now run the steps:
+
+```lean
+theorem ex4_b (p q r : Prop) (f : p → q) : p ∧ r → r ∧ q := by
+  intro h
+  constructor
+  · exact h.2
+  · apply f
+    exact h.1
+```
+
+```lean
+#print ex4_b
+```
+
+~~~text
+theorem ex4_b : ∀ (p q r : Prop), (p → q) → p ∧ r → r ∧ q :=
+fun p q r f h => ⟨h.right, f h.left⟩
+~~~
+
+It is the same term. Lean writes `h.left` for `h.1` and `h.right` for `h.2`. It also puts `p q r f` after `fun`: they are the theorem's arguments, which
+the statement has before its colon.
+
+Two mistakes to look for in your answer:
+
+- **`⟨f h.1, h.2⟩` in (b),** with the parts exchanged. That pair proves `q ∧ r`. The first block closes the first goal, `r`, so `h.2` goes first.
+- **`f` left out in (b),** because `apply f` "only changed the goal". It changed the goal from `q` to `p` because it wrote `f` in the term, with an empty
+  place after it. Without `f`, the second part would be `h.1`, a proof of `p`, and the goal was `q`.
+:::
+
+## Conjunctions, and facts on the way
+
+#### Exercise 5 (Intermediate)
+
+**Pairs in pairs.**
+
+Here `p`, `q` and `r` are any propositions. Prove each statement in steps, with `constructor` for each pair to build:
+
+**(a)** `(p ∧ q) ∧ r → p ∧ (q ∧ r)`. Which goals are open in the whole proof after the first `constructor`, and which after the second?
+
+**(b)** `(p → q) ∧ (p → r) → p → q ∧ r`
+
+::: {.solucion}
+**Answer:** **(a)** After the first, `p` and `q ∧ r`; after the second, `q` and `r`. **(b)** Each part of the hypothesis is a rule: `apply h.1` for the
+goal `q`, and `apply h.2` for `r`. Lean accepts both proofs:
+
+```lean
+theorem ex5_a (p q r : Prop) : (p ∧ q) ∧ r → p ∧ (q ∧ r) := by
+  intro h
+  constructor
+  · exact h.1.1
+  · constructor
+    · exact h.1.2
+    · exact h.2
+
+theorem ex5_b (p q r : Prop) : (p → q) ∧ (p → r) → p → q ∧ r := by
+  intro h hp
+  constructor
+  · apply h.1
+    exact hp
+  · apply h.2
+    exact hp
+```
+
+**(a)** The first `constructor` leaves `p` and `q ∧ r`. The first block closes `p`: `h.1` proves `p ∧ q`, so `h.1.1` proves `p`. The second block
+has the goal `q ∧ r`, a pair again. The second `constructor` leaves `q` and `r`, with a block for each, inside the outer one.
+
+**(b)** `h` proves `(p → q) ∧ (p → r)`, so `h.1` proves `p → q`. It ends in the goal `q`, and `apply h.1` leaves `p`, which `hp` closes. The other block
+is the same with `h.2`.
+
+Three mistakes to look for in your answer:
+
+- **In (a), `exact h.1` for the goal `p`.** `h.1` proves `p ∧ q`. Its first part is `h.1.1`.
+- **In (a), the inner blocks in the same column as the outer ones.** They then stand outside the second block. Lean says that this block has
+  `unsolved goals`, `q` and `r`.
+- **In (b), `exact h.1` for the goal `q`.** `h.1` proves `p → q`, and it needs `hp`: `exact (h.1 hp)` closes the goal, like the two steps above.
+:::
+
+#### Exercise 6 (Advanced)
+
+**Prove it once.**
+
+Here `p`, `q`, `r` and `s` are any propositions, and the statement is `(p → q ∧ r) → (r → s) → p → s ∧ q`.
+
+**(a)** Which fact do both parts of the conclusion need?
+
+**(b)** Prove the statement in steps, with that fact in a `have`.
+
+**(c)** Now prove it without `have`. How many times is that fact proved?
+
+::: {.solucion}
+**Answer:** **(a)** `q ∧ r`. **(b)** `have h : q ∧ r := f hp`, and then a block for each part. **(c)** Twice.
+
+**(a)** After `intro f g hp`, the goal is `s ∧ q`. For the part `s`, `g : r → s` asks for `r`. The other part is `q`. Both `r` and `q` are
+parts of `q ∧ r`, which `f hp` proves.
+
+**(b) and (c)** The first proof has the `have`, and the second does without it:
+
+```lean
+theorem ex6 (p q r s : Prop) : (p → q ∧ r) → (r → s) → p → s ∧ q := by
+  intro f g hp
+  have h : q ∧ r := f hp
+  constructor
+  · exact g h.2
+  · exact h.1
+
+theorem ex6_c (p q r s : Prop) : (p → q ∧ r) → (r → s) → p → s ∧ q := by
+  intro f g hp
+  constructor
+  · exact g (f hp).2
+  · exact (f hp).1
+```
+
+In `ex6`, `f hp` is written once, before `constructor`, so `h` is at hand in both blocks. In `ex6_c`, `f hp` is written in each block. Both proofs are
+right.
+
+Two mistakes to look for in your answer:
+
+- **`have h := f`.** Lean accepts the step, but it gives the rule another name and proves nothing new. `h` still asks for a proof of `p`, and Lean
+  refuses `h.2`.
+- **One `have` for `q` and another for `r`,** each with its own `f hp`. The proof is right, and the fact is proved twice again.
+:::
+
+## Proofs that do not finish
+
+#### Exercise 7 (Advanced)
+
+**Three proofs that stop.**
+
+Lean accepts every step of these three proofs, and refuses each proof with the message under it. In (1), Lean prints `p ∧ (q ∧ r)` as `p ∧ q ∧ r`:
+it leaves out these parentheses, and it is the same proposition.
+
+**(1)**
+
+```{.lean .fails}
+theorem stop1 (p q r : Prop) : p ∧ (q ∧ r) → q ∧ (r ∧ p) := by
+  intro h
+  constructor
+  · exact h.2.1
+```
+
+~~~text
+unsolved goals
+case right
+p q r : Prop
+h : p ∧ q ∧ r
+⊢ r ∧ p
+~~~
+
+**(2)**
+
+```{.lean .fails}
+theorem stop2 (p q r s : Prop) : (p ∧ s → r) → (q → r) → p ∧ q → r := by
+  intro f g h
+  apply f
+  constructor
+  · exact h.1
+```
+
+~~~text
+unsolved goals
+case right
+p q r s : Prop
+f : p ∧ s → r
+g : q → r
+h : p ∧ q
+⊢ s
+~~~
+
+**(3)**
+
+```{.lean .fails}
+theorem stop3 (p q r : Prop) (f : p → q) (g : p → r) : q → r := by
+  intro hq
+  apply g
+```
+
+~~~text
+unsolved goals
+p q r : Prop
+f : p → q
+g : p → r
+hq : q
+⊢ p
+~~~
+
+For each one:
+
+**(a)** Which goal is open, and which step left it?
+
+**(b)** Decide: is the proof unfinished, did it take a wrong turn, and at which step, or is the statement false? Finish or repair the proof, or give the
+case that shows that the statement is false.
+
+::: {.solucion}
+**Answer:** (1) unfinished, (2) a wrong turn, (3) a false statement.
+
+| Proof | The open goal | The step that left it | Verdict |
+|:---|:---|:---|:---|
+| (1) | `r ∧ p` | `constructor` | unfinished |
+| (2) | `s` | `constructor` | a wrong turn, at `apply f` |
+| (3) | `p` | `apply g` | the statement is false |
+
+**(1) Unfinished.** `constructor` left two goals, `q` and `r ∧ p`, and the second has no block yet. It can be closed, since `h` gives both of its parts:
+`h.2.2` proves `r`, and `h.1` proves `p`.
+
+**(2) A wrong turn.** The goal `s` was left by `constructor`, but the wrong turn is one step before. The goal was `r`, and two rules end in `r`:
+
+- `f` asks for `p ∧ s`, and nothing at hand gives `s`. Take `2 + 2 = 5` for `s`, and `2 + 2 = 4` for `p`, `q` and `r`. Then all that is at hand holds, and
+  `s` does not. So no steps close the goal `s`.
+- `g` asks for `q`, and `h.2` proves it.
+
+The statement is true: the repair changes `apply f` to `apply g`. Here are (1), finished, and (2), repaired:
+
+```lean
+theorem done1 (p q r : Prop) : p ∧ (q ∧ r) → q ∧ (r ∧ p) := by
+  intro h
+  constructor
+  · exact h.2.1
+  · exact ⟨h.2.2, h.1⟩
+
+theorem done2 (p q r s : Prop) : (p ∧ s → r) → (q → r) → p ∧ q → r := by
+  intro f g h
+  apply g
+  exact h.2
+```
+
+**(3) A false statement.** `g` is the only rule that ends in `r`, and it asks for `p`. At hand there is a proof of `q`, and `f` goes from `p` to `q`, not back.
+That suggests that the statement is false. A case shows it: take `2 + 2 = 5` for `p` and for `r`, and `2 + 2 = 4` for `q`. Lean can compute the case. The
+first line has the two rules and `q`, and the second has `r`:
+
+```lean
+#eval (2 + 2 = 5 → 2 + 2 = 4) ∧ (2 + 2 = 5 → 2 + 2 = 5) ∧ 2 + 2 = 4
+#eval 2 + 2 = 5
+```
+
+~~~text
+true
+false
+~~~
+
+Both rules hold, `q` holds, and `r` does not. The statement speaks of any three propositions, and it fails for these. The step `apply g` was not a wrong
+turn: the goal before it, `r`, could not be proved either.
+
+Two mistakes to look for in your answer:
+
+- **"The goal cannot be proved, so the statement is false", for (2).** The goal `s` came from a step that you can change. Go back to the last goal that
+  can be proved, and take another rule there.
+- **"There must be another route", for (3), without a case.** When you cannot find a route, look for a case in which all that is at hand holds and the goal
+  does not. If you find one, there is no route.
+:::
+
+## In another place
+
+#### Exercise 8 (Advanced)
+
+**What to ask Ana for.**
+
+A scholarship office has two rules:
+
+- **Rule 1.** Whoever has the credits, and has the average, qualifies.
+- **Rule 2.** Whoever qualifies, and hands in the form, gets the scholarship.
+
+The file shows that Ana has the credits. A clerk tries to prove that she gets the scholarship. The letters are `c` for the credits, `a` for the average,
+`q` for qualifies, `f` for the form and `s` for the scholarship. Lean refuses the proof, with two messages:
+
+```{.lean .fails}
+theorem ana_stopped (c a q f s : Prop) (rule1 : c → a → q) (rule2 : q → f → s)
+    (hc : c) : s := by
+  apply rule2
+  · apply rule1
+    · exact hc
+```
+
+~~~text
+unsolved goals
+case a.a
+c a q f s : Prop
+rule1 : c → a → q
+rule2 : q → f → s
+hc : c
+⊢ a
+unsolved goals
+case a
+c a q f s : Prop
+rule1 : c → a → q
+rule2 : q → f → s
+hc : c
+⊢ f
+~~~
+
+In `case a` and `case a.a`, the `a` is a label that Lean gives, and not Ana's average.
+
+**(a)** Read the open goals. What should the office ask Ana for?
+
+**(b)** Is there another way to a proof, without those papers?
+
+**(c)** Ana brings them. State what the office can now prove, and prove it.
+
+**(d)** In [Exercise 4 of the lab](l05_lab_tactics_goals.md#exercise-4-a-shortcut), a colleague adds a hypothesis to a statement, and that is no solution.
+Why is it right here?
+
+::: {.solucion}
+**Answer:** **(a)** For proof of her average, and for the form: the open goals are `a` and `f`. **(b)** No. **(c)** With `ha : a` and `hf : f` at hand, she
+gets the scholarship, `s`. **(d)** Here the new hypotheses are papers that the office has, and the statement says that it used them.
+
+**(a)** `apply rule2` left `q` and `f`. In the first block, `apply rule1` turned `q` into `c` and `a`, and `hc` closed `c`. Two goals are open in the whole
+proof: `a`, that she has the average, and `f`, that she hands in the form. There are two messages because the first block is not finished either. The first message is
+that block's, placed at its `·`, and the second, placed at `by`, has what is open outside the
+block.
+
+**(b)** Take the case in which she has the credits and nothing else holds: no average, no form, and she neither qualifies nor gets the scholarship.
+
+- Rule 1 holds: it speaks of whoever has the credits and the average, and she lacks the average.
+- Rule 2 holds: it speaks of whoever qualifies and hands in the form, and she does neither.
+- `c` holds, and `s` does not.
+
+All that is at hand holds, and the conclusion does not. So there is no proof of `s` from the credits and the two rules.
+
+**(c)** The new statement has the two papers among its hypotheses, and each one closes a goal that was open:
+
+```lean
+theorem ana (c a q f s : Prop) (rule1 : c → a → q) (rule2 : q → f → s)
+    (hc : c) (ha : a) (hf : f) : s := by
+  apply rule2
+  · apply rule1
+    · exact hc
+    · exact ha
+  · exact hf
+```
+
+**(d)** In the lab the statement was fixed: the task was to prove that one, and nobody had given the hypothesis that the colleague added, `t ≤ y`. Here the
+office may choose its statement. It has the papers, so what it adds is true of Ana, and anyone who reads the statement sees what was used.
+
+Three mistakes to look for in your answer:
+
+- **`q` named as a paper to ask for.** Neither open goal is `q`. Rule 1 gives it, from the credits and the average.
+- **"She gets it, since Lean accepted the steps."** The steps were accepted, and two goals stayed open. The proof was refused.
+- **In (d), "a hypothesis may never be added".** It may, and the result is another statement. Ask whether that statement is the one you need,
+  and whether its hypotheses are really at hand.
+:::
+
+## Special cases and common errors
+
+**A rule that gives something else.** The next proof fails at its first step:
+
+::: {.error-comun}
+**Incorrect:** "`hp` proves `p`, and `f` asks for `p`, so the first step is `apply f`."
+
+```{.lean .fails}
+theorem other_rule (p q r : Prop) (f : p → q) (g : p → r) (hp : p) : r := by
+  apply f
+  exact hp
+```
+
+~~~text
+Tactic `apply` failed: could not unify the conclusion of `f`
+  q
+with the goal
+  r
+
+Note: The full type of `f` is
+  p → q
+
+p q r : Prop
+f : p → q
+g : p → r
+hp : p
+⊢ r
+~~~
+
+The goal is `r`, and what `f` gives is `q`. Lean refuses the step: "could not unify" says that it cannot make the two the same, and the message names both.
+
+**Correct:** look for a rule that ends in the goal's conclusion. Here it is `g`.
+
+```{.lean .norun}
+theorem other_rule (p q r : Prop) (f : p → q) (g : p → r) (hp : p) : r := by
+  apply g
+  exact hp
+```
+
+Lean accepts it, with a warning that `f` is not used.
+:::
+
+**A step too many.** The next proof was finished one line before its end, and Lean refuses it:
+
+::: {.error-comun}
+**Incorrect:** "One more `exact hp`, to be sure."
+
+```{.lean .fails}
+theorem one_too_many (p : Prop) (hp : p) : p := by
+  exact hp
+  exact hp
+```
+
+~~~text
+No goals to be solved
+~~~
+
+The first `exact hp` closed the only goal. The second has no goal to work on, and Lean refuses it.
+
+**Correct:** take the line out.
+
+```{.lean .norun}
+theorem one_too_many (p : Prop) (hp : p) : p := by
+  exact hp
+```
+:::
+
+**Two special cases:**
+
+**When the rule fits the goal and asks for nothing more,** `apply` closes it. So here `apply hp` does what `exact hp` does:
+
+```lean
+theorem apply_closes (p : Prop) (hp : p) : p := by
+  apply hp
+```
+
+**`no goals` after a step that was refused.** This proof uses `hp` before any `intro`, and Lean refuses it:
+
+```{.lean .fails}
+theorem not_taken_in (p : Prop) : p → p := by
+  exact hp
+```
+
+~~~text
+Unknown identifier `hp`
+~~~
+
+Yet the panel at the end of that line shows `no goals`. Read the messages first. Then put the cursor at the end of the line before the error, here the one
+with `by`: the goal is `⊢ p → p`, and `intro hp` is missing.
