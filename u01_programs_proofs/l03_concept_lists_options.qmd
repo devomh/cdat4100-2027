@@ -1,0 +1,493 @@
+---
+title: "Functions on Lists, and Values That May Be Missing"
+unit: "I"
+lesson: 3
+type: concept
+tags: [Lean 4, lists, recursion, base case, recursive case, trace, pattern matching, Option, match]
+difficulty: introductory
+duration: "50 mins"
+lean-project: l03_lab_lists_options
+---
+
+## Learning objectives
+
+By the end of this lesson you will be able to:
+
+- **Write** a recursive function on a list, by cases: (a) choose the answer of the base case; (b) build the recursive case from the answer for the rest of the list; (c) give patterns on two arguments when both decide the answer. *(Apply)*
+- **Trace** a recursive function: (a) say which cases are base cases and which are recursive; (b) write the calls down to the base case, then the values back up. *(Apply)*
+- **Explain** what an optional value says that a number cannot: (a) why a number such as 0 cannot stand for "there is none"; (b) tell `0`, `some 0` and `none` apart, by type and by meaning. *(Understand)*
+- **Use** optional values in a program: (a) write a function that gives one; (b) read one with `match`, with an answer for each of its two shapes. *(Apply)*
+- **Find** what a set of tests misses: (a) go from failed tests to a wrong base case, and say why other tests pass; (b) find a wrong function that a contract accepts, and add the fact that turns it away. *(Analyze)*
+
+> **Where this sits:** [Lesson 02](l02_concept_lean_project.qmd) read functions by cases, traced them and repaired one. This lesson writes them from nothing. Lesson 04 turns to propositions, and proves a first fact about a function from this lesson's lab.
+
+> **Practice:** [Lab 2, part A](l03_lab_lists_options.md) · [Exercises with solutions](l03_exercises_lists_options.qmd)
+
+> **Before, during and after the class.** Before the class, run `git pull` in the clone that you made in lesson 01. The class goes through sections 1 to 3, and then the lab up to its Exercise 2. The rest is for later: **To read later**,
+> the common errors, the frequent question, the lab's Exercise 3 and the exercise page.
+
+## Why this matters {#why-this-matters}
+
+**In lesson 02, `second` gave the second element of a list, "or 0 when there is none". `second [7]` is 0. `second [7, 0]` is 0. Which of the two lists has a second element?** The answer cannot say. Section 2 gives the function an answer that can.
+
+The trouble is in what was asked for. A function that must answer with a number answers with a number, even when there is nothing to answer.
+
+Before you read on, write down a guess: what could `second` answer for `[7]`, so that nobody takes it for an element? Any number that you choose could also be the second element of some list.
+
+Section 1 comes first, because section 3 needs it: lesson 02 only read functions and repaired them, and now you write them.
+
+## 1. Write a function on a list
+
+### Two questions {#c1-total}
+
+First, a place to run the code of this page. The `git pull` brought the folder `l03_lab_lists_options`, beside those of lessons 01 and 02. In that folder make a new `Scratch.lean`, with this first line:
+
+```lean
+import Inputs
+```
+
+As before, run it with `lake lean Scratch.lean`. The first time, Lake also prints some lines of its own, two of which begin with `info:`.
+
+Now a function to write: `total`, the sum of a list of numbers. A list is `[]` or `x :: xs`, an element in front of **the rest**, so it is enough to answer two questions.
+
+::: {.callout-important title="To write a recursive function on a list"}
+
+1. What is the answer for `[]`?
+2. If the answer for `xs` is already known, how does it become the answer for `x :: xs`?
+
+:::
+
+For `total`:
+
+1. An empty list has nothing to add, so the answer is 0.
+2. Take `[4, 1, 2]`. If `total [1, 2]` is known to be 3, then `total [4, 1, 2]` is $4 + 3$. In general, the answer is `x + total xs`.
+
+Each answer gives one case of the function:
+
+```lean
+def total : List Nat → Nat
+  | [] => 0
+  | x :: xs => x + total xs
+
+#eval total [4, 1, 2]
+```
+
+~~~text
+7
+~~~
+
+The first case is a **base case**: its answer does not call the function. The second is a **recursive case**: its answer calls the function again, on a smaller argument, here the rest of the list.
+
+Nobody had to think about the whole list at once. The second question takes the answer for the rest as given, and asks only for the one step that is left.
+
+### Down, and back up {#c1-trace}
+
+A trace shows why that is enough. It goes **down** until no call is left, and here a base case ends it. Then it comes **back up**: the work that waited is done, from the inside out.
+
+| | Expression | What happened |
+|--|-----|-----|
+| down | `total [4, 1, 2]` | the call |
+| down | `4 + total [1, 2]` | recursive case: the 4 waits |
+| down | `4 + (1 + total [2])` | recursive case: the 1 waits |
+| down | `4 + (1 + (2 + total []))` | recursive case: the 2 waits |
+| base case | `4 + (1 + (2 + 0))` | `total []` is 0, and no call is left |
+| back up | `4 + (1 + 2)` | $2 + 0$ is 2 |
+| back up | `4 + 3` | $1 + 2$ is 3 |
+| back up | `7` | $4 + 3$ is 7 |
+
+In lesson 02, what waited was an element in front, `y ::`. Here it is an addition.
+
+Each line of the way down has the same value as the call. Give the lines to Lean as tests:
+
+```lean
+#guard total [4, 1, 2] == 4 + total [1, 2]
+#guard total [4, 1, 2] == 4 + (1 + total [2])
+#guard total [4, 1, 2] == 4 + (1 + (2 + total []))
+#guard total [4, 1, 2] == 4 + (1 + (2 + 0))
+```
+
+Lean prints nothing, so the four tests pass.
+
+### A wrong base case can spoil other answers {#c1-base}
+
+On the way back up, the first value is the one that the base case gave, and the rest of the answer is built on it. So a wrong base case can do harm far from `[]`. Here is the product of a list, written twice. The first version has 0 for `[]`, as `total` does:
+
+```lean
+def productZero : List Nat → Nat
+  | [] => 0
+  | x :: xs => x * productZero xs
+
+def product : List Nat → Nat
+  | [] => 1
+  | x :: xs => x * product xs
+
+#eval productZero [4, 1, 2]
+#eval product [4, 1, 2]
+#eval product [5]
+```
+
+~~~text
+0
+8
+5
+~~~
+
+The trace of `productZero [4, 1, 2]` goes down to `4 * (1 * (2 * 0))`, and that is 0. The answer is 0 for any list, because the 0 of the base case is always one of the factors.
+
+"An empty list has nothing, so the answer is 0" is a wrong reason, even though it gives the right number for a sum. To choose the base case, test a list of one element. `product [5]` must be 5, and it is 5 times the answer for `[]`. So that answer must be 1. For a sum it must be 0, since $5 + 0 = 5$.
+
+For a sum or a product, then, choose the value that leaves the rest of the work as it is.
+
+### An answer that is a list {#c1-below}
+
+The two questions are the same when the answer is itself a list. Often the base case is then `[]`, and the recursive case puts `x` in front of the answer for the rest, or leaves it out.
+
+Take `below k xs`: the elements of `xs` that are smaller than `k`, in their order.
+
+1. The empty list has none, so the answer is `[]`.
+2. Suppose that `below 5 [3, 5, 1]` is known to be `[3, 1]`. For `[7, 3, 5, 1]` the answer is that same list, since 7 is not below 5. For `[2, 3, 5, 1]` it is `2 :: [3, 1]`, since 2 is.
+
+The second answer depends on `x`, so it needs an `if`, and both of its lines, the `then` line and the `else` line, go on with the rest:
+
+```lean
+def below (k : Nat) : List Nat → List Nat
+  | [] => []
+  | x :: xs => if x < k then x :: below k xs else below k xs
+
+#eval below 5 [7, 3, 5, 1]
+```
+
+~~~text
+[3, 1]
+~~~
+
+A case with an `if` is recursive if some line of it calls the function, and here both lines do. The limit `k` stands before the colon. It is the same in every call, and only the list gets shorter.
+
+### Cases on two arguments {#c1-two}
+
+Sometimes two arguments decide the answer. Then each case has a pattern for each argument, with a comma between them.
+
+Take `firstN n xs`: the first `n` elements of `xs`, or all of them when there are fewer. The list has its two shapes. A number has two shapes as well: `0`, and `n + 1`, one more than a number `n`.
+
+```lean
+def firstN : Nat → List Nat → List Nat
+  | 0, _ => []
+  | _ + 1, [] => []
+  | n + 1, x :: xs => x :: firstN n xs
+
+#eval firstN 2 [6, 4, 9]
+#eval firstN 5 [6, 4, 9]
+```
+
+~~~text
+[6, 4]
+[6, 4, 9]
+~~~
+
+- **First case.** Nothing is asked for, so the answer is `[]`, whatever the list is.
+- **Second case.** Something is asked for and the list is empty: `[]` again.
+- **Third case.** Something is asked for and there is an element. It goes in front, and one fewer is asked of the rest.
+
+| Expression | Why |
+|-----|-----|
+| `firstN 2 [6, 4, 9]` | the call |
+| `6 :: firstN 1 [4, 9]` | third case: 2 is `1 + 1`, so `n` is 1 |
+| `6 :: 4 :: firstN 0 [9]` | third case: 1 is `0 + 1`, so `n` is 0 |
+| `6 :: 4 :: []` | first case: nothing more is asked for |
+
+The other call, `firstN 5 [6, 4, 9]`, goes down to `6 :: 4 :: 9 :: firstN 2 []`, and there the second case ends it: `[6, 4, 9]`. The function has two base cases because either argument may run out first.
+
+Together, the cases must fit every pair of a number and a list. Leave one out, and Lean names what has no answer, as in [lesson 02](l02_concept_lean_project.qmd#c4-missing). Without the second case, its message says `(Nat.succ _), []`, where `Nat.succ _` is Lean's other way to write `_ + 1`.
+
+## 2. A value that may be missing
+
+### Zero is not nothing {#c2-zero}
+
+Here is `second` again, unchanged, with the two lists from the start of the page:
+
+```lean
+def second : List Nat → Nat
+  | [] => 0
+  | [_] => 0
+  | _ :: y :: _ => y
+
+#eval second [7]
+#eval second [7, 0]
+```
+
+~~~text
+0
+0
+~~~
+
+For `[7]`, the 0 stands for "there is none". For `[7, 0]`, it is the second element. Whoever gets the 0 cannot know which of the two it is.
+
+Another number does not help. With 99 in place of the 0 in the first two cases, the problem only moves to the lists whose second element is 99. When every number is a possible answer, no number can stand for "there is none".
+
+### None, or some value {#c2-option}
+
+What the function has to say is one of two things: "there is none", or "there is one, and it is `x`". Lean writes the first as `none` and the second as `some x`.
+
+::: {.callout-note title="Optional value"}
+A value of type `Option Nat` is either `none`, there is no value, or `some x`, there is one and it is `x`. In general, the type is `Option` followed by the type of the value.
+:::
+
+The function `second?` has the same three cases as `second`. By custom, a name that ends in `?` says that the answer may be missing.
+
+```lean
+def second? : List Nat → Option Nat
+  | [] => none
+  | [_] => none
+  | _ :: y :: _ => some y
+
+#eval second? [7]
+#eval second? [7, 0]
+#check second? [7, 0]
+```
+
+~~~text
+none
+some 0
+second? [7, 0] : Option Nat
+~~~
+
+This answers the question at the start of the page. For `[7]` there is no second element: `none`. For `[7, 0]` there is one, and it is 0: `some 0`.
+
+The type tells you before any call. It is `Option Nat`, not `Nat`, so a value may be missing. And `some` is put in front of a number to make an optional value, as `7 ::` in front of a list makes a list.
+
+### Not a number yet {#c2-use}
+
+`some 4` is not the number 4. Use the second element of `[7, 4]` as the limit for `below`, and Lean refuses. This block will fail:
+
+```{.lean .fails}
+#eval below (second? [7, 4]) [1, 5]
+```
+
+~~~text
+Application type mismatch: The argument
+  second? [7, 4]
+has type
+  Option Nat
+but is expected to have type
+  Nat
+in the application
+  below (second? [7, 4])
+~~~
+
+The message has the form that you know from lesson 02: the type that the argument has, and the type that was expected. A number goes there, and `second? [7, 4]` is an optional value.
+
+The refusal is useful. It comes before the program runs, and it points at the place where somebody forgot that there may be no second element.
+
+### Read it with `match` {#c2-match}
+
+To get at the number, go by cases on the optional value. That is what `match e with` does with the value of `e`: it has one answer for `none` and one for `some y`, where `y` is the number inside.
+
+```lean
+def secondOr (d : Nat) (xs : List Nat) : Nat :=
+  match second? xs with
+  | none => d
+  | some y => y
+
+#eval secondOr 0 [7]
+#eval secondOr 99 [7]
+#eval secondOr 99 [7, 0]
+```
+
+~~~text
+0
+99
+0
+~~~
+
+`secondOr d xs` gives the second element of `xs`, or `d` when there is none. With 0 for `d` it answers as `second` does. The difference is who chose the 0: now it is the caller, and another caller may choose 99.
+
+So `second?` is enough to get `second` back. The other way is closed: `second` gives the same 0 for `[7]` and for `[7, 0]`, and from that 0 nobody can tell whether to answer `none` or `some 0`.
+
+A `match` needs both answers. This one has none for `none`, and it will fail:
+
+```{.lean .fails}
+def secondBad (xs : List Nat) : Nat :=
+  match second? xs with
+  | some y => y
+```
+
+~~~text
+Missing cases:
+none
+~~~
+
+Lean refuses it as it refused a function that left out a shape of list, and it names the missing shape.
+
+A `match` can also read two values at once, with a comma between them, as `firstN` did with its arguments:
+
+```{.lean .norun}
+match second? xs, second? ys with
+| some a, some b => ...
+| _, _ => ...
+```
+
+The first case answers when both values are there, and it calls them `a` and `b`. The second answers for the rest, when one of them is missing or both are.
+
+## 3. A recursive function whose answer may be missing
+
+### The smallest element, if there is one {#c3-smallest}
+
+What is the smallest element of a list? The two questions again:
+
+1. An empty list has no smallest element, and no number is right for it. The answer is `none`.
+2. Suppose that the answer for the rest is known. If it is `none`, the rest has no elements, so `x` is the only one: `some x`. If it is `some m`, the answer is the smaller of `x` and `m`.
+
+The answer for the rest is an optional value, so the recursive case reads it with `match`:
+
+```lean
+def smallest? : List Nat → Option Nat
+  | [] => none
+  | x :: xs =>
+    match smallest? xs with
+    | none => some x
+    | some m => if x ≤ m then some x else some m
+
+#eval smallest? [3, 8, 5]
+#eval smallest? []
+```
+
+~~~text
+some 3
+none
+~~~
+
+Follow `smallest? [3, 8, 5]` from the base case back up:
+
+| Call | Answer for the rest | Answer |
+|-----|-----|-----|
+| `smallest? []` | none needed | `none` |
+| `smallest? [5]` | `none` | `some 5` |
+| `smallest? [8, 5]` | `some 5` | `some 5` |
+| `smallest? [3, 8, 5]` | `some 5` | `some 3` |
+
+This is the form to remember. When `[]` has no right answer, make the answer optional, with `none` for `[]`. The recursive case then does one of two things. If the answer for the rest is already the answer for the whole list, it passes it on as it is, as `below` did when it left out the 7. If `x` has to be combined with it, as here, it reads it with `match`.
+
+### What a zero would have done {#c3-zero}
+
+Suppose that somebody answers 0 for `[]` instead, to keep the type `Nat`:
+
+```lean
+def smallestZero : List Nat → Nat
+  | [] => 0
+  | x :: xs => if x ≤ smallestZero xs then x else smallestZero xs
+
+def smallestOr (d : Nat) (xs : List Nat) : Nat :=
+  match smallest? xs with
+  | none => d
+  | some m => m
+
+#eval smallestZero [3, 8, 5]
+#eval (allLists 3 5).length
+#eval differences smallestZero (smallestOr 0) (allLists 3 5)
+```
+
+~~~text
+0
+125
+64
+~~~
+
+For `[3, 8, 5]` the answer is 0, which is not in the list. At the bottom, `smallestZero []` is 0, and `5 ≤ 0` is false, so the 0 is kept. Then `8 ≤ 0` and `3 ≤ 0` are false as well, and the 0 wins at each step.
+
+How often is it wrong? `smallestOr 0` takes the number out of the right answer, as `secondOr` did. `differences f g lists` counts the lists on which two functions give different results. There are 125 lists of three values below 5, and `smallestZero` is wrong on 64 of them.
+
+It gives 0 for every list, so on these lists it is right only when the smallest element is 0. That leaves the other 61 lists, the ones that contain a 0. The comparison is fair, because no list there is empty: the 0 that `smallestOr 0` puts for `none` is never used.
+
+The made-up answer was meant for `[]` alone, and here the recursion carried it to other lists.
+
+A function that always answers `none` meets every fact that asks for `none`, so a contract also needs facts in which there is a value: see [Step 2 of the lab](l03_lab_lists_options.md#step-2-accepted-and-not-finished) and [Exercise 7](l03_exercises_lists_options.qmd#exercise-7-advanced).
+
+## To read later {#to-read-later}
+
+**The library has these.** Lean's own list functions follow the same custom, a `?` in the name and an optional answer:
+
+```lean
+#eval [6, 4, 9].sum
+#eval [6, 4, 9].min?
+#eval [6, 4, 9][1]?
+#eval [6, 4, 9][3]?
+```
+
+~~~text
+19
+some 4
+some 4
+none
+~~~
+
+`.sum` is `total`, and `.min?` is `smallest?`. `xs[i]?` gives the element at position `i`, if there is one. Positions are counted from 0, so `[6, 4, 9]` has positions 0, 1 and 2, and nothing at 3.
+
+The course writes its own versions first, because the proofs of later lessons are about code that you know.
+
+`Option` goes in front of other types too. A word that may be missing has type `Option String`.
+
+## Common errors {#common-errors}
+
+**The recursion stops too soon.** Here is `below` with `[]` after the `else`:
+
+```lean
+def belowStop (k : Nat) : List Nat → List Nat
+  | [] => []
+  | x :: xs => if x < k then x :: belowStop k xs else []
+
+#eval belowStop 5 [2, 7, 3]
+#eval below 5 [2, 7, 3]
+```
+
+~~~text
+[2]
+[2, 3]
+~~~
+
+*Why it is wrong:* at the first element that is not below `k`, it gives up the rest. The 7 has to be left out, but the 3 after it is lost too. *Correction:* both lines of the `if` need the answer for the rest, so write `else below k xs`.
+
+**The call is made on the same list:** `| x :: xs => x + total (x :: xs)`. *Why it is wrong:* the list never gets shorter, so the calls would never reach the base case. Lean refuses the definition, with a long message that begins "fail to show termination". Lesson 12 reads that message. *Correction:* call the function on the rest, `total xs`.
+
+## A frequent question {#a-frequent-question}
+
+**"Why not stop with an error, as Python does?"** In Python, `[6, 4, 9][3]` stops the program with an `IndexError`. That happens when the program runs, and only on the inputs that cause it. An optional answer is in the type, so whoever calls the function can see it before running anything.
+
+Neither way chooses for the caller what to do when there is no value. In Python one may forget to ask. In Lean, `match` asks for that answer.
+
+## Exercises
+
+- In the [lab](l03_lab_lists_options.md), you work with the stock of a shelf, and you have three tasks: *find the units of a product that may not be there* (Exercise 1), *test a function, then write it* (Exercise 2) and *a whole order* (Exercise 3).
+- In the [exercises with solutions](l03_exercises_lists_options.qmd):
+    - *Base case and recursive case* (Exercises 1 to 3): trace a function, and write two from nothing.
+    - *Optional values* (Exercises 4 and 5): tell three answers apart, and write a function whose answer may be missing.
+    - *What the tests miss* (Exercises 6 and 7): go from failed tests to a wrong base case, and judge three candidates with three facts.
+    - *In another place* (Exercise 8): a value that may be missing, in Python.
+
+## Summary
+
+| Concept | When | Call / formula |
+|--------|------------|-----------|
+| **Base case** | its answer does not call the function | `[] => 0` |
+| **Recursive case** | its answer calls the function again, on a smaller argument such as the rest | `x :: xs => x + total xs` |
+| **The two questions** | to write a recursive function on a list: the answer for `[]`, and how the answer for `xs` becomes the one for `x :: xs` | `total` |
+| **A trace, down and back up** | down until no call is left; then the work that waited, from the inside out | `4 + (1 + (2 + 0))` |
+| **Patterns on two arguments** | when both decide the answer; together the cases must fit every pair | `n + 1, x :: xs` |
+| **`none` and `some x`** | there is no value, or there is one and it is `x` | `Option Nat` |
+| **`match`** | to read an optional value, with an answer for `none` and one for `some x` | `match e with` |
+| **Recursion with an optional answer** | when `[]` has no right answer: `none` for `[]`; pass on the answer for the rest, or read it with `match` | `smallest?` |
+| **Facts about absence** | always answering `none` meets every fact that asks for `none`: a contract also needs facts in which there is a value | `second? [7] = none` |
+
+## Key points
+
+- To write a recursive function on a list, answer two questions: what is the answer for `[]`, and how does the answer for `xs` become the answer for `x :: xs`?
+- A trace goes down until no call is left, and comes back up. The answer is built on what the base case answers, so a wrong base case can spoil the answers for other lists too, not only for `[]`.
+- `none` says that there is no value. `some 0` says that there is one, and that it is 0. A plain 0 cannot tell the two apart.
+- An optional value does not fit where a number goes. `match` reads it, and Lean asks for an answer for `none` and one for `some x`.
+- A function that always answers `none` meets every fact that asks for `none`. A contract also needs facts in which there is a value.
+
+## Where to go deeper
+
+Both are optional: what the lab and the exercises need is on this page.
+
+- **To read more about `Option`:** *Functional Programming in Lean*, [Polymorphism](https://lean-lang.org/functional_programming_in_lean/Getting-to-Know-Lean/Polymorphism/), its part on `Option`.
+- **To look up optional values in full:** the Lean 4.37.1 reference, [Optional Values](https://lean-lang.org/doc/reference/4.37.1/Basic-Types/Optional-Values/).

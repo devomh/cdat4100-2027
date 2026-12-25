@@ -1,0 +1,554 @@
+---
+title: "Functions on Lists, and Values That May Be Missing: exercises"
+unit: "I"
+lesson: 3
+type: exercises
+tags: [lean, lists, recursion, option, pattern-matching, tests]
+difficulty: introductory
+lean-project: l03_lab_lists_options
+---
+
+# Functions on Lists, and Values That May Be Missing: exercises
+
+> **Concept page:** [Functions on Lists, and Values That May Be Missing](l03_concept_lists_options.qmd). Read it first.
+
+Answer each exercise on paper first. Then run your answer: write it in a file `Scratch.lean` in the lab's folder,
+`l03_lab_lists_options`, and run `lake lean Scratch.lean` there. The [setup of the lab](l03_lab_lists_options.md#get-the-project-and-build-it)
+says how to get the folder. The file starts with this line, once:
+
+```lean
+import Inputs
+```
+
+## Base case and recursive case
+
+#### Exercise 1 (Basic)
+
+**Count the zeros.**
+
+`zeros` counts the zeros of a list. The pattern `0 :: xs` fits a list whose first element is 0.
+
+```lean
+def zeros : List Nat → Nat
+  | [] => 0
+  | 0 :: xs => 1 + zeros xs
+  | _ :: xs => zeros xs
+```
+
+**(a)** Which of its three cases are base cases, and which are recursive?
+
+**(b)** Trace `zeros [0, 5, 0]`, down and back up.
+
+**(c)** If the case for `[]` answered 1, what would the same call give?
+
+::: {.solucion}
+**Answer:** **(a)** The first is a base case; the other two are recursive. **(b)** The call gives 2. **(c)** 3.
+
+**(a)** Look for a call to `zeros` in each answer. The first answer is `0`, with no call. The second, `1 + zeros xs`, and the third, `zeros xs`,
+both call the function for the rest of the list.
+
+**(b)** Each line is the whole expression:
+
+| Step | Expression | Why |
+|--|-----|------|
+| 1 | `zeros [0, 5, 0]` | the call |
+| 2 | `1 + zeros [5, 0]` | the first element is 0: the second case |
+| 3 | `1 + zeros [0]` | the first element is 5: the third case, which adds nothing |
+| 4 | `1 + (1 + zeros [])` | the first element is 0: the second case |
+| 5 | `1 + (1 + 0)` | the base case: no call is left |
+| 6 | `1 + 1` | back up |
+| 7 | `2` | back up |
+
+Lean gives the same value:
+
+```lean
+#eval zeros [0, 5, 0]
+```
+
+~~~text
+2
+~~~
+
+**(c)** The trace is the same down to step 4. Then `zeros []` gives 1, and the expression is `1 + (1 + 1)`, which is 3. The 1 of the base case
+goes into the sum, though the list has two zeros.
+
+Two mistakes to look for in your answer:
+
+- **The third case taken for a base case, since it adds nothing.** Its answer is `zeros xs`, a call. What makes a base case is an answer
+  with no call to the function.
+- **The `1 +` dropped in the trace.** `zeros [5, 0]` is only a part of step 2. Without the `1 +` in front, the first zero is not counted.
+:::
+
+#### Exercise 2 (Basic)
+
+**Double each element.**
+
+`doubles xs` is the list of the elements of `xs`, each one doubled, in the same order.
+
+**(a)** What is the answer for `[]`?
+
+**(b)** `doubles [5, 1]` is `[10, 2]`. How does it become the answer for `[3, 5, 1]`?
+
+**(c)** Write `doubles`, and test it on `[3, 5, 1]` and on `[]`.
+
+::: {.solucion}
+**Answer:** **(a)** `[]`. **(b)** With `2 * 3` in front. **(c)** The recursive case is `2 * x :: doubles xs`.
+
+**(a)** and **(b)** are the two questions of [section 1 of the concept page](l03_concept_lists_options.qmd#c1-total). With no elements, there is
+nothing to double, and the answer is the list with nothing in it. For `[3, 5, 1]`, the answer for the rest is `[10, 2]`. The first element
+gives `2 * 3`, which is 6, and it goes in front: `[6, 10, 2]`.
+
+**(c)** Each question gives one case:
+
+```lean
+def doubles : List Nat → List Nat
+  | [] => []
+  | x :: xs => 2 * x :: doubles xs
+
+#eval doubles [3, 5, 1]
+#eval doubles []
+```
+
+~~~text
+[6, 10, 2]
+[]
+~~~
+
+Two mistakes to look for in your answer:
+
+- **0 for `[]`,** as in the concept page's `total`. The answer of `doubles` is a list, and Lean refuses the number.
+- **`x :: doubles xs` in the recursive case.** Lean accepts it, and the function copies the list: nothing is doubled.
+:::
+
+#### Exercise 3 (Intermediate)
+
+**Join two lists.**
+
+`join xs ys` has the elements of `xs`, then those of `ys`: `join [1, 2] [3, 4]` is `[1, 2, 3, 4]`.
+
+**(a)** What is `join [] [3, 4]`?
+
+**(b)** How does `join [2] [3, 4]` become `join [1, 2] [3, 4]`?
+
+**(c)** Write `join`, with a pattern for each argument. Two cases are enough: why does the second list need no case for `[]`?
+
+**(d)** With `[]` as the answer of the base case, what would `join [1, 2] [3, 4]` give?
+
+::: {.solucion}
+**Answer:** **(a)** `[3, 4]`. **(b)** With 1 in front. **(c)** The name `ys` fits every list, `[]` included. **(d)** `[1, 2]`: the second list
+is lost.
+
+**(a)** Nothing comes before the elements of `ys`, so the base case answers `ys`, not `[]`.
+
+**(b)** `join [2] [3, 4]` is `[2, 3, 4]`, and `1 :: [2, 3, 4]` is `[1, 2, 3, 4]`.
+
+**(c)** The patterns go in the order of the arguments, with a comma between them:
+
+```lean
+def join : List Nat → List Nat → List Nat
+  | [], ys => ys
+  | x :: xs, ys => x :: join xs ys
+
+#eval join [1, 2] [3, 4]
+```
+
+~~~text
+[1, 2, 3, 4]
+~~~
+
+Only the first list gets shorter from one call to the next. The second goes on as it is, so its shape decides nothing.
+
+**(d)** The calls go down as before, to `1 :: 2 :: join [] [3, 4]`. With `[]` in the place of the last call, that is `1 :: 2 :: []`, the list
+`[1, 2]`.
+
+Two mistakes to look for in your answer:
+
+- **`[]` for the base case, out of habit.** It is right in `doubles`, where nothing is left to give. Here the whole second list is left.
+- **`ys` made shorter too.** If each call passes on the second list without its first element, that element is lost.
+:::
+
+## Optional values
+
+#### Exercise 4 (Basic)
+
+**Three answers.**
+
+`third?` gives the third element of a list, if there is one. `isZero` says whether a number is 0.
+
+```lean
+def third? : List Nat → Option Nat
+  | _ :: _ :: z :: _ => some z
+  | _ => none
+
+def isZero (n : Nat) : Bool := n == 0
+```
+
+**(a)** What do `third? [4, 6]` and `third? [4, 6, 0]` give, and what does each answer say about its list?
+
+**(b)** What is the type of `third? [4, 6, 0]`?
+
+**(c)** A colleague prefers a `third` of type `List Nat → Nat` that answers 0 when there is no third element. Which two lists of (a) could
+nobody tell apart from its answers? Would 1000 be a better choice than 0?
+
+**(d)** Does Lean accept `isZero (third? [4, 6, 0])`? Why?
+
+::: {.solucion}
+**Answer:** **(a)** `none`: the first list has no third element. `some 0`: the second list has one, and it is 0. **(b)** `Option Nat`.
+**(c)** `[4, 6]` and `[4, 6, 0]`. No, 1000 has the same fault. **(d)** No: `some 0` is an optional value, and `isZero` takes a number.
+
+**(a)** and **(b)** In Lean:
+
+```lean
+#eval third? [4, 6]
+#eval third? [4, 6, 0]
+#check third? [4, 6, 0]
+```
+
+~~~text
+none
+some 0
+third? [4, 6, 0] : Option Nat
+~~~
+
+The type is the one that `third?` promises for every list. It is the same for `third? [4, 6]`.
+
+**(c)** `third` would give 0 for both lists: for the first because nothing is there, and for the second because a 0 is there. With 1000, the
+same happens to `[4, 6]` and `[4, 6, 1000]`. A third element can be any number, so no number is free to mean "there is none".
+
+**(d)** This block fails:
+
+```{.lean .fails}
+#eval isZero (third? [4, 6, 0])
+```
+
+~~~text
+Application type mismatch: The argument
+  third? [4, 6, 0]
+has type
+  Option Nat
+but is expected to have type
+  Nat
+in the application
+  isZero (third? [4, 6, 0])
+~~~
+
+To ask the question about the number inside, read the optional value with `match` first, as in
+[section 2 of the concept page](l03_concept_lists_options.qmd#c2-match).
+
+Two mistakes to look for in your answer:
+
+- **`some 0` read as "nothing".** It says that there is a value. The value is the number 0.
+- **`Nat` for the type in (b), since the list has a third element.** The type comes from the function, not from what one list holds.
+:::
+
+#### Exercise 5 (Intermediate)
+
+**The last reading.**
+
+A list has the readings of a sensor, the newest one last.
+
+**(a)** The function `lastOf` of [section 4 of L02's concept page](l02_concept_lean_project.qmd#c4-missing) answered 0 for `[]`. Write `last?`,
+with an optional answer.
+
+**(b)** With `last?` and a `match`, write `endsHigh xs`, a `Bool`: is the last reading 10 or more? With no readings the answer is `false`.
+
+**(c)** Test `endsHigh` on `[3, 12]`, `[12, 3]` and `[]`.
+
+::: {.solucion}
+**Answer:** **(a)** `none` for `[]`, `some x` for `[x]`, and for a longer list the answer for its rest. **(b)** `false` for `none`, and
+`10 ≤ y` for `some y`. **(c)** `true`, `false`, `false`.
+
+```lean
+def last? : List Nat → Option Nat
+  | [] => none
+  | [x] => some x
+  | _ :: y :: ys => last? (y :: ys)
+
+def endsHigh (xs : List Nat) : Bool :=
+  match last? xs with
+  | none => false
+  | some y => 10 ≤ y
+
+#eval endsHigh [3, 12]
+#eval endsHigh [12, 3]
+#eval endsHigh []
+```
+
+~~~text
+true
+false
+false
+~~~
+
+**(a)** The cases for `[]` and `[x]` are base cases. The third is recursive: the last element of a list of two or more is the last element of
+its rest, `y :: ys`. The rest's answer is an optional value already, so it is passed on as it is, with no `some` in front. A `last?` with two
+cases, which reads the rest's answer with `match`, serves too.
+
+**(b)** The `false` for `none` is a decision: no readings counts as "not high". Anybody who reads the code can see it, in a case of its own.
+
+Two mistakes to look for in your answer:
+
+- **`| [_] => none`.** It loses the last element of each list. Every trace for a list with elements comes to this case, so `last?` would answer
+  `none` for all of them.
+- **`10 ≤ last? xs`.** Lean refuses it: `last? xs` is not a number yet.
+:::
+
+## What the tests miss
+
+#### Exercise 6 (Intermediate)
+
+**Two tests fail, two pass.**
+
+`allBelow k xs` is meant to say whether each element of `xs` is below `k`:
+
+```lean
+def allBelow (k : Nat) : List Nat → Bool
+  | [] => false
+  | x :: xs => x < k && allBelow k xs
+```
+
+Here are four tests:
+
+- **(1)** `allBelow 5 [1, 2] == true`
+- **(2)** `allBelow 5 [9, 1] == false`
+- **(3)** `allBelow 5 [1, 9] == false`
+- **(4)** `allBelow 5 [] == true`
+
+**(a)** Trace the call of the first test. Which case gives the wrong part?
+
+**(b)** What must that case answer, and why? Test your choice on a list of one element.
+
+**(c)** Which tests pass with the wrong code? Why do they say nothing against it?
+
+**(d)** Repair the function under the name `allUnder`, and run the four tests on it.
+
+::: {.solucion}
+**Answer:** **(a)** The base case, which answers `false`. **(b)** `true`. **(c)** Tests 2 and 3: both ask for `false`, and this function always
+answers `false`. **(d)** Only the base case changes: `| [] => true`.
+
+**(a)** Down to the base case, and back up:
+
+```text
+allBelow 5 [1, 2]
+1 < 5 && allBelow 5 [2]
+1 < 5 && (2 < 5 && allBelow 5 [])
+1 < 5 && (2 < 5 && false)
+false
+```
+
+Both comparisons are true. The `false` of the base case makes the whole answer `false`.
+
+**(b)** Take `[1]`. The call becomes `1 < 5 && allBelow 5 []`, and the answer must be what `1 < 5` is. With `true` for `[]`, it is:
+`1 < 5 && true` is what `1 < 5` is. For `[9]`, `9 < 5 && true` is `false`, as it should be. The `true` plays the part of the 1 in a product,
+in [section 1 of the concept page](l03_concept_lists_options.qmd#c1-base): it changes nothing.
+
+**(c)** Every call goes down to the base case or meets an element that is not below `k`, and the answer is `false` both ways. A test that asks
+for `false` cannot tell this function from a right one.
+
+**(d)** Lean says nothing about this block, so the four tests pass:
+
+```lean
+def allUnder (k : Nat) : List Nat → Bool
+  | [] => true
+  | x :: xs => x < k && allUnder k xs
+
+#guard allUnder 5 [1, 2] == true
+#guard allUnder 5 [9, 1] == false
+#guard allUnder 5 [1, 9] == false
+#guard allUnder 5 [] == true
+```
+
+Two mistakes to look for in your answer:
+
+- **The recursive case changed, `&&` for `||`.** Test 1 passes then, but the function answers another question, whether some element is below
+  `k`. Tests 2 and 3 now fail.
+- **"`[]` has no element below 5, so `false`."** It has no element that is not below 5 either. The answer is `false` when some element breaks
+  the rule, and in `[]` none does.
+:::
+
+#### Exercise 7 (Advanced)
+
+**Three candidates, three facts.**
+
+A contract for the smallest element of a list, if there is one, has three facts:
+
+- for `[]`, the answer is `none`;
+- for `[7]`, the answer is `some 7`;
+- for `[4, 2, 4]`, the answer is `some 2`.
+
+Here are three candidates:
+
+```lean
+def candA : List Nat → Option Nat
+  | [] => none
+  | [x] => some x
+  | x :: y :: _ => if x ≤ y then some x else some y
+
+def candB : List Nat → Option Nat
+  | [] => none
+  | x :: xs =>
+    match candB xs with
+    | none => some x
+    | some 0 => some x
+    | some m => if x ≤ m then some x else some m
+
+def candC : List Nat → Option Nat
+  | [] => none
+  | x :: xs =>
+    match candC xs with
+    | none => none
+    | some m => if x ≤ m then some x else some m
+```
+
+**(a)** Which of them does the contract accept?
+
+**(b)** For each one accepted: what does it do wrong? Give a fact that is right and that turns it away.
+
+**(c)** Find one fact that turns away all that the contract accepted. With it, is the contract complete?
+
+::: {.solucion}
+**Answer:** **(a)** `candA`, yes; `candB`, yes; `candC`, no. **(b)** `candA` compares the first two elements only: `[5, 6, 1]` must give
+`some 1`, and it gives `some 5`. `candB` takes the `some 0` of the rest for a missing value: `[3, 0]` must give `some 0`, and it gives
+`some 3`. **(c)** `[3, 4, 0]` must give `some 0`, and both give `some 3`. The contract is still not complete.
+
+Lean runs the calls:
+
+```lean
+#eval [candC [], candC [7], candC [4, 2, 4]]
+#eval candA [5, 6, 1]
+#eval candB [3, 0]
+#eval [candA [3, 4, 0], candB [3, 4, 0]]
+```
+
+~~~text
+[none, none, none]
+some 5
+some 3
+[some 3, some 3]
+~~~
+
+**(a)** In `candC`, the case for `none` answers `none`. The trace of any list ends at `[]`, which gives `none`, and each step back up gives
+`none` again. So `candC` always answers `none`, and it meets the first fact alone.
+
+**(b)** The three facts miss each fault:
+
+- In `[4, 2, 4]` the smallest element is one of the first two, so `candA` finds it. A list with its smallest element further on, such as
+  `[5, 6, 1]`, turns `candA` away.
+- None of the three lists has a 0, so `candB` never uses its case for `some 0`. In `[3, 0]`, the rest, `[0]`, has a smallest element, and it is 0.
+
+**(c)** `[3, 4, 0]` has a 0, and it comes after the first two elements. The new fact turns both away, but a candidate written for these four
+lists alone would meet it too. It is an impostor, as in [section 4 of L01's concept page](l01_concept_wrong_sort.qmd#c4-impostor).
+
+Other lists serve in (b) and (c).
+
+Two mistakes to look for in your answer:
+
+- **`candB` taken as right, since the three facts hold.** They hold for three lists. The specification speaks of every list.
+- **A fact that the right function does not meet,** such as `none` for `[3, 0]`. It turns `candB` away, and the right function with it.
+:::
+
+## In another place
+
+#### Exercise 8 (Advanced)
+
+**A dash that is not there.**
+
+In Python, `find` gives the position of a character in a text, or -1 when it is not there. This function gives the first character after the
+dash of a product code:
+
+```python
+def after_dash(code):
+    dash = code.find("-")
+    return code[dash + 1]
+```
+
+To run (a), put the function in a Python file or in a Python session. The Lean of (b) goes in `Scratch.lean`.
+
+**(a)** What does it give for `"MX-204"`, and for `"MX204"`? Why is there no error in the second?
+
+**(b)** In Lean the position of the dash would have type `Option Nat`. Write `afterDash`, which takes that optional position and gives the next
+one, if there is a dash.
+
+**(c)** True or false? Give a reason for each.
+
+1. -1 is a safe way to say "it is not there", since it is not a position.
+2. For a `dash` of type `Option Nat`, Lean refuses `dash + 1` where a number goes.
+3. Once Lean accepts a `match` with its two cases, the answer for `none` is the right one.
+
+::: {.solucion}
+**Answer:** **(a)** `'2'` and `'M'`. In the second, `dash + 1` is 0, which is a position. **(b)** `none` for `none`, and `some (i + 1)` for
+`some i`. **(c)** (1) false, (2) true, (3) false.
+
+**(a)** In `"MX-204"`, the dash is at position 2, and the character at position 3 is `'2'`. In `"MX204"` there is no dash, so `dash` is -1 and
+`dash + 1` is 0. The function gives the first character of the code, and nothing in that answer shows that the dash was missing.
+
+**(b)** Read the optional position with `match`:
+
+```lean
+def afterDash (dash : Option Nat) : Option Nat :=
+  match dash with
+  | none => none
+  | some i => some (i + 1)
+
+#eval afterDash (some 2)
+#eval afterDash none
+```
+
+~~~text
+some 3
+none
+~~~
+
+**(c)** The three statements, one by one:
+
+1. **False.** Python lets the function add 1 to it, as to any number. Python even takes -1 as a position, the last one: `"MX204"[-1]` is `'4'`.
+2. **True.** `dash` is no number yet. Lean looks for a way to add an `Option Nat` and a `Nat`, and finds none.
+3. **False.** Lean checks that there is an answer for each shape, not that it is the one the task needs. It would accept `| none => some 0`, and
+   that is Python's mistake again: position 0 for a dash that is not there.
+
+Two mistakes to look for in your answer:
+
+- **An error message expected from Python in (a).** The call `after_dash("MX204")` ends as any other call does.
+- **"It builds, so it is right," in (3).** The build says that no shape is left out. What to answer for `none` is still your decision.
+:::
+
+## Special cases and common errors
+
+**An empty list is an answer.** In a function like Exercise 2's, the answer for `[]` is a list too:
+
+::: {.error-comun}
+**Incorrect:** "`[]` has nothing to double, so there is no answer: `none`."
+
+```{.lean .norun}
+  | [] => none
+```
+
+Lean refuses this case. The type promised is `List Nat`, and `none` is not a list. It would also say something else: `none` is no answer, and
+`[]` is an answer, a list with nothing in it.
+
+**Correct:**
+
+```{.lean .norun}
+  | [] => []
+```
+
+Keep `none` for a question that has no right answer for some list, such as "which is the third element?".
+:::
+
+**A `some` that Lean puts in.** Where an `Option Nat` is expected and the answer is `x`, a `Nat`, Lean puts the `some` itself:
+
+```lean
+def first? : List Nat → Option Nat
+  | [] => none
+  | x :: _ => x
+
+#eval first? [3, 8]
+```
+
+~~~text
+some 3
+~~~
+
+With a number written out, as in `| [] => 0`, it refuses. This course always writes the `some`.
+
+**A zero is not a missing value.** `some 0 == none` is `false`.
