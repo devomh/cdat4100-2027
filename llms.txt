@@ -4,7 +4,7 @@
 
 - [Home](https://devomh.github.io/cdat4100-2027/index.md)
 
-## Unit I — Programs, Propositions and Proofs (L01–L05)
+## Unit I — Programs, Propositions and Proofs (L01–L06)
 
 - [L01 · Testing a sort](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l01_concept_wrong_sort.md)
 - [L01 · Exercises](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l01_exercises_wrong_sort.md)
@@ -21,3 +21,6 @@
 - [L05 · Tactics and the goal view](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l05_concept_tactics_goals.md)
 - [L05 · Exercises](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l05_exercises_tactics_goals.md)
 - [L05 · Lab](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l05_lab_tactics_goals.md)
+- [L06 · Negation and disjunction](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l06_concept_negation_disjunction.md)
+- [L06 · Exercises](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l06_exercises_negation_disjunction.md)
+- [L06 · Lab](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l06_lab_negation_disjunction.md)

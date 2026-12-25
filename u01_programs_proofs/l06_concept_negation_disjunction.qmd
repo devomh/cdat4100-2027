@@ -1,0 +1,572 @@
+---
+title: "Negation and Disjunction: Proving That a Claim Fails"
+unit: "I"
+lesson: 6
+type: concept
+tags: [Lean 4, negation, "False", contradiction, exfalso, disjunction, cases, counterexample]
+difficulty: introductory
+duration: "55 mins"
+lean-project: l06_lab_negation_disjunction
+---
+
+## Learning objectives
+
+By the end of this lesson you will be able to:
+
+- **Explain** a negation as a function into `False`: (a) say what `intro` takes in and what it leaves; (b) say what a negation gives when it is applied. *(Understand)*
+- **Prove** with negation: (a) prove a negation in steps; (b) close a goal from a contradiction, with `contradiction` or through `exfalso`. *(Apply)*
+- **Prove** with disjunction: (a) prove one side, with `left` or `right`; (b) use a disjunction at hand, with `cases` and a branch for each side. *(Apply)*
+- **Refute** a claim about every value: (a) find a counterexample; (b) prove the negation of the claim with it. *(Apply)*
+- **Diagnose** a proof that stops: (a) a side chosen too early; (b) a case that does not break the claim. *(Analyze)*
+- **Distinguish** "not every" from "none": say which of the two a proof or a case supports. *(Analyze)*
+
+> **Where this sits:** [Lesson 05](l05_concept_tactics_goals.qmd) proved implications and conjunctions in steps, and read the goal after each one. This lesson does the same for "not" and "or", and then proves that a claim fails. Lesson 07 goes on to "there is".
+
+> **Practice:** [Checkpoint, part B](l06_lab_negation_disjunction.md) · [Exercises with solutions](l06_exercises_negation_disjunction.qmd)
+
+> **Before, during and after the class.** Before the class, run `git pull` in the clone that you made in lesson 01. The class goes through sections 1 to 3, and then the lab up to its Exercise 2. The rest is for later: **To read later**,
+> the common errors, the frequent question, the lab's Exercises 3 and 4 and the exercise page.
+
+## Why this matters {#why-this-matters}
+
+**Lesson 01's `sort4` lost a value of the list `[4, 2, 4]`, so it is not a sort. A person who reads that failed test is convinced. What would a proof in Lean have to say, and what would it be made of?**
+
+Before you read on, write two things: the statement, in words, and what you would show to prove it. Keep them.
+
+So far, the proofs in this course said that something holds, or that a check or a test suite answers `false`. That a claim about every list, or about every proposition, fails was said in words, beside a test, a case or a message from Lean. But "this claim fails" is a statement too, and it can have a proof. Section 3 comes back to `sort4` with that proof.
+
+## 1. Not: a function into `False`
+
+### A function into `False` {#c1-not}
+
+First, a place to run the code of this page. The `git pull` brought the folder `l06_lab_negation_disjunction`. In that folder make a new `Scratch.lean`, with this first line:
+
+```lean
+import Claims
+```
+
+As before, run it with `lake lean Scratch.lean`. You will type four more symbols. With Lean's extension they are `\not` for `¬`, `\or` for `∨`, `\forall` for `∀` and `\ne` for `≠`.
+
+What does it take to prove that something is *not* so? Suppose that somebody hands you a proof of it, and show that this cannot be. Lean has a proposition for "this cannot be": **`False`, a proposition that has no proof.** The **negation** of `p` is written `¬p`, read "not p" ($\lnot p$ in mathematics), and it is short for
+
+```{.lean .norun}
+p → False
+```
+
+So a negation is a function into `False`. **To prove `¬p`, take in a proof of `p` and reach `False`.** Here is one:
+
+```{.lean .goals}
+theorem not_five : ¬ (2 + 2 = 5) := by
+  intro h
+  contradiction
+```
+
+~~~text
+after line 2:
+h : 2 + 2 = 5
+⊢ False
+
+after line 3:
+no goals
+~~~
+
+`intro` is for a goal with an arrow, and `¬` has one that is not written. So `intro h` takes in a proof of `2 + 2 = 5`, and the conclusion that it leaves is `False`.
+
+That goal does not say that something went wrong. It asks you to show that what is at hand cannot be. Here `h` cannot: the new tactic `contradiction` has Lean compute that `2 + 2 = 5` is false, and closes the goal.
+
+On the line with `by`, the panel prints the goal as `¬2 + 2 = 5`, without the parentheses. It is the same statement: the `¬` covers the whole equation, not only the first 2.
+
+### Give it a proof {#c1-use}
+
+A negation at hand is used like any other function: give it what it asks for. **With `hn : ¬q` and `hq : q`, `hn hq` is a proof of `False`.** From the end, as in lesson 05: when the goal is `False`, `apply hn` leaves the goal `q`.
+
+Take lesson 04's rule, `p → q`: if the tests pass, the program is published. From `q`, that it was published, nothing followed about `p`. Now suppose that it was **not** published. Then the tests did not pass:
+
+```{.lean .goals}
+theorem not_before (p q : Prop) (f : p → q) (hn : ¬q) : ¬p := by
+  intro hp
+  apply hn
+  apply f
+  exact hp
+```
+
+~~~text
+after line 2:
+p q : Prop
+f : p → q
+hn : ¬q
+hp : p
+⊢ False
+
+after line 3:
+p q : Prop
+f : p → q
+hn : ¬q
+hp : p
+⊢ q
+
+after line 4:
+p q : Prop
+f : p → q
+hn : ¬q
+hp : p
+⊢ p
+
+after line 5:
+no goals
+~~~
+
+`intro hp` takes in "the tests passed", and `False` is left. `apply hn` turns that into `q`: to contradict "it was not published", show that it was. The rule `f` gives `q` from `p`, and `hp` is the proof of `p`. As a term, the same proof is `fun hp => hn (f hp)`.
+
+"Different" is a negation too: **`a ≠ b` is `¬ (a = b)`.** So a proof of it, given a proof of `a = b`, gives `False`:
+
+```lean
+theorem use_ne (a b : Nat) (h : a ≠ b) (e : a = b) : False := h e
+```
+
+### From `False`, anything {#c1-clash}
+
+Nobody has a proof of `False`, unless what is at hand contradicts itself. When it does, you are in a case that cannot happen, and the goal, whatever it is, needs no other reason. **From a proof of `False`, any goal can be proved.** The step that uses this is `exfalso`, which changes the conclusion to `False`:
+
+```{.lean .goals}
+theorem from_false (p q : Prop) (hp : p) (hn : ¬p) : q := by
+  exfalso
+  exact hn hp
+```
+
+~~~text
+after line 2:
+p q : Prop
+hp : p
+hn : ¬p
+⊢ False
+
+after line 3:
+no goals
+~~~
+
+The goal was `q`, and nothing at hand speaks of `q`. But `hp` and `hn` cannot both hold, and `hn hp` is the proof of `False` that says so. `contradiction` does the whole proof in one step:
+
+```lean
+theorem in_one_step (p q : Prop) (hp : p) (hn : ¬p) : q := by
+  contradiction
+```
+
+::: {.callout-tip title="What `contradiction` looks for"}
+It looks for two hypotheses, one the negation of the other, or for one that Lean computes to be false. It does not open a pair, use a rule or go by cases. When the contradiction is a step away, take that step first, with `have`, as section 3 does in [One case breaks it](#c3-case). Or go through `exfalso` and then `apply`, as `apply hn` did for the goal `False` in [Give it a proof](#c1-use).
+:::
+
+## 2. Or: one side to prove, two to use
+
+### One side is enough {#c2-side}
+
+"p or q" is a **disjunction**. In Lean it is written `p ∨ q`, and in mathematics $p \lor q$. Its two propositions are its **sides**. **A proof of `p ∨ q` is a proof of one of its sides,** and you say which: `left` leaves the goal `p`, and `right` leaves the goal `q`.
+
+```{.lean .goals}
+theorem one_side (p q : Prop) (hq : q) : p ∨ q := by
+  right
+  exact hq
+```
+
+~~~text
+after line 2:
+p q : Prop
+hq : q
+⊢ q
+
+after line 3:
+no goals
+~~~
+
+A proof of `q` is at hand, so the side is `right`. Look at the term that these steps built:
+
+```lean
+#print one_side
+```
+
+~~~text
+theorem one_side : ∀ (p q : Prop), q → p ∨ q :=
+fun p q hq => Or.inr hq
+~~~
+
+The term is `Or.inr hq`. `inr`, "in right", says which side the proof is of. For the left side it is `Or.inl`, "in left".
+
+Lesson 04's `p ∧ q` asks for both proofs; `p ∨ q` asks for one. If both sides hold, either one serves: this "or" includes both.
+
+### A branch for each side {#c2-cases}
+
+Now the other direction: a proof of `p ∨ q` is at hand, and you want to use it. It is a proof of one side, and you do not know of which. **So prove the goal twice: once with a proof of `p` at hand, and once with a proof of `q`.** The step `cases h with` sets up the two proofs, and each one is a **branch**. From `p ∨ q` to `q ∨ p`:
+
+```{.lean .goals}
+theorem or_swap (p q : Prop) : p ∨ q → q ∨ p := by
+  intro h
+  cases h with
+  | inl hp =>
+    right
+    exact hp
+  | inr hq =>
+    left
+    exact hq
+```
+
+~~~text
+after line 2:
+p q : Prop
+h : p ∨ q
+⊢ q ∨ p
+
+after line 3:
+p q : Prop
+h : p ∨ q
+⊢ q ∨ p
+
+after line 4:
+case inl
+p q : Prop
+hp : p
+⊢ q ∨ p
+
+after line 5:
+case inl
+p q : Prop
+hp : p
+⊢ p
+
+after line 6:
+no goals
+
+after line 7:
+case inr
+p q : Prop
+hq : q
+⊢ q ∨ p
+
+after line 8:
+case inr
+p q : Prop
+hq : q
+⊢ q
+
+after line 9:
+no goals
+~~~
+
+The conclusion is `q ∨ p` in both branches. What is at hand differs. In the first branch `hp : p` is at hand, and `p` is the right side of `q ∨ p`, so the step is `right`. In the second, `hq : q` is at hand, and the step is `left`.
+
+You choose the names `hp` and `hq`, after `inl` and `inr`. `h` is gone from both branches: its proof is now `hp`, or `hq`. A pair had both parts, `h.1` and `h.2`. A disjunction has no `.1`, because its proof may be of the other side.
+
+::: {.callout-tip title="The goals under a proof with `cases`"}
+- At the end of the line `cases h with`, nothing has changed yet. At the end of a branch's first line, you see the goal of that branch. After the branch's last step, `no goals` speaks of that branch only, as with a block.
+- `case inl` and `case inr` are the names of the two goals, "in left" and "in right".
+- **Without an editor,** write both branches first, each with `sorry`, since Lean refuses a `cases` with a branch missing. Then put your first step in the place of one `sorry`, and Lean's error prints what that step leaves.
+:::
+
+### Too early {#c2-early}
+
+In `or_swap`, the side was chosen inside each branch. What if you choose it first? Here is the same statement, with `left` before any `cases`. This proof is not finished, and Lean will say so:
+
+```{.lean .fails}
+theorem or_swap_early (p q : Prop) : p ∨ q → q ∨ p := by
+  intro h
+  left
+```
+
+~~~text
+unsolved goals
+p q : Prop
+h : p ∨ q
+⊢ q
+~~~
+
+Lean accepted the step `left`, and the open goal is `q`, with only `p ∨ q` at hand. Can it be proved? Try a case: `2 + 2 = 4` for `p`, and `2 + 2 = 5` for `q`. The hypothesis holds, by its left side, and `q` does not. So no proof can go on from here for every `p` and `q`.
+
+This is lesson 05's wrong turn. The statement is still true, as `or_swap` shows: go back over `left`. **`left` and `right` choose for the rest of the proof. If the side depends on which side of `h` holds, take `cases` first.**
+
+### A branch that cannot happen {#c2-other}
+
+One of two things holds, and it is not the first. Then it is the second:
+
+```{.lean .goals}
+theorem other_side (p q : Prop) : p ∨ q → ¬p → q := by
+  intro h hn
+  cases h with
+  | inl hp =>
+    contradiction
+  | inr hq =>
+    exact hq
+```
+
+~~~text
+after line 2:
+p q : Prop
+h : p ∨ q
+hn : ¬p
+⊢ q
+
+after line 3:
+p q : Prop
+h : p ∨ q
+hn : ¬p
+⊢ q
+
+after line 4:
+case inl
+p q : Prop
+hn : ¬p
+hp : p
+⊢ q
+
+after line 5:
+no goals
+
+after line 6:
+case inr
+p q : Prop
+hn : ¬p
+hq : q
+⊢ q
+
+after line 7:
+no goals
+~~~
+
+In the first branch the goal is `q`, and there is no proof of `q` at hand. But `hp : p` and `hn : ¬p` are: this branch cannot happen, and `contradiction` closes it. The second branch has a proof of `q`.
+
+So there are two ways to close a branch: prove its goal, or show that what is at hand in it contradicts itself. You may not skip it. Lean asks for both branches, the impossible one too.
+
+## 3. Not every: a claim that fails
+
+### A claim about every list {#c3-every}
+
+A colleague claims: "every order fits the budget 10". As in lesson 05, an order is a list of prices, and it fits when its total is at most the budget. In Lean the **claim** is
+
+```{.lean .norun}
+∀ xs : List Nat, total xs ≤ 10
+```
+
+`∀ xs : List Nat, ...` is read "for every list `xs`"; mathematics uses the same sign, $\forall$. **A proof of it is a fact with arguments: give it a list, and it proves what it says of that list.** If `h` were a proof of the claim, `h [3, 4]` would prove that `[3, 4]` fits:
+
+```lean
+theorem if_every (h : ∀ xs : List Nat, total xs ≤ 10) : total [3, 4] ≤ 10 :=
+  h [3, 4]
+```
+
+You have used facts in this way since lesson 04. `fits_tail`, from lesson 05, has three arguments, and it says "for every" three times: for every product, for every order and for every budget. With none of its arguments, `fits_tail` is a proof of that whole statement, for all of them at once.
+
+A claim is made before anybody has proved it, and it may be false. Then `h` proves too much: for some list, what `h` says is false. That is how you will catch it.
+
+### One case breaks it {#c3-case}
+
+The order `[8, 5]` costs $8 + 5 = 13$, more than 10. It **breaks** the claim, and a case in which a claim fails is a **counterexample**. To **refute** a claim is to prove its negation, and the counterexample is what the proof is made of. **Take in the claim, give it the counterexample, and close with the contradiction:**
+
+```{.lean .goals}
+theorem not_every : ¬ ∀ xs : List Nat, total xs ≤ 10 := by
+  intro h
+  have h1 : total [8, 5] ≤ 10 := h [8, 5]
+  contradiction
+```
+
+~~~text
+after line 2:
+h : ∀ (xs : List Nat), total xs ≤ 10
+⊢ False
+
+after line 3:
+h : ∀ (xs : List Nat), total xs ≤ 10
+h1 : total [8, 5] ≤ 10
+⊢ False
+
+after line 4:
+no goals
+~~~
+
+The statement is a negation, so `intro h` takes in the claim itself, and `False` is left. `have h1` writes what the claim says of `[8, 5]`. Lean computes that this is false, and `contradiction` closes the goal.
+
+Everything depends on the choice of the list. With `[3, 4]` in its place, `h1` would say that 7 is at most 10. That is true, and `contradiction` would find nothing: that order fits.
+
+Lesson 04 said in words that a case in which a statement fails shows that it is not true in general. This is the proof.
+
+### Not every, or none? {#c3-none}
+
+The colleague was wrong. Does it follow that no order fits the budget 10? Look at where the `¬` stands:
+
+| Statement in Lean | In words | Does it hold? | What shows it |
+|--------------------------|------------------------|---------------|--------------------------|
+| `∀ xs, total xs ≤ 10` | every order fits | no | `[8, 5]`, which costs 13 |
+| `¬ ∀ xs, total xs ≤ 10` | not every order fits | yes | the same list, `[8, 5]` |
+| `∀ xs, ¬ total xs ≤ 10` | no order fits | no | `[3, 4]`, which costs 7 |
+
+**`¬ ∀ xs, ...` says that some order breaks the claim. `∀ xs, ¬ ...` says that every order does.** The place of the `¬` decides.
+
+The third statement is a claim about every list too, and it has its own counterexample, an order that fits:
+
+```lean
+theorem not_none : ¬ ∀ xs : List Nat, ¬ total xs ≤ 10 := by
+  intro h
+  have h1 : ¬ total [3, 4] ≤ 10 := h [3, 4]
+  contradiction
+```
+
+Here `h1` says that `[3, 4]` does not fit. Lean computes that it does, so `h1` is false, and `contradiction` closes the goal.
+
+::: {.callout-important title="What one counterexample proves"}
+One counterexample is enough to prove "not every order fits". It is not enough to prove "no order fits": that speaks of every order, and here `[8, 5]` does not fit while `[3, 4]` does.
+:::
+
+### `sort4` is not a sort {#c3-sort}
+
+Back to the question at the start. A sort gives a permutation of its input, for every list. The claim is that `sort4` does. Try two lists:
+
+```lean
+#eval sort4 [3, 1, 2]
+#eval sort4 [4, 2, 4]
+```
+
+~~~text
+[1, 2, 3]
+[2, 4]
+~~~
+
+For `[3, 1, 2]` it does. For `[4, 2, 4]` a 4 is lost, and the result is not a permutation of the input. That failed test is a counterexample, and the proof is made from it:
+
+```{.lean .goals}
+theorem sort4_fails : ¬ ∀ xs : List Nat, (sort4 xs).isPerm xs = true := by
+  intro h
+  have h1 : (sort4 [4, 2, 4]).isPerm [4, 2, 4] = true := h [4, 2, 4]
+  contradiction
+```
+
+~~~text
+after line 2:
+h : ∀ (xs : List Nat), (sort4 xs).isPerm xs = true
+⊢ False
+
+after line 3:
+h : ∀ (xs : List Nat), (sort4 xs).isPerm xs = true
+h1 : (sort4 [4, 2, 4]).isPerm [4, 2, 4] = true
+⊢ False
+
+after line 4:
+no goals
+~~~
+
+[Lesson 01's `isPerm`](l01_concept_wrong_sort.qmd#c3-permutation) answers a `Bool`, `true` or `false`, and `= true` makes a proposition of the answer. The steps are those of `not_every`: take in the claim, give it the list of the failed test, and let Lean compute that what comes out is false.
+
+Compare the sentence that you wrote at the start with this statement: it is not so that, for every list, `sort4` gives a permutation of that list. And compare what you would show with line 3.
+
+**A failed test, when the test is right, is a counterexample, and a proof can be made from it.** A test that passes gives less: with `[3, 1, 2]` you prove only what the claim says of `[3, 1, 2]`.
+
+## To read later {#to-read-later}
+
+**Lesson 04's rule, refuted.** A claim can be about every proposition, and its counterexample is then made of propositions. [Lesson 04](l04_concept_propositions_types.qmd#c2-back) asked whether `p → q` and `q` give `p`, and found a case in which they do not: `2 + 2 = 5` for `p`, and `2 + 2 = 4` for `q`. Now the case can become a proof:
+
+```lean
+theorem not_back : ¬ ∀ p q : Prop, (p → q) → q → p := by
+  intro h
+  have h1 : 2 + 2 = 5 := h (2 + 2 = 5) (2 + 2 = 4) (fun _ => rfl) rfl
+  contradiction
+```
+
+Here `h` is the claim, and it takes four things. The first two are the propositions, `p` and then `q`. The other two are a proof of each hypothesis:
+
+- `fun _ => rfl` proves `p → q`, which is now `2 + 2 = 5 → 2 + 2 = 4`. It takes in a proof of `2 + 2 = 5`, does not use it, and gives `rfl`, a proof of `2 + 2 = 4`.
+- `rfl` proves `q`, which is `2 + 2 = 4`.
+
+What comes out is a proof of `p`, that is, of `2 + 2 = 5`. Lean computes that this is false, and `contradiction` closes the goal.
+
+## Common errors {#common-errors}
+
+**`false` is written for `False`.** The proof below is right, and the statement is not the one that was meant. Lean refuses it:
+
+```{.lean .fails}
+theorem small_false (p : Prop) (hp : p) (hn : ¬p) : false := by
+  exact hn hp
+```
+
+~~~text
+Type mismatch
+  hn hp
+has type
+  False
+but is expected to have type
+  false = true
+~~~
+
+*Why:* `false` is a value of type `Bool`, the answer of one of lesson 01's checks. In the place of a proposition, Lean reads it as `false = true`, and `hn hp` does not have that type. *Correction:* write `False`, or `¬p` when you mean a negation.
+
+**A negation is applied when the goal is not `False`.** The hypotheses contradict each other, and this proof goes straight to `hn`. Lean refuses the step:
+
+```{.lean .fails}
+theorem not_yet (p q : Prop) (hp : p) (hn : ¬p) : q := by
+  apply hn
+```
+
+~~~text
+Tactic `apply` failed: could not unify the conclusion of `hn`
+  False
+with the goal
+  q
+
+Note: The full type of `hn` is
+  ¬p
+
+p q : Prop
+hp : p
+hn : ¬p
+⊢ q
+~~~
+
+*Why:* `hn` gives `False`, and the goal is `q`. "Could not unify the conclusion" says that the two do not match. *Correction:* `exfalso` first, which makes the goal `False`; then `apply hn`.
+
+## A frequent question {#a-frequent-question}
+
+**"If `False` proves anything, is anything proved?"** No: somebody has to give the proof of `False` first. Look at what Lean accepts here:
+
+```lean
+theorem anything : 2 + 2 = 5 → 2 + 2 = 6 := by
+  intro h
+  contradiction
+```
+
+The theorem does not say that `2 + 2 = 6`. It is an implication, and it is true: *if* `2 + 2 = 5`, then `2 + 2 = 6`. Nobody can use it to get `2 + 2 = 6`, since it asks for a proof of `2 + 2 = 5` first.
+
+What to watch in a statement is its hypotheses. If they cannot all hold, the statement says nothing about any case, however good its conclusion looks. Lesson 18 looks for such statements.
+
+## Exercises
+
+- The [lab](l06_lab_negation_disjunction.md) is part B of the checkpoint of week 3, ungraded. You read why Lean refuses a colleague's proof, and you have four tasks: *the colleague's case* (Exercise 1), *two budgets, and an order that does not fit* (Exercise 2), *who let it through?* (Exercise 3) and *what the colleague's case is good for* (Exercise 4).
+- In the [exercises with solutions](l06_exercises_negation_disjunction.qmd):
+    - *Not* (Exercises 1 and 2): say what each step takes in and leaves, and prove a negation.
+    - *Or* (Exercises 3 to 5): go by cases, choose sides, and mix "or" with "and" and with "not".
+    - *Claims about every value* (Exercise 6): decide whether each claim holds, and prove your answer.
+    - *Proofs that stop* (Exercise 7): read three proofs that stop, and say what is wrong with each one.
+    - *In another place* (Exercise 8): a clinic's rule, two notes and a report: decide what follows, and what does not.
+
+## Summary
+
+| Concept | When | Call / formula |
+|--------------|----------------------------------------------|------------------------|
+| **`False`, negation** | `False` is a proposition that has no proof; to prove `¬p`, take in a proof of `p` and reach `False` | `¬p` is `p → False` |
+| **Using a negation** | with `hn : ¬p` and `hp : p`, applying one to the other proves `False`; when the goal is `False`, `apply hn` leaves the goal `p` | `hn hp`, `apply hn` |
+| **`exfalso`, `contradiction`** | from a proof of `False` any goal can be proved: the first changes the conclusion to `False`; the second closes the goal when `p` and `¬p` are both at hand, or a hypothesis that Lean computes to be false | `exfalso`, `contradiction` |
+| **Disjunction** | a proof of `p ∨ q` is a proof of one of its sides: one step leaves the goal `p`, the other the goal `q` | `left`, `right` |
+| **`cases`, branch** | with `h : p ∨ q` at hand, leaves the same conclusion twice, once with a proof of `p` at hand and once with a proof of `q`; both branches have to be closed | `cases h with` |
+| **A side chosen too early** | when the side to prove depends on which side of a hypothesis holds | `cases` before `left` or `right` |
+| **Claim, for every** | says that something holds for every list; a proof `h` of it, given a list, proves what it says of that list | `∀ xs : List Nat, ...`, `h [3, 4]` |
+| **Counterexample** | a case in which a claim fails; to refute the claim, take it in, give it the counterexample, and use the contradiction | `¬ ∀ ...` |
+| **Not every, none** | the first says that some case breaks the claim, the second that every case does; one counterexample is enough for the first, and not for the second | `¬ ∀ xs, P`, `∀ xs, ¬ P` |
+
+## Key points
+
+- `¬p` is `p → False`. To prove it, take in a proof of `p` and reach `False`. To use it, give it a proof of `p`.
+- From a proof of `False`, any goal can be proved. `exfalso` changes the conclusion to `False`; `contradiction` closes the goal when a proposition and its negation are both at hand, or a hypothesis that Lean computes to be false.
+- To prove `p ∨ q`, prove one side, and say which with `left` or `right`. With `p ∨ q` at hand, `cases` gives two branches, one for each side: prove the goal in both.
+- `left` and `right` choose a side for the rest of the proof. If the side to prove depends on a hypothesis with "or", take `cases` first.
+- One counterexample is enough to prove `¬ ∀ ...`. It shows that not every case meets the claim, and it does not show that none does.
+
+## Where to go deeper
+
+Both are optional: what the lab and the exercises need is on this page.
+
+- **To read the same ideas with terms in the place of steps:** *Theorem Proving in Lean 4*, [Propositions and Proofs](https://lean-lang.org/theorem_proving_in_lean4/Propositions-and-Proofs/), its sections 3.3.2, "Disjunction", and 3.3.3, "Negation and Falsity".
+- **To see more of the tactics:** the same book, [Tactics](https://lean-lang.org/theorem_proving_in_lean4/Tactics/), section 5.3, "More Tactics". It uses tactics of later lessons too.

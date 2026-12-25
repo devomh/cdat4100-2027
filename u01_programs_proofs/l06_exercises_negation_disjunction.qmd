@@ -1,0 +1,587 @@
+---
+title: "Negation and Disjunction: Proving That a Claim Fails: exercises"
+unit: "I"
+lesson: 6
+type: exercises
+tags: [lean, tactics, negation, disjunction, counterexamples, proofs]
+difficulty: introductory
+lean-project: l06_lab_negation_disjunction
+---
+
+# Negation and Disjunction: Proving That a Claim Fails: exercises
+
+> **Concept page:** [Negation and Disjunction: Proving That a Claim Fails](l06_concept_negation_disjunction.qmd). Read it first.
+
+Answer each exercise on paper first. Then run your answer: write it in `Scratch.lean`, in the lab's folder,
+`l06_lab_negation_disjunction`, and run `lake lean Scratch.lean` there. The
+[setup of the lab](l06_lab_negation_disjunction.md#get-the-project-and-build-it) says how to get the folder. The file starts with this line, once:
+
+```lean
+import Claims
+```
+
+When an exercise asks for a proof, write it in steps, with the tactics of lessons 05 and 06: `intro`, `exact`, `apply`, `constructor` and `have`;
+`exfalso`, `contradiction`, `left`, `right` and `cases`. [Section 1 of the concept page](l06_concept_negation_disjunction.qmd#c1-not) says how
+to type the new symbols. In every exercise, `p`, `q` and `r` are any propositions.
+
+## Not
+
+#### Exercise 1 (Basic)
+
+**Into False.**
+
+Lean accepts this proof:
+
+```{.lean .norun}
+theorem ex1 (p q r : Prop) (f : p → q) (g : r → ¬q) : p → ¬r := by
+  intro hp hr
+  apply g
+  · exact hr
+  · exact f hp
+```
+
+**(a)** After its colon the statement shows one arrow, and `intro` takes in two names. Why? What does each one prove, and what is left?
+
+**(b)** What does `apply g` leave, and in which order?
+
+**(c)** What does `g hr` prove? And `g hr (f hp)`? Write the last three lines as one `exact`.
+
+::: {.solucion}
+**Answer:** in (a), `¬r` is `r → False`, so there is a second arrow to take in: `hp` proves `p`, `hr` proves `r`, and `False` is left.
+In (b), `apply g` leaves `r`, and then `q`. In (c), `g hr` proves `¬q`, and `g hr (f hp)` proves `False`; the line is `exact g hr (f hp)`.
+
+These are the goals after each line:
+
+```{.lean .goals}
+theorem ex1 (p q r : Prop) (f : p → q) (g : r → ¬q) : p → ¬r := by
+  intro hp hr
+  apply g
+  · exact hr
+  · exact f hp
+```
+
+~~~text
+after line 2:
+p q r : Prop
+f : p → q
+g : r → ¬q
+hp : p
+hr : r
+⊢ False
+
+after line 3:
+case a
+p q r : Prop
+f : p → q
+g : r → ¬q
+hp : p
+hr : r
+⊢ r
+
+case a
+p q r : Prop
+f : p → q
+g : r → ¬q
+hp : p
+hr : r
+⊢ q
+
+after line 4:
+no goals
+
+after line 5:
+no goals
+~~~
+
+`case a` is a label that Lean gives to a goal. Here both goals have the same one.
+
+**(a)** Write the negation as what it is, and the statement after the colon is `p → (r → False)`. The first name takes in the proof of `p`,
+and the second the proof of `r`. The conclusion that is left is `False`.
+
+**(b)** `¬q` is `q → False`, so `g` proves `r → (q → False)`. It ends in `False`, which is the goal, and it asks for two proofs on the way: one
+of `r`, and then one of `q`. Those are the two goals, in that order. `hr` closes the first, and `f hp` the second.
+
+**(c)** Give `g` its proofs one at a time:
+
+- `g hr` has used the proof of `r`. What is left of `g` is `¬q`.
+- `f hp` proves `q`. So `g hr (f hp)` gives a proof of `q` to a proof of `¬q`, and that is a proof of `False`.
+
+```lean
+theorem ex1_c (p q r : Prop) (f : p → q) (g : r → ¬q) : p → ¬r := by
+  intro hp hr
+  exact g hr (f hp)
+```
+
+**Typical mistakes**
+
+- **To say that `¬r` is left after `intro hp hr`.** It is left after the first name. The second name takes in the proof of `r`, and leaves `False`.
+- **To close the goal with `exact g hr`.** Lean refuses it: `g hr` proves `¬q`, and the goal is `False`. A proof of `q` is missing.
+- **To read the goal `False` as "the proof failed".** It is a goal like the others: what is at hand has to give a proof of `False`, and here it does.
+:::
+
+#### Exercise 2 (Intermediate)
+
+**Prove a negation.**
+
+Prove each statement in steps:
+
+**(a)** `p → ¬¬p`
+
+**(b)** `(p → ¬p) → ¬p`
+
+**(c)** `p ∧ ¬p → q`, twice: once with `exfalso` and once with `contradiction`.
+
+::: {.solucion}
+**Answer:** in (a), take in `p` and `¬p`, and `contradiction` closes the goal. In (b), `f hp` proves `¬p`, against `hp`. In (c), `h.2 h.1` proves `False`;
+for `contradiction`, name the two parts first.
+
+```lean
+theorem ex2_a (p : Prop) : p → ¬¬p := by
+  intro hp hn
+  contradiction
+
+theorem ex2_b (p : Prop) : (p → ¬p) → ¬p := by
+  intro f hp
+  have hn : ¬p := f hp
+  contradiction
+
+theorem ex2_c (p q : Prop) : p ∧ ¬p → q := by
+  intro h
+  exfalso
+  exact h.2 h.1
+
+theorem ex2_c' (p q : Prop) : p ∧ ¬p → q := by
+  intro h
+  have hp : p := h.1
+  have hn : ¬p := h.2
+  contradiction
+```
+
+**(a)** `¬¬p` is `¬p → False`. So `intro` takes in two names, `hp : p` and `hn : ¬p`, and leaves `False`. The two are a contradiction. `exact hn hp` closes the goal too.
+
+**(b)** The conclusion `¬p` is `p → False`: `intro f hp` takes in the rule and a proof of `p`. The hypothesis `hp` is used twice. First the rule
+takes it, and `f hp` proves `¬p`. Then it is what that negation denies.
+
+**(c)** The goal is `q`, and nothing at hand speaks of `q`. `exfalso` changes the goal to `False`, and `h.2 h.1` proves it: the second part of the pair, `¬p`, is
+applied to the first, `p`. In the second proof, `contradiction` needs `p` and `¬p` as two hypotheses, each by its own name, and the two `have` lines write them.
+
+**Typical mistakes**
+
+- **In (b), `exact f hp` for the goal `False`.** `f hp` proves `¬p`, and Lean refuses it. `exact f hp hp` would do: the second `hp` is given to the negation.
+- **In (c), `contradiction` right after `intro h`.** It does not open the pair.
+  [The last section](#special-cases-and-common-errors) shows Lean's message.
+:::
+
+## Or
+
+#### Exercise 3 (Basic)
+
+**Both sides lead there.**
+
+This is the statement to prove, in steps:
+
+`(p → r) → (q → r) → p ∨ q → r`
+
+**(a)** After `cases`, what is at hand in each branch, and what is left?
+
+**(b)** Write the proof.
+
+**(c)** Does it need `left` or `right`?
+
+::: {.solucion}
+**Answer:** (a) `hp : p` in one branch and `hq : q` in the other, with both rules in both; `r` is left in each. (b) The proof is below: each branch uses its own rule. (c) No.
+
+```lean
+theorem ex3 (p q r : Prop) : (p → r) → (q → r) → p ∨ q → r := by
+  intro f g h
+  cases h with
+  | inl hp => exact f hp
+  | inr hq => exact g hq
+```
+
+**(a)** `intro f g h` takes in the two rules and the disjunction, and leaves `r`. `cases h` leaves that conclusion twice:
+
+| Branch | At hand, besides `f` and `g` | Left to prove |
+|---|---|---|
+| `inl` | `hp : p` | `r` |
+| `inr` | `hq : q` | `r` |
+
+**(b)** In the first branch `f` turns `p` into `r`. In the second, `g` turns `q` into `r`. The disjunction does not say which side holds, so the proof has an answer for each.
+
+**(c)** `left` and `right` are for a disjunction in the conclusion. Here the conclusion is `r`, and the disjunction is at hand: that is the work of `cases`.
+
+**Typical mistakes**
+
+- **`exact f h`.** `h` proves `p ∨ q`, and `f` asks for a proof of `p`. Lean refuses it.
+- **To write one branch and stop.** Lean asks for the other. [The last section](#special-cases-and-common-errors) has this mistake.
+:::
+
+#### Exercise 4 (Intermediate)
+
+**And, or.**
+
+This is the statement:
+
+`p ∧ (q ∨ r) → (p ∧ q) ∨ (p ∧ r)`
+
+**(a)** Which part of the hypothesis is a disjunction?
+
+**(b)** At what moment do you know which side to prove?
+
+**(c)** Prove it in steps.
+
+::: {.solucion}
+**Answer:** (a) The second: with `h` for the hypothesis, `h.2`. (b) Inside each branch of `cases h.2 with`. (c) The proof is below.
+
+```lean
+theorem ex4 (p q r : Prop) : p ∧ (q ∨ r) → (p ∧ q) ∨ (p ∧ r) := by
+  intro h
+  cases h.2 with
+  | inl hq =>
+    left
+    exact ⟨h.1, hq⟩
+  | inr hr =>
+    right
+    exact ⟨h.1, hr⟩
+```
+
+- `cases` works on `h.2` as it is: a proof of a disjunction does not need a name of its own.
+- In the first branch `q` is at hand, so the side to prove is `p ∧ q`: `left`. In the second `r` is, and the side is `p ∧ r`: `right`.
+- The goal is then a pair. Its first part is `h.1` in both branches, and its second is what the branch brought.
+
+**Typical mistakes**
+
+- **`cases h with`, with the branches `inl` and `inr`.** `h` proves a conjunction, which has parts and not sides. Lean refuses the two names.
+- **`left` as the second step.** Then `q` has to be proved, and `h.2` gives only `q ∨ r`.
+  [Section 2 of the concept page](l06_concept_negation_disjunction.qmd#c2-early) explains a side chosen too early.
+:::
+
+#### Exercise 5 (Advanced)
+
+**Neither of the two.**
+
+"It is not true that p or q", and "not p, and not q". Prove in steps that each one gives the other:
+
+**(a)** `¬(p ∨ q) → ¬p ∧ ¬q`. With `h` for the hypothesis, what does `apply h` leave when the goal is `False`?
+
+**(b)** `¬p ∧ ¬q → ¬(p ∨ q)`
+
+::: {.solucion}
+**Answer:** (a) `apply h` leaves `p ∨ q`; one block then goes on with `left`, and the other with `right`. (b) `intro` takes in the disjunction too, and each branch uses its own part of `h`.
+
+```lean
+theorem ex5_a (p q : Prop) : ¬(p ∨ q) → ¬p ∧ ¬q := by
+  intro h
+  constructor
+  · intro hp
+    apply h
+    left
+    exact hp
+  · intro hq
+    apply h
+    right
+    exact hq
+
+theorem ex5_b (p q : Prop) : ¬p ∧ ¬q → ¬(p ∨ q) := by
+  intro h hpq
+  cases hpq with
+  | inl hp => exact h.1 hp
+  | inr hq => exact h.2 hq
+```
+
+**(a)** `h` is a function from `p ∨ q` into `False`. So when the goal is `False`, `apply h` asks for a proof of `p ∨ q`, and you have to build it. One side is enough: in the first
+block you have `p`, and in the second `q`.
+
+**(b)** `¬(p ∨ q)` is `p ∨ q → False`, so the second name, `hpq`, is a proof of the disjunction. In the first branch `h.1`, which proves `¬p`, meets `hp`. In the second, `h.2` meets `hq`.
+
+**Typical mistakes**
+
+- **In (a), `cases h`.** `h` is a negation, a function. It has no sides, and Lean refuses the step.
+- **In (b), `intro h` and then `cases h with`, with the branches `inl` and `inr`.** `h` is the pair. The disjunction is still in the goal, and it takes a second name to have it at hand.
+:::
+
+## Claims about every value
+
+#### Exercise 6 (Intermediate)
+
+**Does it hold for every one?**
+
+Here are three claims:
+
+1. `∀ n m : Nat, n - m + m = n`
+2. `∀ (x : Nat) (xs : List Nat) (b : Nat), total (x :: xs) ≤ b → total xs ≤ b`
+3. `∀ xs : List Nat, total xs ≠ 9`
+
+For (1), remember that the values are natural numbers, with no negative ones: `#eval 1 - 4` prints `0`.
+
+**(a)** Which claims hold, and which fail? For each one that fails, give a counterexample.
+
+**(b)** Prove in Lean each claim that holds, and the negation of each one that fails.
+
+**(c)** Which sentence says the same as the negation of (3)?
+
+- "Every order costs 9."
+- "Some order costs 9."
+- "No order costs 9."
+
+::: {.solucion}
+**Answer:** (a) (1) fails, (2) holds, (3) fails. Counterexamples: 2 and 5 for (1), and `[9]` for (3). (b) The proofs are below. (c) "Some order costs 9."
+
+**(a)** For each claim, look for a case that breaks it.
+
+- **(1)** Take `n` smaller than `m`, such as 2 and 5. `2 - 5` is `0`, and `0 + 5` is `5`, not `2`. Any `n` smaller than `m` breaks the claim in the same way.
+- **(2)** No case breaks it. It is `fits_tail`, a fact that the module `Claims` has already proved: an order that fits a budget still fits it without its first product.
+- **(3)** The order `[9]` costs 9. So does `[4, 5]`. One of them is enough.
+
+**(b)** To refute a claim, take it in, give it the counterexample, and close the goal with what it says there:
+
+```lean
+theorem claim1_fails : ¬ ∀ n m : Nat, n - m + m = n := by
+  intro h
+  have h1 : 2 - 5 + 5 = 2 := h 2 5
+  contradiction
+
+theorem claim2 : ∀ (x : Nat) (xs : List Nat) (b : Nat),
+    total (x :: xs) ≤ b → total xs ≤ b := by
+  exact fits_tail
+
+theorem claim3_fails : ¬ ∀ xs : List Nat, total xs ≠ 9 := by
+  intro h
+  have h1 : total [9] ≠ 9 := h [9]
+  contradiction
+```
+
+In the first, `h1` says that 5 equals 2. In the third, it says that 9 is not 9. Neither can hold, and `contradiction` sees it.
+
+**(c)** Claim (3) says that no order costs 9. Its negation says that some case breaks it, and a case that breaks it is an order that costs 9. One is enough: the negation
+does not say that every order does. "No order costs 9" is claim (3) itself.
+
+**Typical mistakes**
+
+- **To judge (1) with a case such as 5 and 2.** `5 - 2 + 2` is `5`, and the claim holds there. A case that meets a claim does not prove it.
+- **To "prove" (2) with cases.** Three orders that meet it answer for those three. The claim is about every order, and it takes a proof such as `fits_tail`.
+- **In (c), to choose "every".** The negation of "none" is "some".
+  [Section 3 of the concept page](l06_concept_negation_disjunction.qmd#c3-none) has the same difference from the other side.
+:::
+
+## Proofs that stop
+
+#### Exercise 7 (Advanced)
+
+**Three proofs that stop.**
+
+Lean refuses each of these three proofs, with the message under it.
+
+**(1)**
+
+```{.lean .fails}
+theorem stop1 (p q r : Prop) : (p ∧ q) ∨ r → r ∨ p := by
+  intro h
+  right
+  cases h with
+  | inl hpq => exact hpq.1
+  | inr hr => exact hr
+```
+
+~~~text
+Type mismatch
+  hr
+has type
+  r
+but is expected to have type
+  p
+~~~
+
+**(2)** `sort4` is lesson 01's wrong sort, from the module `Claims`.
+
+```{.lean .fails}
+theorem stop2 : ¬ ∀ xs : List Nat, total (sort4 xs) = total xs := by
+  intro h
+  have h1 : total (sort4 [3, 1, 2]) = total [3, 1, 2] := h [3, 1, 2]
+  contradiction
+```
+
+~~~text
+Tactic `contradiction` failed
+
+h : ∀ (xs : List Nat), total (sort4 xs) = total xs
+h1 : total (sort4 [3, 1, 2]) = total [3, 1, 2]
+⊢ False
+~~~
+
+**(3)**
+
+```{.lean .fails}
+theorem stop3 (p q : Prop) : p ∨ q → p → ¬q := by
+  intro h hp hq
+```
+
+~~~text
+unsolved goals
+p q : Prop
+h : p ∨ q
+hp : p
+hq : q
+⊢ False
+~~~
+
+For each one: is the statement true? If it is, which step has to change? Repair the proof. If it is false, give the case that shows it.
+
+::: {.solucion}
+**Answer:** (1) true, the side was chosen too early; (2) true, the case does not break the claim; (3) false: it fails when `p` and `q` both hold.
+
+**(1)** `right` leaves the goal `p` for both branches, and the second branch has only `r` at hand. That goal cannot be proved. Take `2 + 2 = 5` for `p` and `2 + 2 = 4` for `r`: the hypothesis holds,
+through its second side, and `p` does not. The step to change is `right`. `cases` goes first, and each branch then chooses its own side: `done1`, below.
+
+**(2)** The list `[3, 1, 2]` has no repeated value. `sort4` keeps its total, so `h1` is true, and there is no contradiction. The step to change is the `have`, which needs a case that breaks the claim.
+`sort4` loses repeated values, so take `[1, 1]`: its total is 2, and the total of what `sort4` returns is 1. Any list with a repeated value other than 0 would do. The proof is `done2`:
+
+```lean
+theorem done1 (p q r : Prop) : (p ∧ q) ∨ r → r ∨ p := by
+  intro h
+  cases h with
+  | inl hpq =>
+    right
+    exact hpq.1
+  | inr hr =>
+    left
+    exact hr
+
+theorem done2 : ¬ ∀ xs : List Nat, total (sort4 xs) = total xs := by
+  intro h
+  have h1 : total (sort4 [1, 1]) = total [1, 1] := h [1, 1]
+  contradiction
+```
+
+**(3)** "Or" includes both. Take `2 + 2 = 4` for `p` and for `q`: then `p ∨ q` holds, `p` holds, and `¬q` does not. No step repairs the proof. `cases h` does not help: its branches bring a proof of `p` and one of `q`,
+and both are already at hand.
+
+**Typical mistakes**
+
+- **In (1), "the statement is false, since a goal of the proof is".** The goal `p` came from a step, `right`. Change the step, and the goal is another one.
+- **In (2), "`contradiction` fails, so `sort4` keeps the total of every list".** The message speaks of what is at hand in this proof, a case that meets the claim.
+- **In (2), the case `[0, 0]`.** It has a repeated value, and `sort4` loses one of the two, but the total is 0 before and after.
+- **In (3), to read "or" as "one and not the other".** `p ∨ q` does not say that.
+:::
+
+## In another place
+
+#### Exercise 8 (Advanced)
+
+**Before ten.**
+
+A clinic's door has one rule: whoever is over 65, or has an appointment, comes in before ten. Two notes come from the door:
+
+1. "Rosa did not come in before ten. So she is not over 65, and she has no appointment."
+2. "Pedro is not over 65 and has no appointment. So he did not come in before ten."
+
+And one comes from the office:
+
+3. "The log shows that not everybody who came in before ten had an appointment. So nobody who came in before ten had one."
+
+**(a)** Write the rule in Lean, for one person, with `a` for "is over 65", `c` for "has an appointment" and `s` for "comes in before ten".
+
+**(b)** Judge (1) and (2). Prove in Lean what follows; for what does not, give a case.
+
+**(c)** Judge (3). What does the log need to have for its first sentence, and what for its second?
+
+::: {.solucion}
+**Answer:** (a) `rule : a ∨ c → s`. (b) (1) follows, (2) does not follow. (c) (3) does not follow. The first sentence needs one person who came in before ten without an appointment; the second needs
+all of them to be without one.
+
+**(b), note (1).** Rosa did not come in: that is `hn : ¬s`. The conclusion has two parts, and each one is a negation:
+
+```lean
+theorem rosa (a c s : Prop) (rule : a ∨ c → s) (hn : ¬s) : ¬a ∧ ¬c := by
+  constructor
+  · intro ha
+    apply hn
+    apply rule
+    left
+    exact ha
+  · intro hc
+    apply hn
+    apply rule
+    right
+    exact hc
+```
+
+`apply hn` turns the goal `False` into `s`, and `apply rule` turns `s` into `a ∨ c`. The rule asks for that disjunction, and each block builds it from its own side.
+
+**(b), note (2).** Think of somebody who was let in for another reason, such as a fever. The rule says who comes in, and it says nothing of a person who is not over 65 and has no appointment.
+So with Pedro inside before ten, the rule still holds. In propositions, take `2 + 2 = 5` for `a` and for `c`, and `2 + 2 = 4` for `s`: the rule holds, `a` and `c` do not, and `s` does.
+
+**(c)** "Not everybody had an appointment" says that some person breaks the claim "everybody had one". "Nobody had one" is a claim about every person who came in. If the log has
+one person with an appointment and one without, the first sentence is true and the second is false. A single person with an appointment refutes the second.
+
+**Typical mistakes**
+
+- **To accept (2).** That reads the rule as "only those come in before ten", and the rule does not say "only".
+- **To accept (3).** That reads "not every" as "none".
+- **In (1), to forget one of the two conclusions.** `¬a ∧ ¬c` is a pair, and `constructor` leaves a goal for each part.
+:::
+
+## Special cases and common errors
+
+**A contradiction inside a pair.** Lean refuses the next proof, although `p` and `¬p` are both in its hypothesis:
+
+::: {.error-comun}
+**Incorrect:** "`h` has `p` and `¬p`, so `contradiction` closes the goal."
+
+```{.lean .fails}
+theorem in_a_pair (p q : Prop) (h : p ∧ ¬p) : q := by
+  contradiction
+```
+
+~~~text
+Tactic `contradiction` failed
+
+p q : Prop
+h : p ∧ ¬p
+⊢ q
+~~~
+
+`contradiction` looks for `p` and `¬p`, each as a hypothesis. Here there is one hypothesis, a pair, and the tactic does not open it.
+
+**Correct:** go through `False`, and give the first part to the second.
+
+```{.lean .norun}
+theorem in_a_pair (p q : Prop) (h : p ∧ ¬p) : q := by
+  exfalso
+  exact h.2 h.1
+```
+:::
+
+**A branch left out.** Lean refuses the next proof too:
+
+::: {.error-comun}
+**Incorrect:** "`f` turns `p` into `r`, so the branch for `p` is enough."
+
+```{.lean .fails}
+theorem one_branch (p q r : Prop) (f : p → r) (h : p ∨ q) : r := by
+  cases h with
+  | inl hp => exact f hp
+```
+
+~~~text
+Alternative `inr` has not been provided
+~~~
+
+The hypothesis `p ∨ q` may come from its other side, and the goal has to be proved there too. With what is at hand it cannot be: nothing leads from `q` to `r`.
+
+**Correct:** write both branches. This one needs a second rule, `g : q → r`, as in [Exercise 3](#exercise-3-basic):
+
+```{.lean .norun}
+theorem one_branch (p q r : Prop) (f : p → r) (g : q → r) (h : p ∨ q) : r := by
+  cases h with
+  | inl hp => exact f hp
+  | inr hq => exact g hq
+```
+:::
+
+**A proof of `False` at hand.** Then `contradiction` closes any goal:
+
+```lean
+theorem from_a_false (p : Prop) (h : False) : p := by
+  contradiction
+```
