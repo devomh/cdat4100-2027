@@ -1,0 +1,11 @@
+name = "l02"
+defaultTargets = ["Sorts", "Contract", "Work"]
+
+[[lean_lib]]
+name = "Sorts"
+
+[[lean_lib]]
+name = "Contract"
+
+[[lean_lib]]
+name = "Work"

@@ -1,0 +1,576 @@
+---
+title: "A Lean Project, and a Function Read Case by Case: exercises"
+unit: "I"
+lesson: 2
+type: exercises
+tags: [lean, lake, project, types, pattern-matching, lists]
+difficulty: introductory
+lean-project: l02_lab_lean_project
+---
+
+# A Lean Project, and a Function Read Case by Case: exercises
+
+> **Concept page:** [A Lean Project, and a Function Read Case by Case](l02_concept_lean_project.qmd). Read it first.
+
+Exercises 1 and 2 use the project `hello`, which you made in [section 1 of the concept page](l02_concept_lean_project.qmd#c1-new).
+The others use the module `Sorts` of the lab's project, `l02_lab_lean_project`.
+
+Answer each exercise on paper first. Then run your answer. From Exercise 3 on, write it in the file `Scratch.lean` of the lab's folder,
+and run `lake lean Scratch.lean` there. The file starts with this line, once:
+
+```lean
+import Sorts
+```
+
+## A project and its build
+
+#### Exercise 1 (Basic)
+
+**Which file?**
+
+Take the project `hello` after its first build, with its files as `lake new` made them.
+
+**(a)** Which file or folder does each job?
+
+1. It names the Lean release.
+2. It lists the default targets, which `lake build` builds.
+3. It holds the text `world`.
+4. It prints the greeting.
+5. It is a folder that can be taken away, since a build makes it again.
+
+**(b)** The program must say `Hello, Ada!`. Change the name that is greeted, and leave the text around it as it is. Which one file
+changes, and how?
+
+**(c)** Make that change, then run `lake build --no-ansi`. Which modules does it build, and in what order? Then run the program.
+
+::: {.solucion}
+**Answer:** **(a)** (1) `lean-toolchain`, (2) `lakefile.toml`, (3) `Hello/Basic.lean`, (4) `Main.lean`, (5) `.lake/`.
+**(b)** `Hello/Basic.lean`, which becomes `def hello := "Ada"`. **(c)** `Hello.Basic`, `Hello`, `Main`, in that order.
+
+**(a)** The first two files say how to build: with which release, and which targets. The next two are code. `Hello/Basic.lean` defines the
+name `hello`, whose value is the text `world`, and `Main.lean` prints a greeting with that name in it. The folder `.lake/` holds what the
+builds made, and nothing that you wrote.
+
+**(b)** `Main.lean` has the text around the name, `Hello, ` and `!`, and between them it asks for the value of `hello`. That value comes
+from `Hello/Basic.lean`, so the change goes there:
+
+```{.lean .norun}
+def hello := "Ada"
+```
+
+**(c)** Lake builds the module that changed, `Hello.Basic`. Then it builds the modules that import it: `Hello` imports it directly, and
+`Main` imports it through `Hello`. After the build, `lake exe hello` prints:
+
+```text
+Hello, Ada!
+```
+
+Two mistakes to look for in your answer:
+
+- **`Main.lean` changed in (b).** Typing `Ada` there prints the same line, but the name that is greeted is defined in another file, and
+  `Main.lean` no longer uses it.
+- **`Hello.lean` taken for the place of the definition.** That file only imports `Hello.Basic`. The definition is in the folder `Hello/`.
+:::
+
+#### Exercise 2 (Intermediate)
+
+**Three changes, three builds.**
+
+Here are three changes to the project `hello`. Each one starts from the project as `lake new` made it, so undo one change before you make
+the next.
+
+- **Change A.** In `Hello/Basic.lean`, the name `hello` becomes `greeting`. Nothing else changes.
+- **Change B.** `Hello/Basic.lean` gets the error of [section 1 of the concept page](l02_concept_lean_project.qmd#c1-build),
+  `def hello : Nat := "world"`. In `Main.lean`, the line `import Hello` goes, and the program prints a text of its own, `IO.println "hi"`.
+- **Change C.** There is a new file, `Hello/Extra.lean`, with the line `def bye : Nat := "bye"`. In `Hello.lean`, below
+  `import Hello.Basic`, there is a new line, `import Hello.Extra`.
+
+For each change, which modules does `lake build --no-ansi` build, and does the build pass? If it fails, in which module is the error, and
+which modules are not built because of it?
+
+For change B, answer one more question: is `Hello/Basic.lean` right?
+
+::: {.solucion}
+**Answer:** **A** fails in `Main`; `Hello.Basic` and `Hello` are built, and no other module is stopped. **B** passes, and builds `Main` only;
+`Hello/Basic.lean` is still wrong. **C** fails in `Hello.Extra`, so `Hello` and `Main` are not built; `Hello.Basic` is built, if no earlier
+build left it done.
+
+**A.** `Hello/Basic.lean` is a right file: it defines `greeting`. `Hello` imports it, and is built too. The error comes in `Main`, which
+still asks for `hello`:
+
+```text
+error: Main.lean:4:24: Unknown identifier `hello`
+```
+
+The message names a file that nobody touched. The change is in one module, and the error is in a module that uses it.
+
+**B.** The default target is the program, and its module is `Main`. Now `Main` imports nothing from the library, so Lake has no reason to
+build `Hello` or `Hello.Basic`. The build does not report the error in `Hello/Basic.lean`, and the error is still there.
+
+**C.** The build stops at the new file:
+
+```text
+error: Hello/Extra.lean:1:17: Type mismatch
+```
+
+`Hello` imports `Hello.Extra`, and `Main` imports `Hello`, so neither can be built. `Hello.Basic` does not import the new file, and the
+error does not touch it.
+
+Two mistakes to look for in your answer:
+
+- **In A, the error looked for in the file that changed.** Read the file and the line in the message first.
+- **In B, "it passes, so `Hello/Basic.lean` is right".** The build never looked at that file.
+:::
+
+## Types and values
+
+#### Exercise 3 (Basic)
+
+**A type or a value.**
+
+Here are five commands:
+
+```{.lean .norun}
+#check ins 5 [2, 8]
+#eval ins 5 [2, 8]
+#check ins 5
+#check (sort1 [2, 1]).length
+#check sort1 [2, 1] == [1, 2]
+```
+
+**(a)** Write what Lean answers to each.
+
+**(b)** One of the four expressions under `#check` cannot go under `#eval`. Which one, and why?
+
+::: {.solucion}
+**Answer:** **(a)** The five answers are in the block below. **(b)** `ins 5`, because its value is a function.
+
+**(a)**
+
+```lean
+#check ins 5 [2, 8]
+#eval ins 5 [2, 8]
+#check ins 5
+#check (sort1 [2, 1]).length
+#check sort1 [2, 1] == [1, 2]
+```
+
+~~~text
+ins 5 [2, 8] : List Nat
+[2, 5, 8]
+ins 5 : List Nat → List Nat
+(sort1 [2, 1]).length : Nat
+sort1 [2, 1] == [1, 2] : Bool
+~~~
+
+A `#check` repeats the expression and gives its type after the colon. Line by line:
+
+- The first two lines ask about the same call. `#check` gives its type, a list of natural numbers, and `#eval` gives its value.
+- `ins` takes a number and a list. In the third line it has its number, and it still waits for the list. So the type of `ins 5` is a
+  function's type, from a list to a list.
+- In the fourth line, `sort1 [2, 1]` is a list, and the length of a list is a number.
+- In the last line, `==` compares two lists, and its answer is `true` or `false`: a `Bool`.
+
+**(b)** The value of `ins 5` is a function, and Lean has no text for it, so `#eval ins 5` gives an error. The other three have values that
+Lean can print: a list, a number and a `Bool`.
+
+Three mistakes to look for in your answer:
+
+- **A value given for a `#check`.** `[2, 5, 8]` answers the second line, not the first.
+- **`Nat` for the type of `ins 5`.** The 5 is a `Nat`. `ins 5` is a function.
+- **The last line read as a list.** There is a list on each side of `==`, but the whole expression is a comparison.
+:::
+
+#### Exercise 4 (Intermediate)
+
+**Two calls that Lean refuses.**
+
+Each of these two calls was meant to give something:
+
+- **(1)** 6 is put into `[9, 4]` with `ins`, and the result is sorted.
+- **(2)** How many elements does `sort1 [2, 8]` have?
+
+Lean refuses both. This block fails, and its two messages come after it, in order:
+
+```{.lean .fails}
+#eval sort1 (ins 6)
+#eval sort1 [2, 8].length
+```
+
+~~~text
+Application type mismatch: The argument
+  ins 6
+has type
+  List Nat → List Nat
+but is expected to have type
+  List Nat
+in the application
+  sort1 (ins 6)
+Application type mismatch: The argument
+  [2, 8].length
+has type
+  Nat
+but is expected to have type
+  List Nat
+in the application
+  sort1 [2, 8].length
+~~~
+
+For each call, what does the type that the argument has say about the mistake? Write the right call and its value.
+
+::: {.solucion}
+**Answer:** **(1)** `ins 6` is still a function, because its list is missing. The call is `sort1 (ins 6 [9, 4])`, and its value is
+`[4, 6, 9]`. **(2)** The argument is a number, the length of `[2, 8]`. The call is `(sort1 [2, 8]).length`, and its value is 2.
+
+```lean
+#eval sort1 (ins 6 [9, 4])
+#eval (sort1 [2, 8]).length
+```
+
+~~~text
+[4, 6, 9]
+2
+~~~
+
+**(1)** In the message, the argument has type `List Nat → List Nat`. An arrow in that type says that `ins 6` waits for a list. Give it
+the list, and the argument becomes a `List Nat`, which `sort1` takes.
+
+**(2)** The argument has type `Nat`. Lean read `[2, 8].length` as one piece: `.length` took hold of `[2, 8]` before `sort1` did. The
+parentheses in `(sort1 [2, 8]).length` make `sort1` act first, and `.length` then takes its result.
+
+Two mistakes to look for in your answer:
+
+- **The two types exchanged.** The type after "has type" is what you wrote. The type after "is expected to have type" is what the function
+  needs. The first one tells you what went wrong.
+- **In (2), a change to the list.** The list is right. With `[2, 8, 8]` in its place, the message has the same two types.
+:::
+
+## Functions by cases
+
+#### Exercise 5 (Intermediate)
+
+**Every other element.**
+
+This function has three cases:
+
+```lean
+def everyOther : List Nat → List Nat
+  | [] => []
+  | [x] => [x]
+  | x :: _ :: rest => x :: everyOther rest
+```
+
+**(a)** For each of `[]`, `[7]`, `[7, 8]` and `[5, 6, 7, 8, 9]`, which case answers: the first, the second or the third? For the last two
+lists, what do `x` and `rest` stand for?
+
+**(b)** Trace `everyOther [5, 6, 7, 8, 9]` down to its value.
+
+**(c)** What would `everyOther [5, 6, 7, 8]` give, and which case ends that trace?
+
+::: {.solucion}
+**Answer:** **(a)** `[]`: the first; `[7]`: the second; `[7, 8]`: the third; `[5, 6, 7, 8, 9]`: the third. For `[7, 8]`, `x` is 7 and `rest`
+is `[]`. For `[5, 6, 7, 8, 9]`, `x` is 5 and `rest` is `[7, 8, 9]`. **(b)** The value is `[5, 7, 9]`. **(c)** It gives `[5, 7]`, and the first
+case ends the trace.
+
+**(a)** The pattern `x :: _ :: rest` fits a list of two elements or more. Its first element is `x`, `_` stands for the second, which gets no
+name, and `rest` is the list of all the others. In `[7, 8]` there are no others, so `rest` is `[]`.
+
+**(b)** Each line is the whole expression:
+
+| Step | Expression | Why |
+|---|---|---|
+| 1 | `everyOther [5, 6, 7, 8, 9]` | the call |
+| 2 | `5 :: everyOther [7, 8, 9]` | the third case: `x` is 5, `_` is 6 |
+| 3 | `5 :: 7 :: everyOther [9]` | the third case: `x` is 7, `_` is 8 |
+| 4 | `5 :: 7 :: [9]` | the second case: `x` is 9 |
+
+The last expression has no call left. Lean prints it as `[5, 7, 9]`.
+
+**(c)** The trace starts in the same way. When the third case has answered twice, it is
+`5 :: 7 :: everyOther []`, and the first case answers `[]`. What is left is
+`5 :: 7 :: []`, which Lean prints as `[5, 7]`.
+
+```lean
+#eval everyOther [5, 6, 7, 8, 9]
+#eval everyOther [5, 6, 7, 8]
+```
+
+~~~text
+[5, 7, 9]
+[5, 7]
+~~~
+
+Two mistakes to look for in your trace:
+
+- **`rest` taken with the element that `_` stands for.** In step 2, `rest` is `[7, 8, 9]`, without the 6.
+- **The 5 dropped.** `everyOther [7, 8, 9]` is only a part of the expression in step 2. The `5 ::` in front of it stays to the end.
+:::
+
+#### Exercise 6 (Intermediate)
+
+**Accepted or refused?**
+
+Here are four definitions:
+
+```{.lean .norun}
+def caseA : List Nat → Nat
+  | x :: _ => x
+
+def caseB : List Nat → Nat
+  | [] => 0
+  | x :: _ :: _ => x
+
+def caseC : List Nat → Nat
+  | [] => 0
+  | xs => xs.length
+  | [x] => x
+
+def caseD : List Nat → Nat
+  | [] => 1
+  | _ :: xs => 1 + caseD xs
+```
+
+For each one, does Lean accept it? If it does not, which shape of list is left out, or which case is never used?
+
+`caseD` is meant to count the elements of a list. Does it?
+
+::: {.solucion}
+**Answer:** `caseA`, `caseB` and `caseC` are refused, and `caseD` is accepted. `caseA` leaves out `[]`. `caseB` leaves out a list of exactly
+one element. In `caseC`, the third case is never used. `caseD` does not count the elements: for `[4, 4]` it gives 3.
+
+This block fails, with one message for each of the first three definitions:
+
+```{.lean .fails}
+def caseA : List Nat → Nat
+  | x :: _ => x
+
+def caseB : List Nat → Nat
+  | [] => 0
+  | x :: _ :: _ => x
+
+def caseC : List Nat → Nat
+  | [] => 0
+  | xs => xs.length
+  | [x] => x
+```
+
+~~~text
+Missing cases:
+[]
+Missing cases:
+(List.cons _ [])
+Redundant alternative: Any expression matching
+  [x]
+will match one of the preceding alternatives
+~~~
+
+- **`caseA`.** Its one pattern needs a first element, and `[]` has none.
+- **`caseB`.** Its second pattern needs two elements. The message writes the shape that is left out as `List.cons _ []`: an element in
+  front of the empty list.
+- **`caseC`.** The name `xs` in the second case fits every list that is left, `[x]` included. The third case comes too late.
+
+`caseD` has one case for `[]` and one for all the other lists, so Lean accepts it:
+
+```lean
+def caseD : List Nat → Nat
+  | [] => 1
+  | _ :: xs => 1 + caseD xs
+```
+
+It is wrong, all the same. The list `[4, 4]` has two elements:
+
+```lean
+#eval caseD [4, 4]
+```
+
+~~~text
+3
+~~~
+
+The trace shows where the extra 1 comes from: `caseD [4, 4]`, then `1 + caseD [4]`, then `1 + (1 + caseD [])`, then `1 + (1 + 1)`. The first
+case should answer 0. Lean checked the shapes of `caseD`, and nobody asked about its answers.
+
+Two mistakes to look for in your answer:
+
+- **`caseB` accepted.** The case for `[]` seems to cover the short lists. It covers one list, the empty one.
+- **`caseD` taken as right, since Lean accepts it.** Lean accepts a definition without asking what it is meant to give. A test, or a
+  trace, looks at the answers.
+:::
+
+## From a test to a line
+
+#### Exercise 7 (Advanced)
+
+**Count a value.**
+
+`count x xs` is meant to say how many times `x` occurs in `xs`:
+
+```lean
+def count (x : Nat) : List Nat → Nat
+  | [] => 0
+  | y :: ys => if x = y then 1 else count x ys
+```
+
+Here are four tests. The first one fails.
+
+- **(1)** `count 4 [4, 2, 4] == 2`
+- **(2)** `count 4 [2, 4] == 1`
+- **(3)** `count 7 [4, 2] == 0`
+- **(4)** `count 4 [] == 0`
+
+In this exercise, a line is one branch of the `if`: the `then` line or the `else` line.
+
+**(a)** Trace the call of the first test, and find the line that is wrong.
+
+**(b)** Repair the function under the name `countAll`, and run the four tests on it.
+
+**(c)** Which of the four tests reach the wrong line? One of them passes with the wrong code. Why?
+
+::: {.solucion}
+**Answer:** **(a)** The call gives 1, and the wrong line is `then 1`. **(b)** The line becomes `then 1 + countAll x ys`. **(c)** Tests 1 and 2.
+Test 2 passes because no other 4 comes after the one it finds.
+
+**(a)** In `count 4 [4, 2, 4]`, the second case answers: `y` is 4 and `ys` is `[2, 4]`. Since $4 = 4$, the `then` line gives the answer, 1. The
+trace ends there. The rest of the list, `[2, 4]`, is never looked at, and the second 4 is in it.
+
+**(b)** When `x` is equal to `y`, the answer is 1 for this element and the count of the rest:
+
+```lean
+def countAll (x : Nat) : List Nat → Nat
+  | [] => 0
+  | y :: ys => if x = y then 1 + countAll x ys else countAll x ys
+
+#guard countAll 4 [4, 2, 4] == 2
+#guard countAll 4 [2, 4] == 1
+#guard countAll 7 [4, 2] == 0
+#guard countAll 4 [] == 0
+```
+
+Lean says nothing, so the four tests pass.
+
+**(c)** Trace each test with the wrong code:
+
+| Test | Trace | The `then` line |
+|-|---------|--|
+| 1 | `count 4 [4, 2, 4]`, then `1` | reached |
+| 2 | `count 4 [2, 4]`, then `count 4 [4]`, then `1` | reached |
+| 3 | `count 7 [4, 2]`, then `count 7 [2]`, then `count 7 []`, then `0` | not reached |
+| 4 | `count 4 []`, then `0` | not reached |
+
+In test 2, the list that the wrong line forgets is `[]`. There is no 4 in it, so 1 is the right number there. Tests 3 and 4 say nothing about
+the wrong line, because their traces never get to it.
+
+Two mistakes to look for in your answer:
+
+- **The `else` line changed.** It is right: when `x` is not `y`, the count is the count of the rest.
+- **"Three tests pass, so the function is nearly right."** Two of the three never reach the wrong line, and the other one reaches it where
+  the mistake does not show.
+:::
+
+## In another place
+
+#### Exercise 8 (Advanced)
+
+**The same function in Python.**
+
+This Python function says whether the second reading of a sensor is higher than the first. `case [a, b, *_]` fits a list of two elements or
+more.
+
+```python
+def rose(readings):
+    match readings:
+        case []:
+            return False
+        case [a, b, *_]:
+            return a < b
+```
+
+To run (a), put the function in a Python file or in a Python session, version 3.10 or later, for `match`. The Lean of (b) goes in
+`Scratch.lean`.
+
+**(a)** What does `rose([12])` give in Python? What does an `if rose([12]):` do with it?
+
+**(b)** Write the same two cases in Lean. What does Lean say, and when?
+
+**(c)** True or false? Give a reason for each.
+
+1. The tests `rose([]) == False` and `rose([5, 9]) == True` pass in Python, so every list has an answer.
+2. Once Lean accepts a `rose` with a case for `[_]`, its answers are the right ones.
+3. Lean's message comes before anybody writes a test.
+
+::: {.solucion}
+**Answer:** **(a)** It gives `None`, and the `if` takes it as false. **(b)** Lean says that the case of a list with exactly one element is
+missing, when it checks the definition, before any call. **(c)** (1) false, (2) false, (3) true.
+
+**(a)** The list `[12]` fits neither case. Python reports no error: the function ends without a `return`, and its value is `None`. The `if`
+does not run its block, just as if the second reading had been the lower one.
+
+**(b)** This block fails:
+
+```{.lean .fails}
+def rose : List Nat → Bool
+  | [] => false
+  | a :: b :: _ => a < b
+```
+
+~~~text
+Missing cases:
+(List.cons _ [])
+~~~
+
+**(c)**
+
+1. **False.** Both tests pass, but neither of them reaches the shape with one element. `rose([12])` has no answer of its own.
+2. **False.** Lean checks that each shape has a case. It would accept `| [_] => true` as well as `| [_] => false`, and the two do not give
+   the same answer.
+3. **True.** The definition itself is refused, so there is no `rose` to test yet.
+
+What one reading should give is a decision, and somebody has to take it. Lean only makes sure that it is taken.
+
+Two mistakes to look for in your answer:
+
+- **An error message expected from Python.** The call `rose([12])` ends as any other call does.
+- **"It builds, so it is right."** The build says that no shape is left out. It does not say that `true` is the right answer for one reading.
+:::
+
+## Special cases and common errors
+
+**A special case.** `[x]` and `x :: []` are the same pattern: a list of exactly one element.
+
+**A repair made for the test.** This version of `count`, from Exercise 7, has a new case for the list of the failed test:
+
+::: {.error-comun}
+**Incorrect:** "The test failed for `[4, 2, 4]`, so I added a case for `[4, 2, 4]`."
+
+```lean
+def countPatched (x : Nat) : List Nat → Nat
+  | [] => 0
+  | [4, 2, 4] => 2
+  | y :: ys => if x = y then 1 else countPatched x ys
+
+#eval countPatched 4 [4, 2, 4]
+#eval countPatched 4 [4, 4]
+```
+
+~~~text
+2
+1
+~~~
+
+The failed test passes now. The wrong line, `then 1`, is still there: `[4, 4]` has two 4s, and the function counts one.
+
+**Correct:** repair the line that the trace found, as `countAll` does in Exercise 7. It is the method of
+[section 5 of the concept page](l02_concept_lean_project.qmd#c5-repair).
+:::
+
+**A build that passes, taken for the whole folder.** A project can have a file with an error and still build:
+
+::: {.error-comun}
+**Incorrect:** "The build passes, so every file in the folder is right."
+
+In change B of Exercise 2, the build passes and `Hello/Basic.lean` has an error. The build speaks of the modules that its default targets
+reach, and `Main` no longer imports that one.
+
+**Correct:** "The build passes, so the modules that it reached have no errors." To check a file by itself, use `lake lean` and its name:
+`lake lean Hello/Basic.lean` reports the error.
+:::

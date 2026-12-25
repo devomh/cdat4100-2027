@@ -4,8 +4,11 @@
 
 - [Home](https://devomh.github.io/cdat4100-2027/index.md)
 
-## Unit I — Programs, Propositions and Proofs (L01)
+## Unit I — Programs, Propositions and Proofs (L01–L02)
 
 - [L01 · Testing a sort](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l01_concept_wrong_sort.md)
 - [L01 · Exercises](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l01_exercises_wrong_sort.md)
 - [L01 · Lab](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l01_lab_wrong_sort.md)
+- [L02 · A project, a function by cases](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l02_concept_lean_project.md)
+- [L02 · Exercises](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l02_exercises_lean_project.md)
+- [L02 · Lab](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l02_lab_lean_project.md)

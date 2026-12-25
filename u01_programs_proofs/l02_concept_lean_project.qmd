@@ -1,0 +1,677 @@
+---
+title: "A Lean Project, and a Function Read Case by Case"
+unit: "I"
+lesson: 2
+type: concept
+tags: [Lean 4, lake, project, module, build, types, pattern matching, lists, trace, insertion sort]
+difficulty: introductory
+duration: "50 mins"
+lean-project: l02_lab_lean_project
+---
+
+## Learning objectives
+
+By the end of this lesson you will be able to:
+
+- **Build** a Lean project: (a) make one, run its program, and say what each of its files is for; (b) tell from a build which modules were built, which one failed and where; (c) make the build again from nothing. *(Apply)*
+- **Ask** Lean about an expression: (a) its type with `#check` and its value with `#eval`; (b) correct a call from the two types that an error message gives. *(Apply)*
+- **Trace** a function defined by cases on a list: (a) say which case answers a call, and what each name in its pattern stands for; (b) write the calls, one after another, down to the value. *(Apply)*
+- **Go** from a failed test to the code: (a) find the case that gives the wrong part of the result; (b) repair it, and test the repair; (c) say which cases a test never reaches. *(Analyze)*
+- **Explain** what Lean checks about the cases of a function: (a) that no shape of list is left out; (b) that no case comes too late to be used; (c) what it does not check, that the answers are the right ones. *(Understand)*
+
+> **Where this sits:** [Lesson 01](l01_concept_wrong_sort.qmd) called functions and tested them without opening them. This lesson opens two of them and reads their code. Lesson 03 writes functions from nothing.
+
+> **Practice:** [Lab 1, part B](l02_lab_lean_project.md) · [Exercises with solutions](l02_exercises_lean_project.qmd)
+
+> **Before, during and after the class.** Before the class you need what lesson 01 left on your machine: Lean, and the clone of the course's repository. The class goes through sections 1 to 5, with section 1 at the machine, and then the lab up to its Exercise 2. The rest is for later: **To read later**,
+> the common errors, the frequent question, the lab's Exercise 3 and the exercise page.
+
+## Why this matters {#why-this-matters}
+
+**In lesson 01, `sort4 [4, 2, 4]` gave `[2, 4]`. A 4 is lost, and one line of the code loses it. Which line?**
+
+Lesson 01 allowed only calls, so it could go no further than that. A test says that a function is wrong. Only its code says where, and to change a line, one has to find it.
+
+Before you read on, write down a guess: what would code that sorts have to do for a repeated value to get lost? Section 5 comes back to it.
+
+This lesson opens the box. You build a project of your own, to know what a build does. Then you read the code of `sort1` and `sort4`, follow the call to the line that loses the 4, and change that line.
+
+## 1. A project of your own
+
+### Make a project and run it {#c1-new}
+
+A **project** is a folder that `lake`, Lean's build tool, knows how to build. In a folder of your own, outside the course's clone, run these four commands, one at a time:
+
+~~~bash
+lake +leanprover/lean4:v4.37.1 new hello
+cd hello
+lake build
+lake exe hello
+~~~
+
+The first one makes the project `hello`. The part with `+` says which release of Lean to use, so the project names the same release as the course's. The third builds the project, and the fourth runs its program. The last line of the build, and the line that the program prints:
+
+```text
+Build completed successfully (13 jobs).
+Hello, world!
+```
+
+On this page, what a build prints is shown without the times, without Lake's counters, such as `[4/13]`, and without a `trace:` line that holds the paths of your own machine.
+
+These are the files that matter today. The others can wait.
+
+| File | What it is for |
+|---|-------|
+| `lean-toolchain` | one line, the release of Lean: `leanprover/lean4:v4.37.1` |
+| `lakefile.toml` | says what to build: a library `Hello`, and a program `hello` whose root is `Main` |
+| `Hello/Basic.lean` | one definition, `def hello := "world"` |
+| `Hello.lean` | imports `Hello.Basic` |
+| `Main.lean` | imports `Hello` and prints the greeting |
+| `.lake/` | the build output, which a build makes |
+
+Open `lakefile.toml`. Each library or program that it names is a **target**. The line `defaultTargets = ["hello"]` lists the **default targets**, the ones that `lake build` builds. Here that is the program alone. The library gets built too, because `Main` imports it.
+
+### A build that fails {#c1-build}
+
+Each `.lean` file of the project is a **module**, named by its path: `Hello/Basic.lean` is the module `Hello.Basic`. With `import`, a module can use the definitions of another one. That is how `Main` gets the word `hello`, which `Hello/Basic.lean` defines.
+
+The imported module is built first. In a first build, Lake has a line for each module, in the order `Hello.Basic`, `Hello`, `Main`:
+
+```text
+Built Hello.Basic
+Built Hello
+Built Main
+```
+
+Each line also has a mark, a counter and a time, left out here. In a terminal, plain `lake build` does not show these lines. `lake build --no-ansi` does, and you will run it below. Lines that end in `:c.o` or `:exe` are steps in making the program, not modules.
+
+If a module fails, the ones that import it are not built.
+
+Make one fail. Change the line of `Hello/Basic.lean` to this one, which says that a text is a number:
+
+```{.lean .norun}
+def hello : Nat := "world"
+```
+
+Now `lake build` answers:
+
+```text
+error: Hello/Basic.lean:1:19: Type mismatch
+  "world"
+has type
+  String
+but is expected to have type
+  Nat
+Some required targets logged failures:
+- Hello.Basic
+error: build failed
+```
+
+Read it in order:
+
+1. The place: the file `Hello/Basic.lean`, line 1, column 19. Columns are counted from 0, and column 19 is where `"world"` starts.
+2. What is wrong: `"world"` is a `String`, Lean's type for a text, and the definition promised a `Nat`.
+3. At the end, the modules that failed. Lake's message calls a module a target too. There is one, `Hello.Basic`.
+
+`Hello` and `Main` are not in the list of failures, and that does not mean that they passed: nobody tried them.
+
+Put the line back, `def hello := "world"`, and build again, now with `lake build --no-ansi`. There is a line for `Hello.Basic`.
+
+### The same build, from nothing {#c1-clean}
+
+Run `lake build --no-ansi` once more. Only the last line comes: nothing changed, so nothing is built again.
+
+That saves time, and it raises a question. The build used what earlier builds left in `.lake/`. Would the project build on a machine that has only its files? Try it:
+
+~~~bash
+lake clean
+lake build --no-ansi
+~~~
+
+`lake clean` takes the build output away, and then all three modules are built again, each with its line. This is a **clean build**: it starts from the project's files alone, with the release that `lean-toolchain` names. It is the build that another person can repeat.
+
+There is something that even a clean build does not tell you. Make a file `Hello/Extra.lean` with an error in it:
+
+```{.lean .norun}
+def bye : Nat := "bye"
+```
+
+Build. It passes. The new file is not a target, and nothing imports it, so it is not built, and nobody reports its error. The same holds for the `Scratch.lean` of lesson 01.
+
+::: {.callout-important}
+A green build speaks of the modules it reached: the default targets and whatever they import.
+:::
+
+Take `Hello/Extra.lean` away before you go on.
+
+## 2. Ask Lean for a type
+
+### A type and a value {#c2-check}
+
+The rest of the page runs in the lab's project. Run `git pull` in the clone that you made in [section 1 of lesson 01](l01_concept_wrong_sort.qmd#c1-eval). It brings the folder `l02_lab_lean_project`, beside lesson 01's. In that folder make a new `Scratch.lean`, with this first line:
+
+```lean
+import Sorts
+```
+
+As before, run it with `lake lean Scratch.lean`. Leave `lake build` for the lab.
+
+The module `Sorts` holds the code behind two of lesson 01's candidates, `sort1` and `sort4`, and two functions that they use, `ins` and `insOnce`.
+
+You know `#eval`: it gives the value of an expression. Its companion `#check` gives the **type** of an expression, after a colon:
+
+```lean
+#check sort1
+#check sort1 [3, 1, 2]
+#eval sort1 [3, 1, 2]
+```
+
+~~~text
+sort1 : List Nat → List Nat
+sort1 [3, 1, 2] : List Nat
+[1, 2, 3]
+~~~
+
+Read the arrow as "a list in, a list out": `sort1` alone is a function, and its type is `List Nat → List Nat`. With its argument, `sort1 [3, 1, 2]` is a list, and its type is `List Nat`. `#check` says that it is a list without saying which one. `#eval` says which.
+
+### An argument at a time {#c2-function}
+
+`ins x xs` puts the number `x` into the list `xs`. Section 3 reads how it does it. Here it is with none, one and two arguments:
+
+```lean
+#check ins
+#check ins 3
+#check ins 3 [1, 4]
+#eval ins 3 [1, 4]
+```
+
+~~~text
+ins (x : Nat) : List Nat → List Nat
+ins 3 : List Nat → List Nat
+ins 3 [1, 4] : List Nat
+[1, 3, 4]
+~~~
+
+In the first line Lean writes an argument that has a name, `x`, in parentheses before the colon.
+
+A function of two arguments takes them one at a time. `ins` needs a number and then a list. `ins 3` has its number and still waits for a list. So `ins 3` is itself a function, of type `List Nat → List Nat`, the same type as `sort1`.
+
+It has a type, then. Does it have a value to print? Ask, and Lean will refuse:
+
+```{.lean .fails}
+#eval ins 3
+```
+
+~~~text
+could not synthesize a `Repr` or `ToString` instance for type
+  List Nat → List Nat
+~~~
+
+`Repr` and `ToString` are how Lean turns a value into text, and Lean has neither for a function. The message still helps: it gives the type of what you wrote. If you expected a list and you see an arrow, an argument is missing.
+
+### Two types in a message {#c2-mismatch}
+
+The next line gives `ins` a text where a number goes, so it fails:
+
+```{.lean .fails}
+#eval ins "3" [1, 4]
+```
+
+~~~text
+Application type mismatch: The argument
+  "3"
+has type
+  String
+but is expected to have type
+  Nat
+in the application
+  ins "3"
+~~~
+
+Read three things: the argument, `"3"`; the type it has, `String`; and the type expected, `Nat`. The call to look at is in the last line. It is `ins "3"`, without the list, because Lean stopped at the first argument. To correct the call, give an argument of the type expected: `ins 3 [1, 4]`.
+
+The failed build of section 1 gave the same kind of pair, a type that the text has and a type expected. There it was about a definition, so there was no call to show.
+
+Not every wrong argument gets this message. A number in the place of a list, as in `sort1 3`, is refused too, with another one.
+
+## 3. A function by cases
+
+### Two shapes of list {#c3-shapes}
+
+To read `ins`, look first at how a list is made. A list is either empty or an element in front of a list. Lean writes the empty list `[]`, and an element `x` in front of a list `xs` it writes `x :: xs`. These are the two **shapes** of a list.
+
+In general, take a list with $n \ge 1$ elements:
+
+$$[x_1, x_2, \dots, x_n]$$
+
+It is `x :: xs`, where `x` is $x_1$ and `xs` is the list $[x_2, \dots, x_n]$, which is `[]` when $n = 1$.
+
+Here is `[3, 1, 2]`, written in two other ways, and then a list of one element:
+
+```lean
+#eval 3 :: [1, 2]
+#eval 3 :: 1 :: 2 :: []
+#guard [5] == 5 :: []
+```
+
+~~~text
+[3, 1, 2]
+[3, 1, 2]
+~~~
+
+`3 :: [1, 2]` is not a call that still has to be worked out. It *is* the list `[3, 1, 2]`, read as its first element and the rest. Keep the two sides apart: in `x :: xs`, `x` is an element and `xs` is a list, which may be empty. `::` groups from the right, so `3 :: 1 :: 2 :: []` is `3 :: (1 :: (2 :: []))`.
+
+### One answer for each shape {#c3-cases}
+
+A function on lists can give one answer for each shape. This one gives the second element of a list, or 0 when there is none:
+
+```lean
+def second : List Nat → Nat
+  | [] => 0
+  | [_] => 0
+  | _ :: y :: _ => y
+
+#eval second []
+#eval second [7]
+#eval second [7, 4, 9]
+```
+
+~~~text
+0
+0
+4
+~~~
+
+The first line gives the type, a list in and a number out, and no name for the argument. Then come three **cases**. A case is `| pattern => answer`, and its **pattern** says which lists it is for.
+
+::: {.callout-note}
+The first case whose pattern fits the list answers. The names in the pattern stand for the parts of the list. The sign `_` stands for a part that the answer does not use.
+:::
+
+A pattern may name a finer shape than `[]` and `x :: xs`. Here the three are:
+
+- `[]`: the empty list;
+- `[_]`: exactly one element;
+- `_ :: y :: _`: two elements or more.
+
+Together they fit every list. On `[7, 4, 9]` the first two do not fit and the third does. In it, `y` stands for 4, and the last `_` for the rest, `[9]`. The answer is `y`, so the value is 4.
+
+### Read `ins` {#c3-ins}
+
+Now the function that section 2 called. `ins x` puts `x` before the first element that is not smaller than it, and at the end if there is none. This is its code in `Sorts.lean`:
+
+```{.lean .norun}
+def ins (x : Nat) : List Nat → List Nat
+  | [] => [x]
+  | y :: ys => if x ≤ y then x :: y :: ys else y :: ins x ys
+```
+
+The number `x` stands before the colon, and it is the same in both cases. The cases are about the list:
+
+- **Case `[]`.** There is nothing to compare with, and the answer is `[x]`.
+- **Case `y :: ys`.** If `x ≤ y`, then `x` goes in front of the whole list: `x :: y :: ys`. If not, `y` stays in front and `x` goes into the rest: `y :: ins x ys`. Here the function calls itself, on a shorter list.
+
+After `if`, or where a `Bool` goes, you may write a comparison: `x ≤ y`, `x < y` or `x = y`. Lean works out whether it holds. On the keyboard you may type `<=` for `≤` and `->` for `→`: Lean reads them the same.
+
+### Trace a call {#c3-trace}
+
+What does `ins 3 [1, 2, 5]` give, and by which steps? To **trace** a call, put in its place the answer of the case that fits. Do the same with each call left in that answer, until none is left. What was written in front waits there.
+
+| Step | Expression | Why |
+|--|-----|-----|
+| 1 | `ins 3 [1, 2, 5]` | the call |
+| 2 | `1 :: ins 3 [2, 5]` | $3 \le 1$ is false: the 1 stays in front |
+| 3 | `1 :: 2 :: ins 3 [5]` | $3 \le 2$ is false: the 2 stays in front |
+| 4 | `1 :: 2 :: 3 :: 5 :: []` | $3 \le 5$ is true: the 3 goes in front of the 5 |
+
+No call is left, and the last expression is the list `[1, 2, 3, 5]`. The 1 and the 2 waited in front from the moment they were written.
+
+Each step is a statement that Lean can test:
+
+```lean
+#guard ins 3 [1, 2, 5] == 1 :: ins 3 [2, 5]
+#guard ins 3 [2, 5] == 2 :: ins 3 [5]
+#guard ins 3 [5] == 3 :: 5 :: []
+#eval ins 3 [1, 2, 5]
+```
+
+~~~text
+[1, 2, 3, 5]
+~~~
+
+All three tests pass. Notice what did not happen: this trace never **reached** the case `[]`.
+
+### A sort is a chain of insertions {#c3-sort1}
+
+With `ins`, a sort takes two cases. This is `sort1`:
+
+```{.lean .norun}
+def sort1 : List Nat → List Nat
+  | [] => []
+  | x :: xs => ins x (sort1 xs)
+```
+
+An empty list is already sorted. For `x :: xs`, sort the rest, and put the first element into the result. This way of sorting is called **insertion sort**. Trace it on `[3, 1, 2]`:
+
+| Step | Expression | Why |
+|--|-----|-----|
+| 1 | `sort1 [3, 1, 2]` | the call |
+| 2 | `ins 3 (sort1 [1, 2])` | second case: `x` is 3 |
+| 3 | `ins 3 (ins 1 (sort1 [2]))` | second case: `x` is 1 |
+| 4 | `ins 3 (ins 1 (ins 2 (sort1 [])))` | second case: `x` is 2, and `xs` is `[]` |
+| 5 | `ins 3 (ins 1 (ins 2 []))` | first case: `sort1 []` is `[]` |
+
+Only calls to `ins` are left. Work them out from the inside: `ins 2 []` is `[2]`, then `ins 1 [2]` is `[1, 2]`, then `ins 3 [1, 2]` is `[1, 2, 3]`.
+
+```lean
+#guard sort1 [3, 1, 2] == ins 3 (sort1 [1, 2])
+#guard sort1 [3, 1, 2] == ins 3 (ins 1 (ins 2 []))
+#eval ins 2 []
+#eval ins 1 [2]
+#eval ins 3 [1, 2]
+```
+
+~~~text
+[2]
+[1, 2]
+[1, 2, 3]
+~~~
+
+Three elements, three insertions. Reading the code makes it believable that `sort1` sorts every list, and it is not a proof. Lessons 13 to 15 prove it: the result is ordered and a permutation of the input, for every list.
+
+## 4. What Lean checks about the cases
+
+### A shape left out {#c4-missing}
+
+A function by cases must have an answer for every list. Here is a first try at the last element of a list, or 0 when there is none. It has two cases, and Lean will refuse it:
+
+```{.lean .fails}
+def lastTry : List Nat → Nat
+  | [] => 0
+  | [x] => x
+```
+
+~~~text
+Missing cases:
+(List.cons _ (List.cons _ _))
+~~~
+
+The message names the shape that was left out. It writes `List.cons a b` for `a :: b`, so the shape is `_ :: _ :: _`: two elements or more. No test was needed. Without this check, somebody would have to think of such a list, and test it.
+
+The missing case skips the first element and asks for the last of the rest, `y :: ys`:
+
+```lean
+def lastOf : List Nat → Nat
+  | [] => 0
+  | [x] => x
+  | _ :: y :: ys => lastOf (y :: ys)
+
+#eval lastOf [7, 4, 9]
+```
+
+~~~text
+9
+~~~
+
+The trace is short: `lastOf [7, 4, 9]`, then `lastOf [4, 9]`, then `lastOf [9]`, then `9`.
+
+### A case that comes too late {#c4-order}
+
+The first case that fits answers, so the order of the cases counts. The pattern `_` alone fits every list. A name alone, such as `xs`, fits every list too, and the answer can use it. In second place, after `[]`, `_` means "any other list":
+
+```lean
+def isEmpty : List Nat → Bool
+  | [] => true
+  | _ => false
+
+#eval isEmpty []
+#eval isEmpty [0]
+```
+
+~~~text
+true
+false
+~~~
+
+Now exchange the same two cases. The `_` takes every list, `[]` included, and nothing is left for the second case. Lean refuses the definition:
+
+```{.lean .fails}
+def isEmptyToo : List Nat → Bool
+  | _ => false
+  | [] => true
+```
+
+~~~text
+Redundant alternative: Any expression matching
+  []
+will match one of the preceding alternatives
+~~~
+
+"Redundant" is Lean's word for a case that is never used, because the earlier ones already take all its lists.
+
+There is a mistake that this check cannot see. Suppose that the cases of `isEmpty` were `| [] => false` and `| _ => true`. Every list has an answer and every case is used, so Lean accepts the definition. Both answers are wrong.
+
+::: {.callout-important}
+Lean checks that no shape is left out and that no case comes too late. It does not check that the answers are the right ones. For that there are tests.
+:::
+
+## 5. From a failed test to a line
+
+### Follow the call {#c5-failed}
+
+Back to the question at the start. As a test, it fails:
+
+```{.lean .fails}
+#guard sort4 [4, 2, 4] == [2, 4, 4]
+```
+
+~~~text
+Expression
+  sort4 [4, 2, 4] == [2, 4, 4]
+did not evaluate to `true`
+~~~
+
+The test is right: `[2, 4, 4]` is what a sort returns. So it names a call that goes wrong, `sort4 [4, 2, 4]`. This is the code behind it, in `Sorts.lean`:
+
+```{.lean .norun}
+def insOnce (x : Nat) : List Nat → List Nat
+  | [] => [x]
+  | y :: ys =>
+    if x < y then x :: y :: ys
+    else if x = y then y :: ys
+    else y :: insOnce x ys
+
+def sort4 : List Nat → List Nat
+  | [] => []
+  | x :: xs => insOnce x (sort4 xs)
+```
+
+`sort4` is `sort1` with `insOnce` in the place of `ins`. So its trace starts in the same way, and it leaves three insertions, `insOnce 4 (insOnce 2 (insOnce 4 []))`.
+
+Work from the inside, and compare each value with the right one:
+
+- `insOnce 4 []` gives `[4]`, which is right.
+- `insOnce 2 [4]` gives `[2, 4]`, which is right.
+- `insOnce 4 [2, 4]` gives `[2, 4]`, and `[2, 4, 4]` is right. This is the first wrong value.
+
+Go on inside that call:
+
+| Step | Expression | Why |
+|--|-----|-----|
+| 1 | `insOnce 4 [2, 4]` | the call |
+| 2 | `2 :: insOnce 4 [4]` | $4 < 2$ and $4 = 2$ are false: the last line answers |
+| 3 | `2 :: 4 :: []` | $4 < 4$ is false and $4 = 4$ is true: the middle line answers |
+
+Lean gives the same values:
+
+```lean
+#eval insOnce 4 []
+#eval insOnce 2 [4]
+#eval insOnce 4 [2, 4]
+#guard insOnce 4 [2, 4] == 2 :: insOnce 4 [4]
+#eval insOnce 4 [4]
+```
+
+~~~text
+[4]
+[2, 4]
+[2, 4]
+[4]
+~~~
+
+In step 3 a 4 goes into `[4]`, and `[4]` comes out. The line that answered is this one:
+
+```{.lean .norun}
+    else if x = y then y :: ys
+```
+
+It gives the list back without `x`. **That is the line that loses the 4.** Compare it with the guess that you wrote down at the start.
+
+The method, in general: trace the call of the failed test, and compare each value with the right one. At the first that is wrong, go on inside that call, down to the case that gives the wrong part.
+
+### Change one line, and test it {#c5-repair}
+
+The repair is where the trace ended. When `x = y`, the answer should hold both: `x :: y :: ys`. Here are the two functions with that line changed, under new names:
+
+```lean
+def insAgain (x : Nat) : List Nat → List Nat
+  | [] => [x]
+  | y :: ys =>
+    if x < y then x :: y :: ys
+    else if x = y then x :: y :: ys
+    else y :: insAgain x ys
+
+def sort5 : List Nat → List Nat
+  | [] => []
+  | x :: xs => insAgain x (sort5 xs)
+
+#eval sort5 [4, 2, 4]
+#eval sort5 [3, 1, 2]
+```
+
+~~~text
+[2, 4, 4]
+[1, 2, 3]
+~~~
+
+The input of the failed test now gives the right result. Run the tests that passed before as well, since a change can break them: lesson 01's `[3, 1, 2]` is still right.
+
+Look back at the repaired code. The lines for `x < y` and for `x = y` now give the same answer, so together they say `x ≤ y`. The repaired function is `ins`, in more lines.
+
+### Tests that never reach the line {#c5-reach}
+
+In lesson 01, `sort4 [3, 1, 2]` gave the right result, with the wrong line already in the code. How many tests would have missed it? The module's `differences f g lists` counts the lists on which two functions give different results. Try all the lists of three values below 5:
+
+```lean
+#eval (allLists 3 5).length
+#eval differences sort5 sort1 (allLists 3 5)
+#eval differences sort4 sort1 (allLists 3 5)
+```
+
+~~~text
+125
+0
+65
+~~~
+
+Of the 125 lists, `sort5` never differs from `sort1`, and `sort4` differs on 65. Those 65 are the lists with a repeated value. With no repeated value there are $5 \times 4 \times 3 = 60$ lists, and $125 - 60 = 65$.
+
+The code says why. In `sort4`, the list that `insOnce` gets is already in order. So `insOnce` reaches the line for `x = y` exactly when the value is already in the list. On the other 60 lists that line gives no answer at all, and those tests would pass whatever it said.
+
+::: {.callout-tip}
+A test says nothing about a case or a line that its trace never reaches. So choose test lists by reading the code: at least one for each case, and one for each line of an `if`.
+:::
+
+That is needed, and it is not enough: a line can be right on one list and wrong on another.
+
+Now do the same on code that you have not read, in [Exercise 1 of the lab](l02_lab_lean_project.md#exercise-1-find-the-case-and-repair-it).
+
+## To read later {#to-read-later}
+
+**A number has cases too.** A natural number has two shapes: `0`, and `n + 1`, one more than another number `n`. So a function on numbers can go by cases in the same way:
+
+```lean
+def countdown : Nat → List Nat
+  | 0 => []
+  | n + 1 => (n + 1) :: countdown n
+
+#eval countdown 3
+```
+
+~~~text
+[3, 2, 1]
+~~~
+
+The number 3 is `2 + 1`, so the second case answers, with `n` as 2: `countdown 3` is `3 :: countdown 2`. It goes on down to `countdown 0`, which is `[]`.
+
+With this you can read lesson 01's `Candidates.lean`, except for `fun`, `map`, `filter` and the like. Its `allLists`, which is also in `Sorts.lean`, goes by cases on how long the lists are.
+
+## Common errors {#common-errors}
+
+**Dropping the element in front, in a trace.** "`ins 3 [1, 2, 5]` is `ins 3 [2, 5]`, so the value is `[2, 3, 5]`." *Why it is wrong:* the answer of the case was `1 :: ins 3 [2, 5]`, and the 1 waits in front. *Correction:* write the whole expression at each step. The value is `[1, 2, 3, 5]`.
+
+**Writing `[x, y]` for "two elements or more".** *Why it is wrong:* `[x, y]` fits the lists of exactly two elements. This definition, which uses such a pattern for its third case, will fail:
+
+```{.lean .fails}
+def exactTwo : List Nat → Nat
+  | [] => 0
+  | [_] => 0
+  | [_, y] => y
+```
+
+~~~text
+Missing cases:
+(List.cons _ (List.cons _ (List.cons _ _)))
+~~~
+
+Lean names the shape left out, three elements or more. *Correction:* for two or more, write `x :: y :: _`, as `second` does in section 3.
+
+**Writing a call as in other languages:** `ins (3, [1, 4])`. *Why it is wrong:* the parentheses and the comma make one argument, a pair, and Lean refuses it where a number goes. *Correction:* write the arguments one after another, `ins 3 [1, 4]`.
+
+## A frequent question {#a-frequent-question}
+
+**"My editor already shows the errors. Why build?"** Because the editor shows the file that is open. After a change, that file can still be right while another one that imports it breaks. The editor shows you the first. A build that reaches the second reports it.
+
+A build that passes has checked every module that the default targets reach, and so any of them that imports the file you changed.
+
+There is also the other person. They have your project's files, and not your editor's window. A clean build is what the two of you can compare.
+
+## Exercises
+
+- In the [lab](l02_lab_lean_project.md), you build a project that fails, and you have three tasks: *find the case and repair it* (Exercise 1), *the function that was hidden* (Exercise 2) and *repeat the build and write down what failed* (Exercise 3).
+- In the [exercises with solutions](l02_exercises_lean_project.qmd):
+    - *A project and its build* (Exercises 1 and 2): say which file does each job, and what three changes do to a build.
+    - *Types and values* (Exercises 3 and 4): predict what `#check` and `#eval` print, and correct two calls that Lean refuses.
+    - *Functions by cases* (Exercises 5 and 6): trace a function, and decide whether Lean accepts a definition.
+    - *From a test to a line* (Exercise 7): find a wrong line, repair it, and say which tests reach it.
+    - *In another place* (Exercise 8): the same function in Python.
+
+## Summary
+
+| Concept | When | Call / formula |
+|-----|----------|------------|
+| **Project and module** | a project is a folder that `lake` builds; each `.lean` file is a module, and `import` lets it use another's definitions | `import Hello.Basic` |
+| **Build** | to build the default targets and whatever they import, the imported module first | `lake build` |
+| **Clean build** | to start from the project's files alone, as another person would | `lake clean`, then `lake build` |
+| **Type and value** | `#check` gives the type of an expression, `#eval` its value when Lean can print it | `#check ins 3` |
+| **Shapes of a list** | a list is empty, or an element in front of a list | `[]`, `x :: xs` |
+| **Case and pattern** | the first case whose pattern fits the list answers | `_ :: y :: _ => y` |
+| **Trace** | put in the place of a call the answer of the case that fits, until no call is left | `1 :: ins 3 [2, 5]` |
+| **What Lean checks about cases** | no shape left out, no case too late; not that the answers are right | "Missing cases", "Redundant alternative" |
+| **From a failed test to a case** | trace the call that fails, down to the case that gives the wrong part | `insOnce 4 [4]` |
+
+## Key points
+
+- `lake build` builds the default targets of a project and whatever they import, the imported modules first. An error in a file that they do not reach is not reported.
+- `#check` gives the type of an expression, and `#eval` its value when Lean can print it. A function with one argument still missing is itself a function, and `#check` gives its type.
+- A list is `[]` or `x :: xs`. The first case whose pattern fits answers the call, and a trace goes on until no call is left.
+- Lean refuses a function by cases that leaves out a shape of list, and it names the shape. It does not check that the answers are the right ones.
+- A failed test, if the test is right, names a call that goes wrong, and the trace of that call leads to the wrong case. A test says nothing about a case that its trace never reaches.
+
+## Where to go deeper
+
+All three are optional: what the lab and the exercises need is on this page.
+
+- **To see a first project again, step by step:** *Functional Programming in Lean*, [Starting a Project](https://lean-lang.org/functional_programming_in_lean/Hello___-World___/Starting-a-Project/).
+- **More functions by cases:** the same book, [Datatypes and Patterns](https://lean-lang.org/functional_programming_in_lean/Getting-to-Know-Lean/Datatypes-and-Patterns/).
+- **To look up a `lake` command or a line of `lakefile.toml`:** the Lean 4.37.1 reference, [Lake](https://lean-lang.org/doc/reference/4.37.1/Build-Tools-and-Distribution/Lake/).

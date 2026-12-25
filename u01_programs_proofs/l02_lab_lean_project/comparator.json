@@ -1,0 +1,8 @@
+{
+  "challenge_module": "Contract",
+  "solution_module": "Work",
+  "theorem_names": ["ordered_empty", "ordered_one", "ordered_repeat", "unordered_front",
+                    "unordered_back", "totals_start", "totals_ordered"],
+  "definition_names": ["isOrdered", "totals"],
+  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
+}
