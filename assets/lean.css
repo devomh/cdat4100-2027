@@ -1,3 +1,10 @@
 /* A block that is meant to fail, and a tactic block whose goals the page shows. */
 div.sourceCode:has(> pre.fails) { border-left: 4px solid #b3261e; }
 div.sourceCode:has(> pre.goals) { border-left: 4px solid #2d6a9f; }
+
+/* A short inline code span stays whole on its line (assets/code-nowrap.lua, decision 0098). */
+/* Quarto's own rule, `p code:not(.sourceCode)`, sets pre-wrap: this one must be the more specific. */
+/* At desktop width only, as inline math (math-nowrap.lua): on a phone a span in a table may still wrap. */
+@media (min-width: 768px) {
+  main code.nowrap:not(.sourceCode) { white-space: pre; }
+}

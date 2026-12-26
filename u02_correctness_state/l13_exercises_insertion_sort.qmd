@@ -1,0 +1,576 @@
+---
+title: "Insertion Sort, and What It Must Do: exercises"
+unit: "II"
+lesson: 13
+type: exercises
+tags: [insertion-sort, specification, pairwise, permutation]
+difficulty: intermediate
+lean-project: l13_lab_insertion_sort
+---
+
+# Insertion Sort, and What It Must Do: exercises
+
+> **Concept page:** [Insertion Sort, and What It Must Do: Ordered and a Permutation](l13_concept_insertion_sort.qmd). Read it first.
+
+Answer each exercise on paper first. Then run your answer in your `Scratch.lean`, in the lab's folder,
+`l13_lab_insertion_sort`, with `lake lean Scratch.lean`.
+[Section 1 of the concept page](l13_concept_insertion_sort.qmd#c1-define) says how to make the file. It starts with this line, once:
+
+```lean
+import Impostors
+```
+
+Under it go the two functions of the lesson. If your `Scratch.lean` has them from the concept page, do not type them again:
+
+```lean
+def ins (x : Nat) : List Nat → List Nat
+  | [] => [x]
+  | y :: ys => if x ≤ y then x :: y :: ys else y :: ins x ys
+
+def isort : List Nat → List Nat
+  | [] => []
+  | x :: xs => ins x (isort xs)
+
+#eval isort [4, 2, 4]
+```
+
+~~~text
+[2, 4, 4]
+~~~
+
+When an exercise asks for a proof, write it as a term or in steps, with the tactics of lessons 05 to 09 and `split`.
+
+## Define and trace
+
+#### Exercise 1 (Basic)
+
+**Trace an insertion sort.**
+
+**(a)** Write the calls of `isort [2, 3, 1]` going down, to `isort []`.
+
+**(b)** Give the three insertions in the order in which they are computed, each with its result.
+
+**(c)** Trace the last insertion of (b), one call a line.
+
+**(d)** Which argument does each of the two functions take apart?
+
+::: {.solucion}
+**Answer:** the insertions are `ins 1 []`, `ins 3 [1]` and `ins 2 [1, 3]`, in that order, and the last one gives `[1, 2, 3]`. `isort` takes apart its list, and `ins` its second argument.
+
+**(a)** Each line puts the answer of the second case of `isort` in the place of a call:
+
+```{.lean .norun}
+isort [2, 3, 1]
+ins 2 (isort [3, 1])
+ins 2 (ins 3 (isort [1]))
+ins 2 (ins 3 (ins 1 (isort [])))
+```
+
+The first case ends the way down: `isort []` is `[]`.
+
+**(b)** The innermost insertion is computed first. Each result is the list that the next insertion takes:
+
+```lean
+#eval ins 1 []
+#eval ins 3 [1]
+#eval ins 2 [1, 3]
+```
+
+~~~text
+[1]
+[1, 3]
+[1, 2, 3]
+~~~
+
+The insertions come back in the reverse of the list's order. A common error is to give them in the order of the list, with `ins 2 []` first. 2 is the first element of the list, and its insertion is the last one, into `[1, 3]`.
+
+Another error is to give `ins 3 [1]` as `[3, 1]`. 3 is not at most 1, so 1 stays in front and 3 goes into the rest.
+
+**(c)** 2 is not at most 1, so 1 stays in front. In the next call 2 is at most 3, so 2 goes in front of `[3]`, and the insertion stops there:
+
+```{.lean .norun}
+ins 2 [1, 3]
+1 :: ins 2 [3]
+1 :: 2 :: [3]
+```
+
+**(d)** `isort` takes apart its list, the one argument that it has. `ins` takes apart its second argument, the list. Its first argument, 2 in (c), is the same in each call of the trace.
+:::
+
+#### Exercise 2 (Intermediate)
+
+**From largest to smallest.** A report lists the products with the most units first.
+
+**(a)** Write `insDown` and `isortDown`, which order a list from largest to smallest. What changes from `ins` and `isort`, besides the names?
+
+**(b)** Give `isortDown [4, 2, 4, 7]`, and trace its last insertion.
+
+**(c)** Write the proposition that says, for every list `xs`, that the result is ordered in that way; `≥` is typed `\ge`. State it as a theorem with `sorry` for its proof.
+
+**(d)** Prove it for the list of (b).
+
+::: {.solucion}
+**Answer:** only the condition changes, to `y ≤ x`. `isortDown [4, 2, 4, 7]` is `[7, 4, 4, 2]`. The proposition is `(isortDown xs).Pairwise (· ≥ ·)`, and for the list of (b) `by decide` proves it.
+
+```lean
+def insDown (x : Nat) : List Nat → List Nat
+  | [] => [x]
+  | y :: ys => if y ≤ x then x :: y :: ys else y :: insDown x ys
+
+def isortDown : List Nat → List Nat
+  | [] => []
+  | x :: xs => insDown x (isortDown xs)
+
+#eval isortDown [4, 2, 4, 7]
+
+theorem down_every (xs : List Nat) : (isortDown xs).Pairwise (· ≥ ·) := sorry
+
+theorem down_4247 : (isortDown [4, 2, 4, 7]).Pairwise (· ≥ ·) := by decide
+```
+
+~~~text
+[7, 4, 4, 2]
+declaration uses `sorry`
+~~~
+
+**(a)** Besides the names, the two functions differ from `ins` and `isort` in the condition of the `if`: `y ≤ x` in the place of `x ≤ y`.
+
+**(b)** `[7, 4, 4, 2]`. The last insertion is that of the first element, 4, into `isortDown [2, 4, 7]`, which is `[7, 4, 2]`:
+
+```{.lean .norun}
+insDown 4 [7, 4, 2]
+7 :: insDown 4 [4, 2]
+7 :: 4 :: 4 :: [2]
+```
+
+7 is not at most 4, so 7 stays in front. In the next call 4 is at most 4, so the insertion stops there.
+
+**(c)** `(isortDown xs).Pairwise (· ≥ ·)`: each element is at least every later one. Lean takes `down_every` and warns of the placeholder: the statement has no proof yet.
+
+A common error is to keep `(· ≤ ·)` in the statement. That asks for the order of `isort`, and `[7, 4, 4, 2]` does not have it.
+
+**(d)** `down_4247`, with `by decide`: the list is given, so Lean can compute the answer.
+
+Another error is to read the result of `isort` backwards and write no function. For the list of (b) that gives `[7, 4, 4, 2]` too, but (a) asks for two functions, and (c) for a statement about `isortDown`.
+:::
+
+## Ordered
+
+#### Exercise 3 (Advanced)
+
+**Ordered, or not.**
+
+**(a)** Which of these four lists are ordered? Prove each answer with `by decide`: the statement or its negation.
+
+**(1)** `[7]`
+
+**(2)** `[5, 5]`
+
+**(3)** `[0, 6, 6]`
+
+**(4)** `[1, 3, 2]`
+
+**(b)** Prove `[2, 2, 5].Pairwise (· ≤ ·)` with the two rules, and `decide` only for the goals with `∈`. How many times do you use `cons`?
+
+**(c)** What does `[1, 2, 1].Pairwise (· ≠ ·)` say? In that list each element is different from the next one. Is the statement true?
+
+**(d)** A colleague claims: for every `x` and `xs`, `(ins x xs).Pairwise (· ≤ ·)`. Find a counterexample, and prove the negation as in lesson 06. For which lists `xs` do you expect the claim to hold? Write that statement; do not prove it.
+
+::: {.solucion}
+**Answer:** (1) yes, (2) yes, (3) yes, (4) no. In (b), `cons` three times. In (c), the statement is false. In (d), `ins 3 [5, 1]` is `[3, 5, 1]`, which is not ordered; the claim is expected to hold for an ordered `xs`.
+
+```lean
+theorem a1 : [7].Pairwise (· ≤ ·) := by decide
+theorem a2 : [5, 5].Pairwise (· ≤ ·) := by decide
+theorem a3 : [0, 6, 6].Pairwise (· ≤ ·) := by decide
+theorem a4 : ¬ [1, 3, 2].Pairwise (· ≤ ·) := by decide
+
+theorem by_rules : [2, 2, 5].Pairwise (· ≤ ·) := by
+  apply List.Pairwise.cons
+  · decide
+  · apply List.Pairwise.cons
+    · decide
+    · apply List.Pairwise.cons
+      · decide
+      · exact List.Pairwise.nil
+
+theorem one_twice : ¬ [1, 2, 1].Pairwise (· ≠ ·) := by decide
+
+theorem ins_needs : ¬ ∀ (x : Nat) (xs : List Nat),
+    (ins x xs).Pairwise (· ≤ ·) := by
+  intro h
+  have h1 : (ins 3 [5, 1]).Pairwise (· ≤ ·) := h 3 [5, 1]
+  have h2 : ¬ (ins 3 [5, 1]).Pairwise (· ≤ ·) := by decide
+  contradiction
+```
+
+**(a)** `a1` to `a4`. A list with one element is ordered: it has no later element. In (2) and (3) the equal elements do no harm, since 5 is at most 5 and 6 is at most 6. In (4), 3 is not at most 2, which is a later element, so `a4` proves the negation.
+
+**(b)** `by_rules` uses `cons` three times, once for each element, and then `nil` for `[]`. Each `apply List.Pairwise.cons` leaves two goals. The first one has `∈`: the element in front is at most each element of the rest. The second one says that the rest is ordered.
+
+**(c)** It says that each element is different from every later one, so no value is there twice. It is false: the first 1 has a later 1, at the end. `one_twice` proves the negation.
+
+The error is to judge by the neighbours. 1 is different from 2, and 2 from 1, and the statement fails all the same. "Every later one" asks more than "the next one". For `≤` both give the same lists ([section 2 of the concept page](l13_concept_insertion_sort.qmd#c2-ordered)); for `≠` they do not, as this list shows.
+
+**(d)** `ins 3 [5, 1]` is `[3, 5, 1]`. `ins` looks for the place from the front: 3 is at most 5, so it puts 3 in front of `[5, 1]`, and `[5, 1]` was not ordered. `ins_needs` proves the negation as [lesson 06](../u01_programs_proofs/l06_concept_negation_disjunction.qmd) does. It takes the claim as `h`, uses it for the counterexample, and `decide` proves the opposite for that list. Lesson 06's three lines, with no `h2`, are accepted too: `contradiction` finds by itself that `h1` is false, and `h2` writes that step out.
+
+The error is to keep the claim with no hypothesis, "because `ins` puts `x` in its place". There is such a place when `xs` is ordered. The statement to expect has that hypothesis:
+
+```{.lean .norun}
+xs.Pairwise (· ≤ ·) → (ins x xs).Pairwise (· ≤ ·)
+```
+
+Lesson 15 uses it.
+:::
+
+## Permutations
+
+#### Exercise 4 (Intermediate)
+
+**Permutations from the rules.** Prove each one with the rules of `Perm` ([section 3 of the concept page](l13_concept_insertion_sort.qmd#c3-rules)), not with `decide`.
+
+**(a)** `[1, 2, 3].Perm [2, 1, 3]`
+
+**(b)** `[1, 2, 3].Perm [1, 3, 2]`
+
+**(c)** `[3, 1, 2].Perm [1, 2, 3]`, in steps, with `have`.
+
+**(d)** `[1, 1, 2]` and `[1, 2, 2]` are as long as each other and have the same values. Is one a permutation of the other? Prove your answer; here `decide` may be used.
+
+::: {.solucion}
+**Answer:** (a) one `swap`. (b) A `cons` on a `swap`. (c) Two exchanges, joined by `trans` at `[1, 3, 2]`. (d) No.
+
+```lean
+theorem p_a : [1, 2, 3].Perm [2, 1, 3] := List.Perm.swap 2 1 [3]
+
+theorem p_b : [1, 2, 3].Perm [1, 3, 2] :=
+  List.Perm.cons 1 (List.Perm.swap 3 2 [])
+
+theorem p_c : [3, 1, 2].Perm [1, 2, 3] := by
+  have h1 : [3, 1, 2].Perm [1, 3, 2] := List.Perm.swap 1 3 [2]
+  have h2 : [3, 2].Perm [2, 3] := List.Perm.swap 2 3 []
+  have h3 : [1, 3, 2].Perm [1, 2, 3] := List.Perm.cons 1 h2
+  exact List.Perm.trans h1 h3
+
+theorem p_d : ¬ [1, 1, 2].Perm [1, 2, 2] := by decide
+```
+
+**(a)** `List.Perm.swap x y l` proves `(y :: x :: l).Perm (x :: y :: l)`: its two values are the first two elements of the list on the right. That list is `[2, 1, 3]`, so the term is `List.Perm.swap 2 1 [3]`.
+
+The error is `List.Perm.swap 1 2 [3]`. It proves `[2, 1, 3].Perm [1, 2, 3]`, the two lists the other way round, and Lean refuses it for `p_a`.
+
+**(b)** The exchange is behind the 1. `List.Perm.swap 3 2 []` proves `[2, 3].Perm [3, 2]`, and `List.Perm.cons 1` puts 1 in front of both lists. The error is the `swap` with no `cons`: its statement is about the lists without the 1, as in the [last section](#special-cases-and-common-errors).
+
+**(c)** `h1` exchanges 3 and 1. `h2` exchanges 3 and 2, and `h3` puts 1 in front of both lists of `h2`. `List.Perm.trans` joins `h1` and `h3` at `[1, 3, 2]`, the list where `h1` ends and `h3` starts. You have to choose that list: the statement does not name it.
+
+**(d)** No. 1 is there twice in `[1, 1, 2]` and once in `[1, 2, 2]`. A permutation has each value as many times as the other list has it ([lesson 01](../u01_programs_proofs/l01_concept_wrong_sort.qmd)). `p_d` proves the negation.
+:::
+
+## A goal for each branch
+
+#### Exercise 5 (Intermediate)
+
+**A goal for each branch.** This function gives the smaller of two numbers:
+
+```{.lean .norun}
+def smaller (a b : Nat) : Nat := if a ≤ b then a else b
+```
+
+**(a)** A colleague proves `smaller a b ≤ a` with `unfold smaller` and then `omega`. What will `omega` say of the `if`? Run it.
+
+**(b)** Prove it with `split`. What is at hand in each goal, and what is the goal?
+
+**(c)** Prove that what is inserted is there: `x ∈ ins x xs`, for every `x` and `xs`. Use `simp` for the goals with `∈`.
+
+::: {.solucion}
+**Answer:** (a) `omega` fails: for it the `if` is an unknown. (b) `split` leaves the goal `a ≤ a` with `a ≤ b` at hand, and the goal `b ≤ a` with `¬a ≤ b` at hand; `omega` closes each. (c) By induction on `xs`, with `split` in the second case.
+
+**(a)** The colleague's proof fails:
+
+```{.lean .fails}
+def smaller (a b : Nat) : Nat := if a ≤ b then a else b
+
+theorem smaller_open (a b : Nat) : smaller a b ≤ a := by
+  unfold smaller
+  omega
+```
+
+~~~text
+omega could not prove the goal:
+a possible counterexample may satisfy the constraints
+  d ≥ 0
+  c ≥ 0
+  c - d ≥ 1
+where
+ c := ↑(if a ≤ b then a else b)
+ d := ↑a
+~~~
+
+For `omega` the whole `if` is one unknown, `c` ([lesson 09](../u01_programs_proofs/l09_concept_simp_omega.qmd)), and `a` is `d`. It knows nothing that ties the two, so `c` may be more than `d`: that is the last constraint.
+
+The proofs of (b) and (c), with the goals after each line:
+
+```{.lean .goals}
+theorem smaller_le (a b : Nat) : smaller a b ≤ a := by
+  unfold smaller
+  split
+  · omega
+  · omega
+
+theorem ins_has (x : Nat) (xs : List Nat) : x ∈ ins x xs := by
+  induction xs with
+  | nil => simp [ins]
+  | cons y ys ih =>
+    unfold ins
+    split
+    · simp
+    · simp [ih]
+```
+
+~~~text
+after line 2:
+a b : Nat
+⊢ (if a ≤ b then a else b) ≤ a
+
+after line 3:
+case isTrue
+a b : Nat
+h✝ : a ≤ b
+⊢ a ≤ a
+
+case isFalse
+a b : Nat
+h✝ : ¬a ≤ b
+⊢ b ≤ a
+
+after line 4:
+no goals
+
+after line 5:
+no goals
+
+after line 8:
+x : Nat
+xs : List Nat
+⊢ x ∈ ins x xs
+
+after line 9:
+no goals
+
+after line 10:
+case cons
+x y : Nat
+ys : List Nat
+ih : x ∈ ins x ys
+⊢ x ∈ ins x (y :: ys)
+
+after line 11:
+case cons
+x y : Nat
+ys : List Nat
+ih : x ∈ ins x ys
+⊢ x ∈ if x ≤ y then x :: y :: ys else y :: ins x ys
+
+after line 12:
+case cons.isTrue
+x y : Nat
+ys : List Nat
+ih : x ∈ ins x ys
+h✝ : x ≤ y
+⊢ x ∈ x :: y :: ys
+
+case cons.isFalse
+x y : Nat
+ys : List Nat
+ih : x ∈ ins x ys
+h✝ : ¬x ≤ y
+⊢ x ∈ y :: ins x ys
+
+after line 13:
+no goals
+
+after line 14:
+no goals
+~~~
+
+**(b)** After `split` there are two goals, one for each branch of the `if`. In the first, `h✝ : a ≤ b` is at hand and the goal is `a ≤ a`: the `if` gave `a`. In the second, `h✝ : ¬a ≤ b` is at hand and the goal is `b ≤ a`. `h✝` is a hypothesis that nobody named ([the lab of lesson 12](l12_lab_termination_measure.md#step-1-read-the-failure)): `split` put it there. `omega` uses it in the second goal, though it has no name.
+
+Two errors. With `split` before `unfold smaller`, Lean finds no `if` in the goal, which is still `smaller a b ≤ a`. With one `omega` written for the two goals, the first goal is closed and the second is left.
+
+**(c)** `ins_has` is by induction, as for `ins_length` in [section 4 of the concept page](l13_concept_insertion_sort.qmd#c4-split). For `[]`, `simp [ins]` computes the insertion, and `x` is in `[x]`. For `y :: ys`, `unfold ins` shows the `if` and `split` gives a goal for each branch. In the first one `x` is in front, and `simp` closes it. In the second one `x` is in the rest, `ins x ys`: that is `ih`, so `simp [ih]`.
+:::
+
+## Judge a specification
+
+#### Exercise 6 (Advanced)
+
+**Which wrong function gets through?** These are the three candidates of `Impostors.lean`:
+
+```{.lean .norun}
+/-- Always the empty list. -/
+def sort2 (_ : List Nat) : List Nat := []
+
+/-- The numbers from 0 on, as many as the list has elements. -/
+def sort3 (xs : List Nat) : List Nat := List.range xs.length
+
+/-- The list as it came. -/
+def sort5 (xs : List Nat) : List Nat := xs
+```
+
+Three statements about a function `f` and every list `xs`:
+
+**(1)** the result, `f xs`, is ordered;
+
+**(2)** it is as long as `xs`;
+
+**(3)** it is a permutation of `xs`.
+
+The library's `List.pairwise_le_range` says that `List.range n` is ordered; you may use it.
+
+**(a)** Write (2) and (3) as propositions.
+
+**(b)** For each candidate and each statement: does it hold for every list? If not, give a list.
+
+**(c)** A colleague's specification of a sort is (1) and (2). Which candidate meets it? Prove your three verdicts of (b) for that candidate.
+
+**(d)** Prove your verdict of (b) for `sort5` and (1).
+
+**(e)** Is there a wrong function, among these three or not, that meets (1) and (3)?
+
+::: {.solucion}
+**Answer:** `sort2`: (1) only, `sort3`: (1) and (2), `sort5`: (2) and (3). `sort3` meets the colleague's specification. No wrong function meets (1) and (3).
+
+**(a)** For every list `xs`:
+
+```{.lean .norun}
+(f xs).length = xs.length
+(f xs).Perm xs
+```
+
+**(b)** `[4]` breaks (2) and (3) for `sort2`, and `[4, 2, 4]` breaks the others:
+
+| Candidate | (1) ordered | (2) as long | (3) a permutation |
+|---|---|---|---|
+| `sort2` | yes | no: `[4]` | no: `[4]` |
+| `sort3` | yes | yes | no: `[4, 2, 4]` |
+| `sort5` | no: `[4, 2, 4]` | yes | yes |
+
+`sort2` gives `[]`, which is ordered, and which has no element where `[4]` has one. `sort5` gives the list as it came: it is as long, it is a permutation of itself, and it is ordered when the input was.
+
+**(c)** `sort3`:
+
+```lean
+#eval sort3 [4, 2, 4]
+
+theorem sort3_ordered (xs : List Nat) : (sort3 xs).Pairwise (· ≤ ·) := by
+  unfold sort3
+  exact List.pairwise_le_range
+
+theorem sort3_length (xs : List Nat) : (sort3 xs).length = xs.length := by
+  simp [sort3]
+
+theorem sort3_loses : ¬ ∀ xs : List Nat, (sort3 xs).Perm xs := by
+  intro h
+  have h1 : (sort3 [4, 2, 4]).Perm [4, 2, 4] := h [4, 2, 4]
+  have h2 : ¬ (sort3 [4, 2, 4]).Perm [4, 2, 4] := by decide
+  contradiction
+
+theorem sort5_unordered : ¬ ∀ xs : List Nat, (sort5 xs).Pairwise (· ≤ ·) := by
+  intro h
+  have h1 : (sort5 [4, 2, 4]).Pairwise (· ≤ ·) := h [4, 2, 4]
+  have h2 : ¬ (sort5 [4, 2, 4]).Pairwise (· ≤ ·) := by decide
+  contradiction
+```
+
+~~~text
+[0, 1, 2]
+~~~
+
+For `[4, 2, 4]` it gives `[0, 1, 2]`, which is ordered and as long, and is not a permutation of the list: it has no 4. `sort3_ordered` unfolds the function and gives the library's fact. `sort3_length` is one `simp`. `sort3_loses` proves the negation of (3) with the counterexample, as in lesson 06.
+
+Two errors. The first is to take (1) and (2) as enough, "because nothing is lost". (2) counts the elements and does not look at their values, and the two 4s are lost. The second is to judge `sort3` not ordered because its values are not those of the input. (1) compares the elements of the result with each other, and `[0, 1, 2]` passes.
+
+**(d)** `sort5_unordered`, with `[4, 2, 4]` again: `sort5` returns it as it came, and 4 is not at most 2.
+
+**(e)** No. Two results that meet (1) and (3) for the same list are equal ([section 5 of the concept page](l13_concept_insertion_sort.qmd#c5-both)). So the two statements leave at most one result for each list, and a function that meets them has to return it.
+:::
+
+#### Exercise 7 (Advanced)
+
+**By aisle.** In a store the tens of a product's code give its aisle: 41 and 47 are in aisle 4, and 12 in aisle 1. `byAisle` has to return the codes of an order by aisle, for the route of whoever picks it. `n / 10` is the aisle of the code `n`.
+
+**(a)** Write the two statements for `byAisle`, with `fun a b => a / 10 ≤ b / 10` in the place of `(· ≤ ·)`.
+
+**(b)** For `[41, 12, 47]`, find two different results that meet both statements for this list, and prove it with `decide`.
+
+**(c)** With `(· ≤ ·)` there was one result for each list. What is different here?
+
+**(d)** The manager wants the codes of an aisle in the order in which they came. Do the two statements ask for it? What do you tell whoever wrote this specification?
+
+::: {.solucion}
+**Answer:** `[12, 41, 47]` and `[12, 47, 41]` both meet the two statements for `[41, 12, 47]`. The statements do not ask for the order inside an aisle.
+
+**(a)** For every list `xs`:
+
+```{.lean .norun}
+(byAisle xs).Pairwise (fun a b => a / 10 ≤ b / 10)
+(byAisle xs).Perm xs
+```
+
+**(b)** `[12, 41, 47]` and `[12, 47, 41]`. `route1` and `route2` say that each is by aisle, and `same1` and `same2` that each is a permutation of the order:
+
+```lean
+theorem route1 : [12, 41, 47].Pairwise (fun a b => a / 10 ≤ b / 10) := by
+  decide
+
+theorem route2 : [12, 47, 41].Pairwise (fun a b => a / 10 ≤ b / 10) := by
+  decide
+
+theorem same1 : [12, 41, 47].Perm [41, 12, 47] := by decide
+
+theorem same2 : [12, 47, 41].Perm [41, 12, 47] := by decide
+```
+
+The error is to judge (b) impossible, "since the two statements leave one answer". That was a fact about `(· ≤ ·)`, and here the statement compares aisles.
+
+**(c)** By aisle, 41 and 47 are each at most the other, since both are in aisle 4, and they are not equal. With `≤` on the numbers themselves that cannot happen: two numbers that are each at most the other are the same number. So there, exchanging two such elements gives the same list, and here it gives another one.
+
+**(d)** No: both results of (b) meet them, and in `[12, 47, 41]` the code 47 is before 41, which came first. Tell the author that the specification leaves the order inside an aisle open. If that order matters, it needs a third statement.
+
+The error is to answer with what one program does for one order. A program that returns `[12, 41, 47]` shows nothing about the statements: another one may meet both and return `[12, 47, 41]`. A specification asks for what its statements say, and for no more.
+:::
+
+## Special cases and common errors
+
+::: {.error-comun}
+**Incorrect:** a `swap` of the last two elements, given for a list that has an element in front of them. This will fail:
+
+```{.lean .fails}
+theorem forgot : [5, 9, 7].Perm [5, 7, 9] :=
+  List.Perm.swap 7 9 []
+```
+
+~~~text
+Type mismatch
+  List.Perm.swap 7 9 []
+has type
+  [9, 7].Perm [7, 9]
+but is expected to have type
+  [5, 9, 7].Perm [5, 7, 9]
+~~~
+
+Lean prints the statement that the term proves. It is about `[9, 7]` and `[7, 9]`, the two lists without the 5.
+
+**Correct:** put the 5 back, with `cons`:
+
+```lean
+theorem put_back : [5, 9, 7].Perm [5, 7, 9] :=
+  List.Perm.cons 5 (List.Perm.swap 7 9 [])
+```
+:::
+
+Special cases:
+
+- `[]` and a list with one element are ordered, since there is no later element.
+- Every list is a permutation of itself, by `List.Perm.refl`.
+- `ins x []` is `[x]`: the first case of `ins`.

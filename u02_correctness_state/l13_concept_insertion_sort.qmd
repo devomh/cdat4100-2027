@@ -1,0 +1,535 @@
+---
+title: "Insertion Sort, and What It Must Do: Ordered and a Permutation"
+unit: "II"
+lesson: 13
+type: concept
+tags: [Lean 4, insertion sort, List.Pairwise, List.Perm, split, decide, specification]
+difficulty: intermediate
+duration: "57 mins"
+lean-project: l13_lab_insertion_sort
+---
+
+## Learning objectives
+
+By the end of this lesson you will be able to:
+
+- **Define** insertion sort: (a) write an insertion and the sort that uses it, by cases; (b) trace a call, the calls going down and the insertions coming back. *(Apply)*
+- **State** what a function must return, for every list: (a) an ordered list, with `List.Pairwise`; (b) a permutation of its input, with `List.Perm`. *(Apply)*
+- **Prove** a statement about given lists: (a) that a list is ordered, with the two rules of `Pairwise`, or that it is not; (b) that one list is a permutation of another, with the rules of `Perm`. *(Apply)*
+- **Prove** a fact about a function with an `if`, for every input, with `split`. *(Apply)*
+- **Judge** a specification given in parts: (a) find a wrong function that meets a part, and prove that it does; (b) say what the parts together leave open. *(Evaluate)*
+
+> **Where this sits:** [Lesson 12](l12_concept_termination_measure.qmd) showed why the calls of a function end: each call takes a part of an argument, or a measure goes down. This lesson defines insertion sort, with two functions that take a list apart, and states what a sort must do. Lesson 14 starts the proof that insertion sort does it.
+
+> **Practice:** [Lab 6, first part](l13_lab_insertion_sort.md) · [Exercises with solutions](l13_exercises_insertion_sort.qmd)
+
+> **Before, during and after the class.** Before the class, run `git pull` in the clone that you made in lesson 01. The class goes through sections 1 to 5, and then the lab up to its Exercise 1. The rest is for later: **To read later**, the common errors, the frequent question, the lab's Exercises 2 to 4 and the exercise page.
+
+## Why this matters {#why-this-matters}
+
+**Lesson 01 judged a sort with two checks, on the lists that you gave it. Today the two requirements become statements about every list. Before you read on, write the shortest function that you can that returns an ordered list for every input and is not a sort; then one that returns a permutation of its input and is not a sort. Can one wrong function do both?**
+
+Keep your two functions. Section 5 answers.
+
+[Lesson 01](../u01_programs_proofs/l01_concept_wrong_sort.qmd#c4-impostor) judged a sort on the lists that it was given, and there a finite test suite had its impostor. Since then you have proved facts about every list. A statement about every list is judged by a proof.
+
+Today the two requirements of lesson 01, an ordered result and a permutation of the input, are written as propositions, and insertion sort as the function that has to meet them. Lessons 14 and 15 prove that it does.
+
+## 1. Insertion sort
+
+### Two functions {#c1-define}
+
+Insertion sort is two functions. One puts a single element in its place in a list. The other sorts the rest of the list and then inserts the first element.
+
+Today's Lean runs in the lab's folder, `l13_lab_insertion_sort`, which is in `u02_correctness_state` of your clone. In that folder make a new `Scratch.lean`, with this first line:
+
+```lean
+import Impostors
+```
+
+`Impostors` is a module of the lab, with the wrong functions that section 5 judges. Run the file from that folder with `lake lean Scratch.lean`, after each block that you add. The two functions go next:
+
+```lean
+def ins (x : Nat) : List Nat → List Nat
+  | [] => [x]
+  | y :: ys => if x ≤ y then x :: y :: ys else y :: ins x ys
+
+def isort : List Nat → List Nat
+  | [] => []
+  | x :: xs => ins x (isort xs)
+
+#eval isort [4, 2, 4]
+```
+
+~~~text
+[2, 4, 4]
+~~~
+
+You read `ins` in [lesson 02](../u01_programs_proofs/l02_concept_lean_project.qmd#c3-ins). `isort` is lesson 01's `sort1`, and its two cases are in [lesson 02 as well](../u01_programs_proofs/l02_concept_lean_project.qmd#c3-sort1).
+
+An **insertion** is a call of `ins`. `ins x ys` goes along `ys` and puts `x` before the first element that is not smaller than it, or at the end when there is none. Its two cases say so:
+
+- into `[]`, the result is `[x]`;
+- into `y :: ys`, when `x` is at most `y`, `x` goes in front of the whole list; otherwise `y` stays first, and `x` is inserted into the rest, `ys`.
+
+`isort` has two cases as well. For `[]` the answer is `[]`. For `x :: xs` it sorts the rest, `xs`, and inserts the first element, `x`, into the result: `ins x (isort xs)`.
+
+To trace `isort [4, 2, 4]`, write in the place of each call the answer of the case that fits (lesson 02). Each row of the table is the whole expression after one more step:
+
+| Step | The whole expression | What happened |
+|----|------------------------------------|------------------------------------|
+| 0 | `isort [4, 2, 4]` | the call |
+| 1 | `ins 4 (isort [2, 4])` | `isort`, second case: sort `[2, 4]`, then insert 4 |
+| 2 | `ins 4 (ins 2 (isort [4]))` | `isort`, second case: sort `[4]`, then insert 2 |
+| 3 | `ins 4 (ins 2 (ins 4 (isort [])))` | `isort`, second case: sort `[]`, then insert 4 |
+| 4 | `ins 4 (ins 2 (ins 4 []))` | `isort`, first case: `isort []` is `[]` |
+| 5 | `ins 4 (ins 2 [4])` | `ins 4 []` is `[4]`, by the first case of `ins` |
+| 6 | `ins 4 [2, 4]` | `ins 2 [4]` is `[2, 4]`: 2 is at most 4, so 2 goes in front |
+| 7 | `2 :: ins 4 [4]` | 4 is not at most 2, so 2 stays first and 4 goes into the rest |
+| 8 | `[2, 4, 4]` | `ins 4 [4]` is `[4, 4]`: 4 is at most 4, so it goes in front |
+
+In steps 1 to 4 the calls of `isort` go down, each with a shorter list, until the list is `[]`. In steps 5 to 8 the insertions come back, the innermost first: the last element of the input is the first one inserted, into `[]`, and the first element of the input is the last one inserted.
+
+Each function takes a list apart, as in [lesson 12](l12_concept_termination_measure.qmd#c1-parts): `isort` calls itself with `xs`, a part of its argument `x :: xs`, and `ins` with `ys`, a part of its second argument, `y :: ys`. Both recursions are structural. So Lean accepts both with no more lines, and a proof computes them. In your `Scratch.lean`:
+
+```lean
+theorem isort_424 : isort [4, 2, 4] = [2, 4, 4] := rfl
+```
+
+`rfl` computes `isort [4, 2, 4]`, finds `[2, 4, 4]` on both sides, and Lean says nothing. A function with a measure is not computed in this way (lesson 12). `decide` computes with `ins` and `isort` too, and the next two sections use it.
+
+## 2. Ordered, as a proposition
+
+### Ordered, for Lean {#c2-ordered}
+
+Lesson 01's `isOrdered` was a check: a function that answers `true` or `false` for the one list that it is given. To speak of every list we need a proposition, which is proved and not run.
+
+The library has one. `List.Pairwise R xs` says that `R a b` holds for each element `a` of `xs` and each later one `b`. For `R` we give "at most", as a function of two arguments: `fun a b => a ≤ b`, which can be written `(· ≤ ·)`. Each `·` is the place of an argument; type it `\.`, as in lesson 05. The list goes first, as in `xs.length`.
+
+::: {.callout-note title="Ordered"}
+`xs.Pairwise (· ≤ ·)` says that `xs` is ordered: each element of `xs` is at most every later one.
+:::
+
+A list with no element, or with one, has no element with a later one, so it is ordered.
+
+For a given list, `by decide` computes the statement, as it computed a bound in [lesson 11](l11_concept_bounds_erasure.qmd). In your `Scratch.lean`:
+
+```lean
+theorem ordered_244 : [2, 4, 4].Pairwise (· ≤ ·) := by decide
+
+theorem not_ordered_424 : ¬ [4, 2, 4].Pairwise (· ≤ ·) := by decide
+
+#check ordered_244
+```
+
+~~~text
+ordered_244 : List.Pairwise (fun x1 x2 => x1 ≤ x2) [2, 4, 4]
+~~~
+
+`[2, 4, 4]` is ordered, with its two equal elements: 4 is at most 4. `[4, 2, 4]` is not ordered, because its first element, 4, is not at most the later 2. To say that a list is not ordered, state the negation; `decide` computes that too.
+
+The last line asks for the statement of `ordered_244`, and shows how Lean prints it: `List.Pairwise` in front, the function written out with two names that Lean chose, and the list last. Read it as the line that you wrote. Goals and messages print "ordered" in this way.
+
+Lesson 01 said "at most the next one", and this statement says "at most every later one". For `≤` the two say the same of a list: an element is at most the next, which is at most its next, and so on up to any later one. For another `R` they may not say the same: [Exercise 3 of the exercise page](l13_exercises_insertion_sort.qmd#exercise-3-advanced).
+
+### Two rules {#c2-rules}
+
+`decide` computed that `[2, 4, 4]` is ordered. The statement can also be proved from the two rules of `Pairwise`:
+
+- `List.Pairwise.nil`: `[]` is ordered.
+- `List.Pairwise.cons`: `a :: l` is ordered when `a` is at most every element of `l`, and `l` is ordered.
+
+Here is a proof with the rules that `[2, 4]` is ordered, and the goal after each line. In your `Scratch.lean`:
+
+```{.lean .goals}
+theorem two_four : [2, 4].Pairwise (· ≤ ·) := by
+  apply List.Pairwise.cons
+  · decide
+  · apply List.Pairwise.cons
+    · decide
+    · exact List.Pairwise.nil
+```
+
+~~~text
+after line 2:
+case a
+⊢ ∀ (a' : Nat), a' ∈ [4] → 2 ≤ a'
+
+case a
+⊢ List.Pairwise (fun x1 x2 => x1 ≤ x2) [4]
+
+after line 3:
+no goals
+
+after line 4:
+case a.a
+⊢ ∀ (a' : Nat), a' ∈ [] → 4 ≤ a'
+
+case a.a
+⊢ List.Pairwise (fun x1 x2 => x1 ≤ x2) []
+
+after line 5:
+no goals
+
+after line 6:
+no goals
+~~~
+
+`apply List.Pairwise.cons` asks for two proofs, so it leaves two goals ([lesson 05](../u01_programs_proofs/l05_concept_tactics_goals.qmd#c2-two)). Lean labels both `case a`, and the proof does not use the label.
+
+The first goal is `∀ (a' : Nat), a' ∈ [4] → 2 ≤ a'`. Here `a' ∈ l`, typed `\in`, says that `a'` is an element of `l`. So the goal says that 2 is at most every element of `[4]`, and for a given list `decide` checks each one.
+
+The second goal is that `[4]` is ordered: the same rule again. Now 4 has to be at most every element of `[]`. There is none, so there is nothing to check, and `decide` closes that goal as well. Last, `[]` is ordered, by `List.Pairwise.nil`.
+
+The proof has one `cons` for each element of `[2, 4]`, and then `nil`. A proof about every list will go the same way, one element at a time, by induction (lesson 15).
+
+## 3. A permutation, as a proposition
+
+### A permutation, for Lean {#c3-perm}
+
+The second requirement was a check in lesson 01 as well, `isPerm`. Its proposition is the library's `List.Perm xs ys`, written with the first list in front.
+
+::: {.callout-note title="A permutation"}
+`xs.Perm ys` says that `ys` is a permutation of `xs`: `ys` has the values of `xs`, each the same number of times.
+:::
+
+For given lists `decide` computes this statement too. In your `Scratch.lean`:
+
+```lean
+theorem perm_424 : [4, 2, 4].Perm [2, 4, 4] := by decide
+
+theorem not_perm : ¬ [2, 4].Perm [4, 2, 4] := by decide
+
+theorem same_length (xs ys : List Nat) (h : xs.Perm ys) :
+    xs.length = ys.length :=
+  List.Perm.length_eq h
+```
+
+`perm_424` says that `[2, 4, 4]` is a permutation of `[4, 2, 4]`: each list has one 2 and two 4s.
+
+`not_perm` is about `[2, 4]` and `[4, 2, 4]`. `[2, 4]` is not a permutation of `[4, 2, 4]`, though each value of either list is in the other: one 4 is missing. The statement counts each value.
+
+Which list goes first does not matter: from `h : xs.Perm ys`, `List.Perm.symm h` proves `ys.Perm xs`.
+
+A permutation gives other facts. `same_length` is one of them: when `ys` is a permutation of `xs`, the two lists have the same length. Its proof is the library's `List.Perm.length_eq`, given `h`. The other way fails: `[2, 4, 4]` and `[2, 2, 4]` are as long as each other, and neither is a permutation of the other.
+
+### Built from exchanges {#c3-rules}
+
+A proof of `xs.Perm ys` can be built by hand as well, from four rules:
+
+- `List.Perm.swap x y l` proves `(y :: x :: l).Perm (x :: y :: l)`: the first two elements exchanged.
+- `List.Perm.cons x h`, with `h : l1.Perm l2`, proves `(x :: l1).Perm (x :: l2)`: the same element in front of both lists.
+- `List.Perm.trans h1 h2`, with `h1 : l1.Perm l2` and `h2 : l2.Perm l3`, proves `l1.Perm l3`: one permutation after another.
+- `List.Perm.refl l` proves `l.Perm l`: a list with itself.
+
+`swap` and `refl` ask for values and no proof. `cons` and `trans` take permutations that you already have. In your `Scratch.lean`:
+
+```lean
+theorem one_swap : [4, 2, 4].Perm [2, 4, 4] :=
+  List.Perm.swap 2 4 [4]
+
+theorem two_steps : [0, 8, 5].Perm [5, 0, 8] := by
+  have h1 : [8, 5].Perm [5, 8] := List.Perm.swap 5 8 []
+  have h2 : [0, 8, 5].Perm [0, 5, 8] := List.Perm.cons 0 h1
+  have h3 : [0, 5, 8].Perm [5, 0, 8] := List.Perm.swap 5 0 [8]
+  exact List.Perm.trans h2 h3
+```
+
+Read `swap` with care. `List.Perm.swap x y l` proves `(y :: x :: l).Perm (x :: y :: l)`: its first two arguments are the first two elements of the list on the **right**. In `one_swap` the list on the right is `[2, 4, 4]`, which is `2 :: 4 :: [4]`. So `one_swap` is `List.Perm.swap 2 4 [4]`.
+
+`two_steps` is about the shelf. Lesson 03's shelf was `[5, 0, 8]`, the units in stock of three products; `[0, 8, 5]` has the same units in another order. One exchange of the first two elements of `[0, 8, 5]` gives `[8, 0, 5]`, which is not the shelf, so the proof takes three steps, each a `have` (lesson 05):
+
+| Step | What it does | What it proves |
+|------|------------------------------------------|----------------------------|
+| `h1` | `swap`: exchanges 8 and 5 | `[8, 5].Perm [5, 8]` |
+| `h2` | `cons`: puts 0 in front of both lists of `h1` | `[0, 8, 5].Perm [0, 5, 8]` |
+| `h3` | `swap`: exchanges the first two elements of `[0, 5, 8]` | `[0, 5, 8].Perm [5, 0, 8]` |
+
+`List.Perm.trans h2 h3` joins `h2` and `h3`, which meet at `[0, 5, 8]`: the list on the right of `h2` is the list on the left of `h3`. Lesson 14's proof has this shape: keep the first element, permute the rest, then exchange the first two.
+
+`List.Perm.refl xs` proves `xs.Perm xs`, for a step that changes nothing.
+
+## 4. A first fact about every list
+
+### A goal for each branch {#c4-split}
+
+Sections 2 and 3 computed with given lists. Here is a first fact about every list, proved by induction: an insertion gives a list with one element more. Its proof uses one new tactic, `split`, for the `if` of `ins`. In your `Scratch.lean`:
+
+```{.lean .goals}
+theorem ins_length (x : Nat) (xs : List Nat) :
+    (ins x xs).length = xs.length + 1 := by
+  induction xs with
+  | nil => rfl
+  | cons y ys ih =>
+    unfold ins
+    split
+    · rfl
+    · simp [ih]
+```
+
+~~~text
+after line 2:
+x : Nat
+xs : List Nat
+⊢ (ins x xs).length = xs.length + 1
+
+after line 3:
+x : Nat
+xs : List Nat
+⊢ (ins x xs).length = xs.length + 1
+
+after line 4:
+no goals
+
+after line 5:
+case cons
+x y : Nat
+ys : List Nat
+ih : (ins x ys).length = ys.length + 1
+⊢ (ins x (y :: ys)).length = (y :: ys).length + 1
+
+after line 6:
+case cons
+x y : Nat
+ys : List Nat
+ih : (ins x ys).length = ys.length + 1
+⊢ (if x ≤ y then x :: y :: ys else y :: ins x ys).length = (y :: ys).length + 1
+
+after line 7:
+case cons.isTrue
+x y : Nat
+ys : List Nat
+ih : (ins x ys).length = ys.length + 1
+h✝ : x ≤ y
+⊢ (x :: y :: ys).length = (y :: ys).length + 1
+
+case cons.isFalse
+x y : Nat
+ys : List Nat
+ih : (ins x ys).length = ys.length + 1
+h✝ : ¬x ≤ y
+⊢ (y :: ins x ys).length = (y :: ys).length + 1
+
+after line 8:
+no goals
+
+after line 9:
+no goals
+~~~
+
+The proof is by induction on `xs` ([lesson 08](../u01_programs_proofs/l08_concept_append_induction.qmd#c3-induction)). For `[]`, `rfl` computes both sides. For `y :: ys`, `unfold ins` puts the second case of `ins` in the place of the call, and the goal shows the `if`. An `if` has two branches, the answer after `then` and the answer after `else`; lesson 02 called them the lines of the `if`. Which branch is taken depends on `x` and `y`, and here they are any two numbers, so `rfl` cannot compute it.
+
+::: {.callout-important title="An if in the goal"}
+When the goal has an `if`, `split` leaves a goal for each branch, with the condition at hand in the first and its negation in the second.
+:::
+
+After `split` there are two goals. In the first, `h✝ : x ≤ y` is at hand and the `if` has become its first branch, `x :: y :: ys`: `rfl` closes it. In the second, `h✝ : ¬x ≤ y` is at hand and the list is `y :: ins x ys`: `simp [ih]` closes it, since `ih` says how long `ins x ys` is.
+
+The mark `✝` is that of [the lab of lesson 12](l12_lab_termination_measure.md#step-1-read-the-failure): nobody named the hypothesis, so no line of the proof can write its name. A tactic can use a hypothesis that has no name: in [Exercise 5 of the exercise page](l13_exercises_insertion_sort.qmd#exercise-5-intermediate), `omega` does. `omega` alone does not go into an `if` that gives a natural number: for it, such an `if` is an unknown, and the same exercise shows it.
+
+### The sort keeps the length {#c4-length}
+
+A fact about `ins`, then an induction, give a fact about `isort`. In your `Scratch.lean`:
+
+```lean
+theorem isort_length (xs : List Nat) : (isort xs).length = xs.length := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    unfold isort
+    rw [ins_length, ih]
+    rfl
+```
+
+For `x :: xs`, `unfold isort` shows `ins x (isort xs)`, an insertion into the result for the rest. `rw [ins_length, ih]` rewrites twice. The fact about `ins` makes the length of that insertion `(isort xs).length + 1`. Then the induction hypothesis makes `(isort xs).length` into `xs.length`. What is left has `xs.length + 1` on one side and the length of `x :: xs` on the other, and `rfl` ends.
+
+Lessons 14 and 15 follow this plan: a fact about `ins`, then an induction for `isort`.
+
+That the result is as long as the input is a statement about a sort. It follows from "a permutation", by `same_length`, and it says less: [Exercise 6 of the exercise page](l13_exercises_insertion_sort.qmd#exercise-6-advanced).
+
+## 5. Two statements, and why both
+
+### One statement, one wrong function {#c5-each}
+
+Back to the question of the start. The two requirements are **the two statements**, about a function `f` and every list `xs`:
+
+- the result is ordered: `(f xs).Pairwise (· ≤ ·)`;
+- the result is a permutation of the input: `(f xs).Perm xs`.
+
+A function **meets** a statement when the statement holds for every list. The module that your `Scratch.lean` imports, `Impostors.lean`, has three candidates:
+
+```{.lean .norun}
+/-!
+# Three functions that claim to sort, and do not
+
+`sort2` and `sort3` are lesson 01's. `sort5` is new.
+-/
+
+/-- Always the empty list. -/
+def sort2 (_ : List Nat) : List Nat := []
+
+/-- The numbers from 0 on, as many as the list has elements. -/
+def sort3 (xs : List Nat) : List Nat := List.range xs.length
+
+/-- The list as it came. -/
+def sort5 (xs : List Nat) : List Nat := xs
+```
+
+This page judges `sort2` and `sort5`; `sort3` waits for Exercise 6. Lesson 02 gave the name `sort5` to its repaired `sort4`. That function is not in this project: here `sort5` is the one that `Impostors.lean` defines.
+
+In your `Scratch.lean`:
+
+```lean
+theorem sort2_ordered (xs : List Nat) : (sort2 xs).Pairwise (· ≤ ·) := by
+  unfold sort2
+  exact List.Pairwise.nil
+
+theorem sort2_loses : ¬ ∀ xs : List Nat, (sort2 xs).Perm xs := by
+  intro h
+  have h1 : (sort2 [4]).Perm [4] := h [4]
+  have h2 : ¬ (sort2 [4]).Perm [4] := by decide
+  contradiction
+
+theorem sort5_perm (xs : List Nat) : (sort5 xs).Perm xs := by
+  unfold sort5
+  exact List.Perm.refl xs
+```
+
+`sort2_ordered`: lesson 01's function that always returns `[]` now has a proof, for every list. After `unfold sort2` the goal is that `[]` is ordered, which is the rule `nil`. So `sort2` meets the first statement.
+
+`sort2_loses`: `sort2` does not give a permutation. The statement begins with `¬ ∀`, as in [lesson 06](../u01_programs_proofs/l06_concept_negation_disjunction.qmd): it takes one list that breaks the claim, a counterexample, and here that list is `[4]`. `h [4]` is the claim for that list, `by decide` gives its negation, and `contradiction` ends.
+
+`sort5_perm`: `sort5` returns the list as it came, and `List.Perm.refl xs` proves the second statement. `sort5` fails the first one on `[4, 2, 4]`, which it returns as it is: [Exercise 6 of the exercise page](l13_exercises_insertion_sort.qmd#exercise-6-advanced) proves it.
+
+| Candidate | Ordered, for every list | A permutation of the input, for every list |
+|--------------|------------------------------|------------------------------|
+| `sort2` | yes: `sort2_ordered` | no: `[4]` |
+| `sort5` | no: `[4, 2, 4]` | yes: `sort5_perm` |
+
+A wrong function can meet either statement alone, for every list. Compare `sort2` and `sort5` with the two functions that you wrote at the start.
+
+### Both, for every list {#c5-both}
+
+So a sort has to meet both statements. For `isort`, in your `Scratch.lean`:
+
+```lean
+theorem isort_ordered (xs : List Nat) : (isort xs).Pairwise (· ≤ ·) := sorry
+
+theorem isort_perm (xs : List Nat) : (isort xs).Perm xs := sorry
+```
+
+~~~text
+declaration uses `sorry`
+declaration uses `sorry`
+~~~
+
+Lean accepts the two lines as statements, and warns once for each: each proof is a `sorry`, a placeholder ([lesson 10](../u01_programs_proofs/l10_concept_audit_repair.qmd#c1-sorry)). Lesson 14 proves the second, and lesson 15 the first.
+
+::: {.callout-important title="State both, then prove both"}
+A sort has to meet both statements. To state them is not to prove them.
+:::
+
+On `[4, 2, 4]` both hold, as the cells above show. The result is `[2, 4, 4]` (`isort_424`). It is ordered (`ordered_244`), and it is a permutation of the input (`perm_424`, where the input is the first list, which does not matter).
+
+Can one wrong function meet both? No. Two lists of numbers that are ordered and permutations of the same list are equal ([To read later](#to-read-later) has the proof). So two functions that meet both statements give the same result for every list: the two statements leave one answer, and they are the specification of a sort.
+
+## To read later {#to-read-later}
+
+**Two statements, one answer.** For numbers and "at most", two ordered lists that are permutations of the same list are equal. In your `Scratch.lean`:
+
+```lean
+theorem one_answer (xs ys zs : List Nat)
+    (oy : ys.Pairwise (· ≤ ·)) (py : ys.Perm xs)
+    (oz : zs.Pairwise (· ≤ ·)) (pz : zs.Perm xs) : ys = zs :=
+  List.Perm.eq_of_pairwise (fun _ _ _ _ h1 h2 => Nat.le_antisymm h1 h2)
+    oy oz (List.Perm.trans py (List.Perm.symm pz))
+```
+
+The library's fact is `List.Perm.eq_of_pairwise`: two ordered lists, one a permutation of the other, are equal. It takes four arguments here.
+
+- First, it asks that two elements, each at most the other, be equal. `Nat.le_antisymm` proves that for numbers, from `h1` and `h2`. The four `_` stand for what this proof does not use: the two elements, and the proofs that they are elements of the lists.
+- Then `oy` and `oz`: the two lists are ordered.
+- Last, a permutation from `ys` to `zs`. `List.Perm.trans py (List.Perm.symm pz)` is that permutation, through `xs`: `py` goes from `ys` to `xs`, and `List.Perm.symm pz` from `xs` to `zs`.
+
+With an order in which two different elements are each at most the other, there can be two answers: [Exercise 7 of the exercise page](l13_exercises_insertion_sort.qmd#exercise-7-advanced).
+
+## Common errors {#common-errors}
+
+**The arguments of `swap` are given in the order of the list on the left.** To prove `[8, 5].Perm [5, 8]`, the list on the left starts with 8 and 5. This block will fail:
+
+```{.lean .fails}
+theorem wrong_order : [8, 5].Perm [5, 8] :=
+  List.Perm.swap 8 5 []
+```
+
+~~~text
+Type mismatch
+  List.Perm.swap 8 5 []
+has type
+  [5, 8].Perm [8, 5]
+but is expected to have type
+  [8, 5].Perm [5, 8]
+~~~
+
+*Why it is wrong:* Lean prints the statement that the term proves, and it has the two lists the other way round. *Correction:* name the first two elements of the list on the right: `List.Perm.swap 5 8 []`, the `h1` of `two_steps`.
+
+**`by decide` is given a statement about every list.** This block will fail too:
+
+```{.lean .fails}
+theorem by_computing (xs : List Nat) : (isort xs).Perm xs := by decide
+```
+
+~~~text
+Expected type must not contain free variables
+  (isort xs).Perm xs
+
+Hint: Use the `+revert` option to automatically clean up and revert free variables
+~~~
+
+*Why it is wrong:* the "free variable" is `xs`, and there is no list to compute with. The option that the hint names does not help here: with it the block fails as well. *Correction:* `decide` is for given lists. A statement about every list asks for another proof, here an induction (lesson 14).
+
+## A frequent question {#a-frequent-question}
+
+**Why not state it with lesson 01's checks?** You can, and then the check is part of what the theorem says.
+
+`isOrdered (isort xs) = true` is a proposition too, and it can be stated for every `xs`. But whoever reads the theorem has to read the code of `isOrdered` to know what was proved: in [the lab of lesson 02](../u01_programs_proofs/l02_lab_lean_project.md#step-2-another-fact-fails) a wrong `isOrdered` hid a wrong function, `totals`. And a proof would have to follow that code, line by line.
+
+`Pairwise` and `Perm` are the library's, each given by a few rules, with facts already proved about them, such as the two that this page used, `List.Perm.length_eq` and `List.Perm.eq_of_pairwise`. The question of [lesson 10](../u01_programs_proofs/l10_concept_audit_repair.qmd#c3-statement) stays, "is the statement the one that you asked for?"; it is now a question about two short lines.
+
+## Exercises
+
+- The [lab](l13_lab_insertion_sort.md) is the first part of Lab 6. You read a failure, and you have four tasks: *what does it return?* (Exercise 1), *one element more* (Exercise 2), *the verdict, and a rule for a test* (Exercise 3) and *a sort that inserts once* (Exercise 4).
+- In the [exercises with solutions](l13_exercises_insertion_sort.qmd):
+    - *Define and trace* (Exercises 1 and 2), after section 1, but for parts (c) and (d) of Exercise 2, which wait for section 2: trace an insertion sort, and one from largest to smallest.
+    - *Ordered* (Exercise 3), after section 2: ordered, or not.
+    - *Permutations* (Exercise 4), after section 3: permutations from the rules.
+    - *A goal for each branch* (Exercise 5), after section 4: a fact about every insertion.
+    - *Judge a specification* (Exercises 6 and 7), after section 5 and **To read later**: which wrong function gets through, and an order by aisle.
+
+## Summary
+
+| Concept | When | Call / formula |
+|------------------|--------------------------------------|----------------------------------------|
+| **Insertion sort** | two functions: `ins x ys` puts `x` before the first element of `ys` that is not smaller than it, or at the end when there is none; `isort` sorts the rest and then inserts the first element; both recursions are structural, so `rfl` and `decide` compute them on given lists | `ins x (isort xs)` |
+| **A statement about every list** | a check answers for the list that it is given; a proposition can say the same of every list, and is then proved, not run; for given lists, `by decide` computes whether a list is ordered and whether one is a permutation of another | `by decide` |
+| **Ordered, as a proposition** | each element is at most every later one; Lean prints the statement as `List.Pairwise (fun x1 x2 => x1 ≤ x2) xs` | `xs.Pairwise (· ≤ ·)` |
+| **The rules of `Pairwise`** | `[]` is ordered; `a :: l` is ordered when `a` is at most every element of `l`, and `l` is ordered | `List.Pairwise.nil`, `List.Pairwise.cons` |
+| **A permutation, as a proposition** | `ys` is a permutation of `xs`: the same values, each the same number of times; two such lists have the same length | `xs.Perm ys`, `List.Perm.length_eq` |
+| **The rules of `Perm`** | a list with itself; the first two elements exchanged; the same element in front of both lists; one permutation after another | `List.Perm.refl`, `swap`, `cons`, `trans` |
+| **`split`** | the goal has an `if`: two goals, one for each branch, with the condition at hand in the first and its negation in the second, neither with a name; `omega` does not go into an `if` that gives a natural number | `split` |
+| **The two statements** | to sort, for every list `xs`: the result is ordered, and it is a permutation of the input; a wrong function can meet either one alone; two lists of numbers that are ordered and permutations of the same list are equal | `(f xs).Pairwise (· ≤ ·)`, `(f xs).Perm xs` |
+
+## Key points
+
+- Insertion sort is two functions. `ins x ys` puts `x` before the first element of `ys` that is not smaller than it, or at the end. `isort` sorts the rest of the list and then inserts the first element. Both are structural, so `rfl` and `decide` compute them on given lists.
+- `xs.Pairwise (· ≤ ·)` says that `xs` is ordered: each element is at most every later one. It has two rules: `[]` is ordered, and `a :: l` is ordered when `a` is at most every element of `l` and `l` is ordered. For a given list, `by decide` computes it.
+- `xs.Perm ys` says that `ys` has the values of `xs`, each the same number of times. A proof of it is built from `swap`, the first two elements exchanged; `cons`, the same element in front of both lists; `trans`, one permutation after another; and `refl`, a list with itself.
+- When the goal has an `if`, `split` leaves a goal for each branch, with the condition at hand in the first and its negation in the second. `omega` does not go into an `if` that gives a natural number.
+- To sort is two statements about every list: the result is ordered, and it is a permutation of the input. A wrong function can meet either one alone, so state both. Two lists of numbers that are ordered and permutations of the same list are equal: the two statements leave one answer.
+
+## Where to go deeper
+
+Both are optional: what the lab and the exercises need is on this page.
+
+- **To read how a proposition is defined by rules:** *Theorem Proving in Lean 4*, chapter 7, [Inductive Types](https://lean-lang.org/theorem_proving_in_lean4/Inductive-Types/), in its section "Inductively Defined Propositions".
+- **To look up what the library has about lists:** the reference of Lean 4.37.1, [Linked Lists](https://lean-lang.org/doc/reference/4.37.1/Basic-Types/Linked-Lists/), which has `List.Pairwise`, `List.Perm` and `List.isPerm`.

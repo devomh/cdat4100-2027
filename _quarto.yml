@@ -46,6 +46,7 @@ format:
       - assets/guided-exercise.lua
       - assets/math-nowrap.lua
       - assets/dot-size.lua
+      - assets/code-nowrap.lua        # this course only: a short inline code span is not cut in two (decision 0098)
       - path: assets/figure-alt.lua     # REQUIRED: a diagram's long description on its figure (decision 0091)
         at: post-render
       - path: assets/text-version.lua   # REQUIRED: each page's text version, <page>.md (decision 0090)
