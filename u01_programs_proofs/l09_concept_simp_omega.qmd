@@ -1,0 +1,525 @@
+---
+title: "simp, omega and the Missing Lemma"
+unit: "I"
+lesson: 9
+type: concept
+tags: [Lean 4, simp, simp only, omega, linear arithmetic, counterexample, lemma]
+difficulty: introductory
+duration: "55 mins"
+lean-project: l09_lab_simp_omega
+---
+
+## Learning objectives
+
+By the end of this lesson you will be able to:
+
+- **Simplify** a goal with `simp`: (a) predict what it leaves; (b) give it, in brackets, the names that it lacks. *(Apply)*
+- **Inspect** what `simp` did: (a) follow its trace, one rewrite after another; (b) name the facts that it used, with `simp?`, and write them in a `simp only`. *(Analyze)*
+- **Use** `omega` for linear arithmetic: (a) decide whether it can close a goal as the goal stands; (b) bring a goal to that form with `simp only`, and close it. *(Apply)*
+- **Diagnose** a refusal of `omega`: (a) say what its "possible counterexample" supposes; (b) decide whether the claim is false as it stands or a fact is missing, and choose the repair: a hypothesis, another conclusion, a lemma. *(Analyze)*
+- **Supply** a missing lemma: (a) state it from what `omega` supposes; (b) prove it, and put it at hand. *(Apply)*
+
+> **Where this sits:** [Lesson 08](l08_concept_append_induction.qmd) proved claims about lists of any length, by cases and by induction, and wrote every small step. This lesson leaves the routine steps to two tactics, and asks what to do when they stop. Lesson 10 asks what a finished proof rests on.
+
+> **Practice:** [Lab 4, first half](l09_lab_simp_omega.md) · [Exercises with solutions](l09_exercises_simp_omega.qmd)
+
+> **Before, during and after the class.** Before the class, run `git pull` in the clone that you made in lesson 01. The class goes through sections 1 to 3, and then the lab up to its Exercise 1. The rest is for later: **To read later**,
+> the common errors, the frequent question, the lab's Exercises 2 to 4 and the exercise page.
+
+## Why this matters {#why-this-matters}
+
+**A friend's order, with every price doubled, still fits a budget. Does the order itself fit it? You answer at once. Lean has a tactic for inequalities between numbers, `omega`. Asked this, it refuses, and speaks of a "possible counterexample". Is the claim false? Is the tactic broken? Or do you know something that it does not? Write down one sentence that you would tell it.**
+
+Keep your sentence: section 3 has the refusal, and the sentence that ends it.
+
+In lesson 08's [lab](l08_lab_append_induction.md) you proved what two joined orders cost with many small rewrites, most of them routine. Lean can do many small steps like those for you. Section 1 has a tactic that rewrites, `simp`, and section 2 one that does arithmetic, `omega`. When one of them stops, you have to know what it lacks. That is section 3.
+
+## 1. simp, and what it did
+
+### Many rewrites in one word {#c1-simp}
+
+First, a place to run the code of this page. The `git pull` brought the folder `l09_lab_simp_omega`. In that folder make a new `Scratch.lean`, with this first line:
+
+```lean
+import Coupons
+```
+
+As before, run it with `lake lean Scratch.lean`. The module `Coupons` has functions that you know from earlier lessons, `total`, `firstN` and `doubles`.
+
+Now take two orders, `xs` and `ys`, with an empty one after the first and another before the second. Joined, they are `xs ++ ys`. With `rw` you would name two facts, `List.append_nil` and `List.nil_append`. The tactic `simp` finds them by itself. The library has **marked** many of its facts for `simp`, and `simp` rewrites the goal with them, each from left to right, again and again, until none applies.
+
+The line `set_option ... in` in front asks Lean to show the **trace** of `simp`: its rewrites, in order.
+
+```lean
+set_option trace.Meta.Tactic.simp.rewrite true in
+theorem empties_out (xs ys : List Nat) :
+    (xs ++ []) ++ ([] ++ ys) = xs ++ ys := by
+  simp
+```
+
+~~~text
+[Meta.Tactic.simp.rewrite] List.append_nil:1000:
+      xs ++ []
+    ==>
+      xs
+[Meta.Tactic.simp.rewrite] List.nil_append:1000:
+      [] ++ ys
+    ==>
+      ys
+[Meta.Tactic.simp.rewrite] eq_self:1000:
+      xs ++ ys = xs ++ ys
+    ==>
+      True
+~~~
+
+Read it from the top. There are three rewrites. Each one gives the fact, then the piece of the goal that it replaced, and after `==>` what took its place. The number after a name is a priority: skip it. By hand, the goal after each rewrite is:
+
+| Rewrite | Fact | The goal after it |
+|---|---------|----------------|
+| 1 | `List.append_nil` | `xs ++ ([] ++ ys) = xs ++ ys` |
+| 2 | `List.nil_append` | `xs ++ ys = xs ++ ys` |
+| 3 | `eq_self` | `True` |
+
+The third fact, `eq_self`, turns an equality `a = a` into `True`, the proposition that is always proved. When the goal comes down to `True`, `simp` closes it. If it does not come down to `True`, what is left stays open, and you go on from there.
+
+You traced calls in lesson 02. That trace had one call after another. This one has one rewrite after another.
+
+### What simp does not know {#c1-names}
+
+`total ([x] ++ []) = x` says that an order with one product, joined with an empty one, costs the price of that product. Try `simp` alone. It will fail:
+
+```{.lean .fails}
+theorem one_stops (x : Nat) : total ([x] ++ []) = x := by
+  simp
+```
+
+~~~text
+unsolved goals
+x : Nat
+⊢ total [x] = x
+~~~
+
+It did something: `++ []` is gone, taken away with a fact of the library. It left `total [x] = x`. Look in what is left for the name that is missing. The goal speaks of `total`, and `total` is yours, not the library's. `simp` does not use your functions, your facts or your hypotheses until you name them, **in brackets**.
+
+With `simp [total]`, it may rewrite with each case of the definition of `total`, and the goal is closed. The proof is in the next part.
+
+A proved fact goes in the brackets too, such as `total_next`, and so does a hypothesis, such as `h` or `ih`. With several names, put commas between them: `simp [total, h]`.
+
+If no fact applies at all, Lean says that "`simp` made no progress". That does not say whether the goal is true. `simp` alone says it of `total [x] = x`, which is true.
+
+### Ask it what it used {#c1-only}
+
+`simp` in a proof does not say which facts it used. Put a question mark after it and it does: `simp?` does what `simp` does, and prints those facts.
+
+```lean
+theorem one_price (x : Nat) : total ([x] ++ []) = x := by
+  simp? [total]
+```
+
+~~~text
+Try this:
+  [apply] simp only [List.append_nil, total, Nat.add_zero]
+~~~
+
+Three names. By hand, they take the left side of the goal down to `x`:
+
+| Fact | The left side after it |
+|---------|----------------|
+| (the start) | `total ([x] ++ [])` |
+| `List.append_nil` | `total [x]` |
+| `total`, its case `x :: xs` | `x + total []` |
+| `total`, its case `[]` | `x + 0` |
+| `Nat.add_zero` | `x` |
+
+So `total` serves twice, once for each of its cases.
+
+Copy what follows `[apply]` in the place of `simp? [total]`, and the proof says what it used. `simp only` rewrites with the facts that you name, and with no other marked fact about lists or functions. (It still computes with plain numbers, and it closes `a = a`.) So you know which goal it leaves. When another step follows, this course writes `simp only`.
+
+## 2. omega, and what it sees
+
+### Arithmetic, done for you {#c2-omega}
+
+An order of `n` dollars and another of `m` dollars fit together in a budget of `k`. The second one costs 3 dollars or more. Then the first one alone leaves room: `n < k`. No fact about lists is needed, only arithmetic, and `omega` does it:
+
+```lean
+theorem room_left (n m k : Nat) (h1 : n + m ≤ k) (h2 : 3 ≤ m) : n < k := by
+  omega
+```
+
+It read `h1` and `h2` by itself, with no name in brackets. `omega` uses each hypothesis at hand that is about whole numbers, in the form that follows.
+
+That form is called **linear arithmetic**: whole numbers built with `+`, `-` and a product by a plain number, such as `2 * n`, and compared with `=`, `≠`, `≤` or `<`. `omega` also takes `¬`, `∧`, `∨` and `→` with such statements.
+
+How does it know? It supposes that the goal is false, adds that to the hypotheses, and looks for a contradiction. You can do this one by hand:
+
+1. Suppose that `n < k` is false. Then `k ≤ n`.
+2. With `h1`, `n + m ≤ k` and `k ≤ n`. So `n + m ≤ n`, and `m ≤ 0`.
+3. But `h2` says `3 ≤ m`. So `3 ≤ 0`, a contradiction.
+
+The goal cannot be false, and `omega` closes it.
+
+### A call is an unknown {#c2-unknown}
+
+A product of `x` dollars and an order `xs` cost at most 10 together. So the order with that product in front, `x :: xs`, costs at most 10. It is what `total` says, and yet `omega` refuses this one:
+
+```{.lean .fails}
+theorem next_stops (x : Nat) (xs : List Nat) (h : x + total xs ≤ 10) :
+    total (x :: xs) ≤ 10 := by
+  omega
+```
+
+~~~text
+omega could not prove the goal:
+a possible counterexample may satisfy the constraints
+  c ≥ 11
+  b ≥ 0
+  a ≥ 0
+  a + b ≤ 10
+where
+ a := ↑x
+ b := ↑(total xs)
+ c := ↑(total (x :: xs))
+~~~
+
+For now read only the lines after `where`, and skip the arrow `↑`: section 3 explains it, and reads the lines above. After `where` there are three numbers, `x`, `total xs` and `total (x :: xs)`. For `omega` each of them is an **unknown**. It knows that `total xs` is 0 or more, and what the hypotheses say of it, but not how it is computed. It does not look inside `total`. So it does not know that the third number is the sum of the other two.
+
+You can tell it. The list in `total (x :: xs)` has a known shape, so a case of `total` applies, and `simp only [total]` takes the call apart:
+
+```{.lean .goals}
+theorem next_fits (x : Nat) (xs : List Nat) (h : x + total xs ≤ 10) :
+    total (x :: xs) ≤ 10 := by
+  simp only [total]
+  omega
+```
+
+~~~text
+after line 2:
+x : Nat
+xs : List Nat
+h : x + total xs ≤ 10
+⊢ total (x :: xs) ≤ 10
+
+after line 3:
+x : Nat
+xs : List Nat
+h : x + total xs ≤ 10
+⊢ x + total xs ≤ 10
+
+after line 4:
+no goals
+~~~
+
+After line 3 the goal has the same unknowns as `h`, `x` and `total xs`, and `omega` closes it.
+
+So before you call `omega`, look at each piece of the goal and ask what it is for `omega`:
+
+| Piece | For `omega` |
+|--------|----------------|
+| `2 * n + 1` | arithmetic |
+| `n - m` | arithmetic: it knows that this is 0 when `m` is larger |
+| `total xs` | an unknown |
+| `total (x :: xs)` | another unknown |
+| `n * m` | a product of two variables: an unknown |
+| `m * n` | another one: it does not know that the two are equal |
+
+The same expression, written twice, is the same unknown.
+
+::: {.callout-tip}
+Take apart first, with `simp only`, the calls whose list has a known shape. Then let `omega` do the arithmetic with the unknowns that are left.
+:::
+
+## 3. When omega refuses
+
+### Read the refusal {#c3-message}
+
+In [Exercise 6 of L06](l06_exercises_negation_disjunction.qmd#exercise-6-intermediate) you met this claim: take `m` from `n`, add it back, and you have `n` again. Ask `omega`. It will refuse:
+
+```{.lean .fails}
+theorem and_back (n m : Nat) : n - m + m = n := by
+  omega
+```
+
+~~~text
+omega could not prove the goal:
+a possible counterexample may satisfy the constraints
+  b ≥ 0
+  a ≥ 0
+  a - b ≥ 1
+where
+ a := ↑m
+ b := ↑n
+~~~
+
+`omega` supposed that the goal is false, and found no contradiction. So it shows a **possible counterexample**: a possibility that it could not exclude. Read it from below.
+
+- **After `where`,** letters for the unknowns: `a` is `m`, and `b` is `n`. The arrow marks a natural number read as an integer.
+- **Above `where`,** what those letters satisfy. The first two lines say that each is 0 or more, which `omega` knows of any natural number. The third, `a - b ≥ 1`, says that `m` is greater than `n`.
+
+Because of the arrow, the `-` in the lines above `where` is ordinary subtraction, which may go below 0. In the next message, `a - c ≤ -1` says that `a` is less than `c`. It is not the `n - m` of the claim, which stops at 0.
+
+Now ask: **can this happen?** Here it can. Take lesson 06's numbers, 2 for `n` and 5 for `m`. Then `2 - 5 + 5` is `0 + 5`, which is 5, not 2. The claim is false as it stands.
+
+What did the claim forget? That `m` is at most `n`. With that hypothesis, `omega` closes the goal:
+
+```lean
+theorem and_back_if (n m : Nat) (h : m ≤ n) : n - m + m = n := by
+  omega
+```
+
+It is another statement now, and it says when it holds.
+
+### A possibility that cannot happen {#c3-missing}
+
+Now the question from the start. The doubled order, `doubles xs`, fits the budget. Does `xs` fit it? `omega` will refuse this one too:
+
+```{.lean .fails}
+theorem fits_stops (xs : List Nat) (budget : Nat)
+    (h : total (doubles xs) ≤ budget) : total xs ≤ budget := by
+  omega
+```
+
+~~~text
+omega could not prove the goal:
+a possible counterexample may satisfy the constraints
+  c ≥ 0
+  b ≥ 0
+  a ≥ 0
+  a - b ≥ 0
+  a - c ≤ -1
+where
+ a := ↑budget
+ b := ↑(total (doubles xs))
+ c := ↑(total xs)
+~~~
+
+Read it from below again. `a` is the budget, `b` is what the doubled order costs, and `c` is what the order costs. The line `a - b ≥ 0` says that `b` is at most `a`: that is `h`. The line `a - c ≤ -1` says that `c` is greater than `a`: that is the goal, denied.
+
+For example, 10, 6 and 11 satisfy all five lines. That would be an order that costs 11, and whose double costs 6.
+
+Can this happen? Try an order that costs 11, `[4, 7]`. Doubled, it is `[8, 14]`, and it costs 22, not 6. Another order will not do it either: doubling does not make an order cheaper.
+
+You know that because you know what `doubles` does. `omega` does not. For it, `total xs` and `total (doubles xs)` are two unknowns, and nothing at hand connects them. The claim may well be true. What is missing is the reason why this possibility cannot happen.
+
+### Say it, prove it, use it {#c3-lemma}
+
+Say the reason in one sentence: **the doubled order costs twice the order.** That is the sentence that the start asked for. Compare it with yours.
+
+It is a fact about every list, so state it for every list, and prove it by induction:
+
+```{.lean .goals}
+theorem total_doubles (xs : List Nat) :
+    total (doubles xs) = 2 * total xs := by
+  induction xs with
+  | nil =>
+    simp [doubles, total]
+  | cons x xs ih =>
+    simp only [doubles, total]
+    omega
+```
+
+~~~text
+after line 2:
+xs : List Nat
+⊢ total (doubles xs) = 2 * total xs
+
+after line 3:
+xs : List Nat
+⊢ total (doubles xs) = 2 * total xs
+
+after line 4:
+case nil
+⊢ total (doubles []) = 2 * total []
+
+after line 5:
+no goals
+
+after line 6:
+case cons
+x : Nat
+xs : List Nat
+ih : total (doubles xs) = 2 * total xs
+⊢ total (doubles (x :: xs)) = 2 * total (x :: xs)
+
+after line 7:
+case cons
+x : Nat
+xs : List Nat
+ih : total (doubles xs) = 2 * total xs
+⊢ 2 * x + total (doubles xs) = 2 * (x + total xs)
+
+after line 8:
+no goals
+~~~
+
+- **The base case.** The list is `[]`, so both functions compute, and `simp` closes the goal.
+- **The recursive case.** Line 7 takes the calls apart. After it, the goal has `x` and the two unknowns of `ih`, `total (doubles xs)` and `total xs`. The rest is arithmetic, and `omega` uses `ih` by itself, as any other hypothesis.
+
+You proved this claim in [Exercise 6 of L08](l08_exercises_append_induction.qmd#exercise-6-advanced). There the recursive case took `unfold` and four rewrites.
+
+Now put the fact at hand, for this `xs`, with `have`. Then ask `omega` again:
+
+```lean
+theorem fits_half (xs : List Nat) (budget : Nat)
+    (h : total (doubles xs) ≤ budget) : total xs ≤ budget := by
+  have h2 := total_doubles xs
+  omega
+```
+
+`h2 : total (doubles xs) = 2 * total xs` is now at hand. In lesson 05, `have` gave the statement after a colon; without it, Lean takes the statement from the fact.
+
+This time `omega` closes the goal. `h2` says that `b` is twice `c`. So `c` is at most `b`, and `b` is at most `a`: the possibility is gone. The statement is the same as before, and only the proof has changed.
+
+A fact proved for use in another proof is called a **lemma**. `omega` does not go looking for lemmas. Proved above and not at hand, `total_doubles` does not count: without the line `have`, the refusal is the same.
+
+### What a refusal may mean {#c3-three}
+
+::: {.callout-important}
+A refusal of `omega` does not say that the claim is false. It shows a possibility, and you find out whether it can happen.
+:::
+
+| What you find | What it means | What you do |
+|------------------|----------------|--------------------|
+| An input that breaks the claim | the claim is false as it stands, such as `n - m + m = n` | add the hypothesis that you forgot, here `m ≤ n`, or change the conclusion, here to `n ≤ n - m + m`: **the statement changes** |
+| This possibility cannot happen, and you can say why | a fact is missing, as in the question from the start | put it at hand, as a lemma, and ask again: **the statement stays**, unless another possibility can happen |
+| A call, such as `total (x :: xs)` or `total (x :: xs ++ ys)`, can be taken apart, because its list has a known shape | `omega` does not know what the definition says of that call | take it apart with `simp only`, before you look for a lemma |
+
+For `total (x :: xs ++ ys)`, `simp only` needs two names, `List.cons_append` and `total`: the first brings `x` to the front of the joined list, and then a case of `total` applies.
+
+In the question from the start there is no call of the third kind. The calls are `total xs` and `total (doubles xs)`, and the shape of `xs` is not known. That is the second row.
+
+Two warnings:
+
+- **The message shows one possibility, not all of them.** With the lemma at hand, `omega` may show another one, and that one may happen. [Exercise 3 of the lab](l09_lab_simp_omega.md#exercise-3-one-possibility-and-then-another) has a case.
+- **Rarely, `omega` gives up on a true claim about plain numbers.** No goal of this lesson is one of those.
+
+## To read later {#to-read-later}
+
+**The first products of an order.** Lesson 08 proved that [the first product costs no more than the order](l08_concept_append_induction.qmd#c1-list). And the first `n` products, for any `n`? The claim now speaks of every list and of every number:
+
+```lean
+theorem first_le (xs : List Nat) : ∀ n, total (firstN n xs) ≤ total xs := by
+  induction xs with
+  | nil =>
+    intro n
+    cases n with
+    | zero =>
+      simp [firstN]
+    | succ n =>
+      simp [firstN]
+  | cons x xs ih =>
+    intro n
+    cases n with
+    | zero =>
+      simp [firstN, total]
+    | succ n =>
+      have h := ih n
+      simp only [firstN, total]
+      omega
+```
+
+The induction is on `xs`. In each branch, `cases n` gives the shape of the number, because `firstN` looks at the number and at the list.
+
+`intro n` waits until after `induction`, as in lesson 08. So the claim for the rest still has "for every `n`" in it, and `ih` holds for every number:
+
+```{.lean .norun}
+ih : ∀ (n : Nat), total (firstN n xs) ≤ total xs
+```
+
+Look at the last branch, where the number is `n + 1`.
+
+- **`have h := ih n`** gives the claim for the rest, and for the number `n`: `total (firstN n xs) ≤ total xs`.
+- **`simp only [firstN, total]`** takes the calls apart. The goal becomes `x + total (firstN n xs) ≤ x + total xs`.
+- **`omega`** closes it with `h`.
+
+Without the line `have`, `omega` refuses this goal, although `ih` is there. It does not use a hypothesis that begins with "for every". It needs the claim for one number, and you say which.
+
+Now `first_le` is a lemma for other proofs. If an order fits a budget, so do its first `n` products: with `first_le xs n` at hand, `omega` proves it.
+
+## Common errors {#common-errors}
+
+**`omega` for a goal about lists.** The goal is `xs ++ [] = xs`, and you call `omega`. It could not prove the goal, it says, and under that line: "No usable constraints found".
+
+- *Why:* the goal is an equality of lists, not of numbers. There is no arithmetic in it.
+- *Correction:* `simp` closes it, with a fact of the library.
+
+**A step too many.** This proof will fail at its last line:
+
+```{.lean .fails}
+theorem one_too_many (xs : List Nat) : total (xs ++ []) = total xs := by
+  simp
+  omega
+```
+
+~~~text
+No goals to be solved
+~~~
+
+- *Why:* `simp` had closed the goal, so no goal is left for `omega`.
+- *Correction:* take the last line out.
+
+**The lemma without its list.** In the proof of `fits_half` you write `have h2 := total_doubles`, and `omega` refuses with the same message as in [section 3](#c3-missing).
+
+- *Why:* without `xs`, `h2` says "for every list", and `omega` does not use a hypothesis of that form.
+- *Correction:* say which list: `have h2 := total_doubles xs`.
+
+## A frequent question {#a-frequent-question}
+
+**"If Lean does the steps, why did I learn `rw` and `induction`?"**
+
+Because neither `simp` nor `omega` goes by induction, and neither one tells you which lemma to state. That is your part. Take the lemma of section 3, with no induction. It will fail:
+
+```{.lean .fails}
+theorem no_induction (xs : List Nat) : total (doubles xs) = 2 * total xs := by
+  simp [doubles, total]
+```
+
+~~~text
+`simp` made no progress
+~~~
+
+`xs` has no known shape here, so no case of `doubles` or of `total` applies. `omega` alone is refused too: it has two unknowns and nothing that connects them.
+
+With `induction`, the shapes are known: `[]` in one branch, `x :: xs` in the other. Then each branch takes one or two short steps, and those are the ones that you leave to Lean.
+
+And `rw` is how you read a trace of `simp`: a fact, the piece that it replaces, and what takes its place.
+
+## Exercises
+
+- The [lab](l09_lab_simp_omega.md) is the first half of Lab 4, about a coupon. You read what `omega` could not exclude, and you have four tasks: *the sentence that is missing* (Exercise 1), *a dollar for each product, at most* (Exercise 2), *one possibility, and then another* (Exercise 3) and *a lemma that nobody proved* (Exercise 4).
+- In the [exercises with solutions](l09_exercises_simp_omega.qmd):
+    - *What simp does* (Exercises 1 and 2), after section 1: follow a trace, and find the name that is missing.
+    - *What omega sees* (Exercises 3 and 4): decide which goals are in its reach, after section 2, and read a refusal, after section 3.
+    - *Both in one proof* (Exercise 5): a proof of lesson 08, shorter.
+    - *Refused: why?* (Exercises 6 and 7): say what each of three refusals means, and state a lemma yourself.
+    - *In another place* (Exercise 8): three alarms at the ferry: decide what each one means.
+
+## Summary
+
+| Concept | When | Call / formula |
+|----------------|--------------------------------------------|----------------------------------------|
+| **`simp`** | rewrites the goal with facts that the library has marked for it, each from left to right, again and again, until none applies; it closes a goal that comes down to `True`, and leaves open what is left of any other | `simp` |
+| **Names in brackets** | `simp` does not use your functions, your facts or your hypotheses by itself: name them | `simp [total, h]` |
+| **The trace of `simp`** | lists its rewrites in order, each with the fact used, the piece of the goal that it replaced and what it put there | `set_option ... in` |
+| **`simp?` and `simp only`** | `simp?` does what `simp` does and prints the facts that it used; `simp only` rewrites with the facts that you name and with no other marked fact about lists or functions | `simp? [total]`, `simp only [total]` |
+| **`omega`, linear arithmetic** | proves goals about whole numbers built with `+`, `-`, a product by a plain number, `=`, `≠`, `≤` and `<`; it uses each hypothesis at hand of that kind | `omega` |
+| **How `omega` works** | supposes that the goal is false, adds that to the hypotheses, and looks for a contradiction | for `n < k`, it supposes `k ≤ n` |
+| **An unknown** | a call or a product of two variables: a number that is 0 or more, of which `omega` knows what the hypotheses say, but not how it is computed | `total xs`, `total (x :: xs)`, `n * m` |
+| **`simp only`, then `omega`** | the first takes apart the calls whose list has a known shape, and the second does the arithmetic with the unknowns that are left, and uses `ih` as any other hypothesis | `simp only [total]`, then `omega` |
+| **A possible counterexample** | a possibility that `omega` could not exclude, and there may be others; if some input breaks the claim, it is false as it stands; if no input can give what is shown, a fact is not at hand | conditions, then `where` and the unknowns |
+| **Lemma** | a fact proved for use in another proof; it says why the possibility cannot happen, and `have` puts it at hand | `have h2 := total_doubles xs` |
+
+## Key points
+
+- `simp` rewrites with the library's marked facts until none applies. It does not use your functions, facts or hypotheses until you name them in brackets. Look in what it leaves open for the name that is missing.
+- The trace of `simp` shows each rewrite: the fact, the piece that it replaced, and what it put there. `simp?` prints the facts used, ready to write as `simp only`.
+- `omega` does the arithmetic of `+`, `-`, products by a plain number, `=`, `≤` and `<`. A call such as `total xs` is an unknown for it. Take apart first, with `simp only`, the calls that can be, such as `total (x :: xs)`. If the goal and the hypotheses still speak of different unknowns, a fact must connect them.
+- A refusal of `omega` does not say that the claim is false. Read the possibility that it shows, and look for an input that breaks the claim. If there is one, the claim is false as it stands: add a hypothesis, or change the conclusion. If this possibility cannot happen, a fact is missing: put it at hand, and ask again.
+- The missing fact is the reason why the possibility cannot happen. State it for every list, prove it as a lemma, often by induction, and put it at hand with `have`. That does not change the statement of your theorem.
+
+## Where to go deeper
+
+All three are optional: what the lab and the exercises need is on this page.
+
+- **To see more of `simp`, with other kinds of goals:** *Theorem Proving in Lean 4*, [Tactics](https://lean-lang.org/theorem_proving_in_lean4/Tactics/), its section 5.7, "Using the Simplifier".
+- **To look up how `simp` works:** the reference of Lean 4.37.1, [The Simplifier](https://lean-lang.org/doc/reference/4.37.1/The-Simplifier/).
+- **To look up what `omega` accepts:** the same reference, [Tactic Reference](https://lean-lang.org/doc/reference/4.37.1/Tactic-Proofs/Tactic-Reference/), under "Decision Procedures".

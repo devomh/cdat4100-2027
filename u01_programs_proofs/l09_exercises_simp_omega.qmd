@@ -1,0 +1,727 @@
+---
+title: "simp, omega and the Missing Lemma: exercises"
+unit: "I"
+lesson: 9
+type: exercises
+tags: [simp, omega, lemma, traces, linear arithmetic]
+difficulty: introductory
+lean-project: l09_lab_simp_omega
+---
+
+# simp, omega and the Missing Lemma: exercises
+
+> **Concept page:** [simp, omega and the Missing Lemma](l09_concept_simp_omega.qmd). Read it first.
+
+Answer each exercise on paper first. Then run your answer: write it in `Scratch.lean`, in the lab's folder,
+`l09_lab_simp_omega`, and run `lake lean Scratch.lean` there. The
+[setup of the lab](l09_lab_simp_omega.md#get-the-project-and-build-it) says how to get the folder. The file starts with this line, once:
+
+```lean
+import Coupons
+```
+
+The module `Coupons` gives the functions of these exercises, `total`, `firstN` and `doubles`, and two facts of earlier lessons, `total_next` and
+`total_append`. When an exercise asks for a proof, write it in steps, with the tactics of lessons 05 to 09. The new ones are `simp`, `simp?` and
+`omega`.
+
+## What simp does
+
+#### Exercise 1 (Basic)
+
+**One rewrite after another.**
+
+`simp` proves this:
+
+```{.lean .norun}
+theorem ex1_b (xs : List Nat) : total ([] ++ (xs ++ [])) + 0 = total xs := by
+  simp
+```
+
+These are facts of the library that serve:
+
+- `List.append_nil`: `xs ++ [] = xs`;
+- `List.nil_append`: `[] ++ xs = xs`;
+- `Nat.add_zero`: `n + 0 = n`.
+
+**(a)** On paper: which rewrites will the trace show? Write the goal after each one.
+
+**(b)** Run it with the trace: put the line `set_option trace.Meta.Tactic.simp.rewrite true in` before the theorem. Is your order the one of `simp`?
+
+**(c)** Write a proof with `simp only`. Does it need `total`?
+
+::: {.solucion}
+**Answer:** in (a), the goal is `total ([] ++ xs) + 0 = total xs`, then `total xs + 0 = total xs`, then `total xs = total xs`, and then `True`; in (b),
+`simp` begins with the piece inside; in (c), `simp only [List.append_nil, List.nil_append, Nat.add_zero]`, with no `total`.
+
+**(a)** and **(b)** The proof, with its trace:
+
+```lean
+set_option trace.Meta.Tactic.simp.rewrite true in
+theorem ex1_b (xs : List Nat) : total ([] ++ (xs ++ [])) + 0 = total xs := by
+  simp
+```
+
+~~~text
+[Meta.Tactic.simp.rewrite] List.append_nil:1000:
+      xs ++ []
+    ==>
+      xs
+[Meta.Tactic.simp.rewrite] List.nil_append:1000:
+      [] ++ xs
+    ==>
+      xs
+[Meta.Tactic.simp.rewrite] Nat.add_zero:1000:
+      total xs + 0
+    ==>
+      total xs
+[Meta.Tactic.simp.rewrite] eq_self:1000:
+      total xs = total xs
+    ==>
+      True
+~~~
+
+Follow it from the top. Each rewrite changes one piece of the goal:
+
+| Fact | Piece | Goal after it |
+|---|---|---|
+| `List.append_nil` | `xs ++ []` | `total ([] ++ xs) + 0 = total xs` |
+| `List.nil_append` | `[] ++ xs` | `total xs + 0 = total xs` |
+| `Nat.add_zero` | `total xs + 0` | `total xs = total xs` |
+| `eq_self` | the whole goal | `True` |
+
+If you took `[] ++ ...` away first, your order is another one, and it reaches the same goal.
+
+**(c)** The trace gives the names. `simp?` prints them too, already in a `simp only`:
+
+```{.lean .norun}
+simp only [List.append_nil, List.nil_append, Nat.add_zero]
+```
+
+`total` is not among them. It is in the goal, but no rewrite of the trace uses a case of it: `xs` has no known shape. If you add it to the brackets, the
+proof still closes, and Lean warns that `total` is unused.
+
+The trace is explained in [section 1 of the concept page](l09_concept_simp_omega.qmd#c1-simp).
+:::
+
+#### Exercise 2 (Intermediate)
+
+**Which name is missing?**
+
+These three statements hold for every `x`, `y`, `xs` and `ys`, and `simp` alone proves none of them:
+
+**(1)** `firstN 1 (x :: xs) = [x]`
+
+**(2)** `total (xs ++ ys) = total xs`, with `h : ys = []` at hand
+
+**(3)** `total (firstN 2 (x :: y :: xs)) = x + y`
+
+**(a)** For each one, what goes in the brackets?
+
+**(b)** In (3), what does `simp [firstN]` leave? Write the goal before you run it.
+
+**(c)** Prove the three.
+
+::: {.solucion}
+**Answer:** in (a), `firstN` for (1), `h` for (2), and `firstN` and `total` for (3).
+
+`total [x, y] = x + y` is what (b) leaves. The proofs of (c):
+
+```lean
+theorem ex2_1 (x : Nat) (xs : List Nat) : firstN 1 (x :: xs) = [x] := by
+  simp [firstN]
+
+theorem ex2_2 (xs ys : List Nat) (h : ys = []) :
+    total (xs ++ ys) = total xs := by
+  simp [h]
+
+theorem ex2_3 (x y : Nat) (xs : List Nat) :
+    total (firstN 2 (x :: y :: xs)) = x + y := by
+  simp [firstN, total]
+```
+
+**(a)** In each case, `simp` alone says that it made no progress. It does not use your functions or your hypotheses until you name them.
+
+In (2), `h` puts `[]` in the place of `ys`. The goal then has `xs ++ []`, and `List.append_nil` applies by itself: the library has marked it.
+
+**(b)** `simp [firstN]` computes the list, `[x, y]`, and stops there: `total` was not named.
+:::
+
+::: {.error-comun}
+**Incorrect:** in (2), "`simp [total]`, because `total` is in the goal."
+
+`simp` makes no progress with it. `total` has a case for `[]` and a case for `x :: xs`, and `xs ++ ys` has neither shape as it stands. What is missing is what you know
+of `ys`, and that is `h`. `omega` reads the hypotheses about numbers by itself; `simp` waits for the name.
+
+**Correct:** `simp [h]`.
+:::
+
+## What omega sees
+
+#### Exercise 3 (Intermediate)
+
+**In reach, or not.**
+
+These five are true, for every `n`, `m`, `xs` and `ys`:
+
+**(1)** if `2 * n + 1 ≤ m`, then `n < m`
+
+**(2)** `n * m = m * n`
+
+**(3)** `n / 2 + n / 2 ≤ n`
+
+**(4)** `(xs ++ ys).length = (ys ++ xs).length`
+
+**(5)** if `total xs = 0`, then `total xs + total xs = 0`
+
+In (3), `n / 2` is half of `n`, rounded down; `omega` knows division by a plain number.
+
+**(a)** Which ones does `omega` close as they stand? For the others, name the unknowns.
+
+**(b)** Prove the five. The library has `Nat.mul_comm n m`, which states `n * m = m * n`, and `List.length_append`, the length of two lists joined.
+
+::: {.solucion}
+**Answer:** (1) in reach, (2) not as it stands, (3) in reach, (4) not as it stands, (5) in reach. The proofs of (b):
+
+```lean
+theorem ex3_1 (n m : Nat) (h : 2 * n + 1 ≤ m) : n < m := by
+  omega
+
+theorem ex3_2 (n m : Nat) : n * m = m * n := by
+  exact Nat.mul_comm n m
+
+theorem ex3_3 (n : Nat) : n / 2 + n / 2 ≤ n := by
+  omega
+
+theorem ex3_4 (xs ys : List Nat) :
+    (xs ++ ys).length = (ys ++ xs).length := by
+  simp only [List.length_append]
+  omega
+
+theorem ex3_5 (xs : List Nat) (h : total xs = 0) :
+    total xs + total xs = 0 := by
+  omega
+```
+
+- **(1) and (3)** have only variables, sums, comparisons, and a product or a division by a plain number.
+- **(2)** The unknowns are `n * m` and `m * n`. For `omega` they are two numbers with no relation between them. The library's fact is the whole proof.
+- **(4)** The unknowns are the two lengths, `(xs ++ ys).length` and `(ys ++ xs).length`. After `simp only [List.length_append]` they are `xs.length` and `ys.length`, on
+  both sides, and the goal is a sum in two orders.
+- **(5)** `total xs` is one unknown, the same one in the hypothesis and in the goal. If a number is 0, its double is 0: nothing has to be known of `total`.
+:::
+
+::: {.error-comun}
+**Incorrect:** "(5) is out of reach, since it has a call. (2) is in reach, since it is only arithmetic."
+
+A call does not stop `omega`: it counts as an unknown, and the question is whether the claim follows for any number in its place. A product of two variables is
+an unknown too, so in (2) the arithmetic is out of its sight.
+
+**Correct:** put a letter in the place of each unknown. (5) becomes "if $t = 0$, then $t + t = 0$", which is true. (2) becomes "$a = b$", with
+nothing known of $a$ and $b$, and that is false for some numbers.
+:::
+
+#### Exercise 4 (Intermediate)
+
+**Below the budget.**
+
+A price is at most the budget, and it is cut. Is it now below the budget? This proof fails:
+
+```{.lean .fails}
+theorem ex4_a (price cut budget : Nat) (h : price ≤ budget) :
+    price - cut < budget := by
+  omega
+```
+
+~~~text
+omega could not prove the goal:
+a possible counterexample may satisfy the constraints
+  c ≥ 0
+  b ≥ 0
+  b ≥ 0
+  b + c ≥ 0
+  a ≥ 0
+  a - b ≤ 0
+  a - b - c ≥ 0
+where
+ a := ↑budget
+ b := ↑(price - cut)
+ c := ↑cut
+~~~
+
+**(a)** What are `a`, `b` and `c`? What do the last two constraints say of `c`?
+
+**(b)** With a budget of 10, give a price and a cut that break the claim.
+
+**(c)** Add the hypothesis about the cut that excludes them, and run `omega` again. Is it enough?
+
+**(d)** Give two true versions, one with more hypotheses and one with another conclusion.
+
+::: {.solucion}
+**Answer:** in (a), `a` is the budget, `b` is the price after the cut and `c` is the cut, which has to be 0; in (b), a price of 10 and a cut of 0; in (c),
+`0 < cut` is not enough; in (d), add `0 < cut` and `0 < budget`, or conclude `price - cut ≤ budget`.
+
+**(a)** Here a subtraction, `price - cut`, has a letter too. It is not an unknown like `total xs`: `omega` knows that it is the price less the cut, or 0 when the cut is
+larger.
+
+`a - b ≤ 0` says that `b` is at least `a`. `a - b - c ≥ 0` says that `b` and `c` together are at most `a`. The first line, `c ≥ 0`, says that `c` is 0 or more. So `c` is 0, and
+`b` is `a`.
+
+**(b)** A price of 10 and a cut of 0. By (a), nothing is cut, and what is left is the budget, 10. So the price is 10 too: with this budget it is the only pair. The claim says that
+10 is below 10, and it is not.
+
+**(c)** The hypothesis is `0 < cut`. This proof fails too:
+
+```{.lean .fails}
+theorem ex4_c (price cut budget : Nat) (h : price ≤ budget)
+    (h1 : 0 < cut) : price - cut < budget := by
+  omega
+```
+
+~~~text
+omega could not prove the goal:
+a possible counterexample may satisfy the constraints
+  c ≥ 1
+  b ≥ 0
+  b - c ≤ -1
+  a ≥ 0
+  a - b ≥ 0
+  a ≤ 0
+where
+ a := ↑budget
+ b := ↑price
+ c := ↑cut
+~~~
+
+The letters have moved: `b` is the price now, before the cut. So read the lines after `where` in each message.
+
+The last constraint, `a ≤ 0`, says that the budget is 0. The one above it, `a - b ≥ 0`, says that the price is at most the budget, so it is 0 too. This can happen,
+with any cut: no number is below 0.
+
+**(d)** The two versions:
+
+```lean
+theorem ex4_d1 (price cut budget : Nat) (h : price ≤ budget)
+    (h1 : 0 < cut) (h2 : 0 < budget) : price - cut < budget := by
+  omega
+
+theorem ex4_d2 (price cut budget : Nat) (h : price ≤ budget) :
+    price - cut ≤ budget := by
+  omega
+```
+
+The first one keeps the conclusion and asks for two hypotheses more. The second one needs neither of them.
+:::
+
+::: {.error-comun}
+**Incorrect:** "`0 < cut` excludes the possibility in the message, so the claim is repaired."
+
+It excludes the first possibility, and `omega` found another one, with a budget of 0. A message shows one possibility, and there may be more.
+
+**Correct:** after each repair, run `omega` again, and read the new message from below: first what each letter stands for, then the constraints.
+:::
+
+## Both in one proof
+
+#### Exercise 5 (Intermediate)
+
+**Lesson 08's proof, shorter.**
+
+In lesson 08's lab you proved this, for all lists `xs` and `ys`, with many small rewrites:
+
+```{.lean .norun}
+total (xs ++ ys) = total xs + total ys
+```
+
+**(a)** Prove it by induction, with `simp`, `simp only` and `omega`. The module has this fact already, with the name `total_append`: do not use it.
+
+**(b)** In the recursive case, the old steps were `rw` with `List.cons_append`, `total_next` twice, `Nat.add_assoc` and `ih`. Which of them does `simp only` do now, and
+which does `omega`?
+
+::: {.solucion}
+**Answer:** in (b), `simp only` does the first three, with `total` in the place of `total_next`, and `omega` does `Nat.add_assoc` and `ih`. The proof of (a):
+
+```{.lean .goals}
+theorem ex5_a (xs ys : List Nat) :
+    total (xs ++ ys) = total xs + total ys := by
+  induction xs with
+  | nil =>
+    simp [total]
+  | cons x xs ih =>
+    simp only [List.cons_append, total]
+    omega
+```
+
+~~~text
+after line 2:
+xs ys : List Nat
+⊢ total (xs ++ ys) = total xs + total ys
+
+after line 3:
+xs ys : List Nat
+⊢ total (xs ++ ys) = total xs + total ys
+
+after line 4:
+case nil
+ys : List Nat
+⊢ total ([] ++ ys) = total [] + total ys
+
+after line 5:
+no goals
+
+after line 6:
+case cons
+ys : List Nat
+x : Nat
+xs : List Nat
+ih : total (xs ++ ys) = total xs + total ys
+⊢ total (x :: xs ++ ys) = total (x :: xs) + total ys
+
+after line 7:
+case cons
+ys : List Nat
+x : Nat
+xs : List Nat
+ih : total (xs ++ ys) = total xs + total ys
+⊢ x + total (xs ++ ys) = x + total xs + total ys
+
+after line 8:
+no goals
+~~~
+
+**The base case.** `simp [total]` needs the name `total` for `total []`, which is 0. The other facts are marked in the library.
+
+**The recursive case.** Compare the goal after line 7 with `ih`. The goal has the three unknowns of `ih`, `total (xs ++ ys)`, `total xs` and `total ys`, and one more, `x`. With
+`ih`, the claim is a sum of numbers, and `omega` closes it.
+
+**(b)** `List.cons_append` puts `x` in front of `xs ++ ys`, and `total` takes apart the two calls that start with `x`. The other two old steps are arithmetic:
+`Nat.add_assoc` moves the parentheses of a sum, and `ih` is a hypothesis about numbers. `omega` uses it without being told.
+:::
+
+::: {.error-comun}
+**Incorrect:** "`simp [total_append]` proves it in one line."
+
+Lean accepts that line, and the exercise is not done: `total_append` is the fact to prove, already proved by the old steps. A fact is not a reason for itself.
+
+**Correct:** prove it from the definition of `total` and from `ih`, which speaks of the rest only.
+:::
+
+## Refused: why?
+
+#### Exercise 6 (Advanced)
+
+**Three refusals.**
+
+`omega` refuses each of these. `doubles xs` is the order `xs` with each price doubled.
+
+**Claim (1).** Two orders joined fit the budget. Does the first one fit alone?
+
+```{.lean .fails}
+theorem refused1 (xs ys : List Nat) (budget : Nat)
+    (h : total (xs ++ ys) ≤ budget) : total xs ≤ budget := by
+  omega
+```
+
+~~~text
+omega could not prove the goal:
+a possible counterexample may satisfy the constraints
+  c ≥ 0
+  b ≥ 0
+  a ≥ 0
+  a - b ≥ 0
+  a - c ≤ -1
+where
+ a := ↑budget
+ b := ↑(total (xs ++ ys))
+ c := ↑(total xs)
+~~~
+
+**Claim (2).** An order fits the budget. Does its double fit?
+
+```{.lean .fails}
+theorem refused2 (xs : List Nat) (budget : Nat)
+    (h : total xs ≤ budget) : total (doubles xs) ≤ budget := by
+  omega
+```
+
+~~~text
+omega could not prove the goal:
+a possible counterexample may satisfy the constraints
+  c ≥ 0
+  b ≥ 0
+  a ≥ 0
+  a - b ≥ 0
+  a - c ≤ -1
+where
+ a := ↑budget
+ b := ↑(total xs)
+ c := ↑(total (doubles xs))
+~~~
+
+**Claim (3).** Two orders cost the same after their first products. Do they cost the same?
+
+```{.lean .fails}
+theorem refused3 (x y : Nat) (xs ys : List Nat)
+    (h : total xs = total ys) : total (x :: xs) = total (y :: ys) := by
+  simp only [total]
+  omega
+```
+
+~~~text
+omega could not prove the goal:
+a possible counterexample may satisfy the constraints
+  c ≥ 0
+  b ≥ 0
+  b - c ≥ 1
+  a ≥ 0
+where
+ a := ↑(total ys)
+ b := ↑y
+ c := ↑x
+~~~
+
+**(a)** For each one: can the possibility happen? If it can, the claim is false as it stands: give the orders. If it cannot, a fact is missing: say which one, and whether it is
+proved already.
+
+**(b)** Repair (1), with its statement as it is, and (3), with one more hypothesis.
+
+**(c)** In (2), which multiple of the budget is enough?
+
+::: {.solucion}
+**Answer:** (1) cannot happen: a fact is missing, (2) can happen: false as it stands, repaired here by another conclusion, (3) can happen: false as it stands, repaired here by
+a hypothesis. In (c), twice the budget.
+
+**(1)** The message supposes that the two orders joined fit the budget and that the first one alone does not. That cannot happen, since the total of both is the sum of the
+two totals. `omega` does not know it: `total (xs ++ ys)` and `total xs` are two unknowns. The missing fact is `total_append`, and the module has it, proved. `have` puts it at
+hand.
+
+**(2)** The message supposes that the order fits and that its double does not. That can happen: `[7]`, with a budget of 10, costs 7, and doubled it costs 14. The claim is false as it
+stands, so no lemma helps. Another conclusion does. The double costs twice the order (`total_doubles`, in
+[section 3 of the concept page](l09_concept_simp_omega.qmd#c3-lemma)), so it costs at most twice the budget: `total (doubles xs) ≤ 2 * budget`.
+
+That answers **(c)**. The budget itself is not enough: with `[7]` and a budget of 7, the order fits, and its double, 14, does not.
+
+**(3)** The message supposes that `x` is below `y`. That can happen: take `[1]` and `[2]`, with `xs` and `ys` empty. The rests cost the same, 0, and the orders cost 1 and 2. The
+hypothesis `x = y` excludes it.
+
+The repairs of (1) and (3):
+
+```lean
+theorem repaired1 (xs ys : List Nat) (budget : Nat)
+    (h : total (xs ++ ys) ≤ budget) : total xs ≤ budget := by
+  have h2 := total_append xs ys
+  omega
+
+theorem repaired3 (x y : Nat) (xs ys : List Nat)
+    (h : total xs = total ys) (h2 : x = y) :
+    total (x :: xs) = total (y :: ys) := by
+  simp only [total]
+  omega
+```
+
+:::
+
+::: {.error-comun}
+**Incorrect:** "`omega` refused (1) and (2) with the same constraints, so each one needs a new lemma, proved by induction."
+
+The constraints are the same, letter by letter. What differs is what the letters stand for, and only that says whether the possibility can happen. In (2) it can, and a lemma
+that excluded it would be false. In (1) it cannot, but the fact is proved already, and a new induction would repeat lesson 08's work.
+
+**Correct:** first look for an input that does what the message supposes. Only if there is none, look for the fact, and first among those already proved.
+:::
+
+#### Exercise 7 (Advanced)
+
+**State it yourself.**
+
+A shop wraps each product of an order, for one dollar more. `wrap` gives the new prices:
+
+```lean
+/-- Each price, and one dollar to wrap the product. -/
+def wrap : List Nat → List Nat
+  | [] => []
+  | x :: xs => (x + 1) :: wrap xs
+```
+
+The claim, `wrap_fits`: if `total (wrap xs) ≤ budget`, then `xs.length ≤ budget`.
+
+**(a)** Run `omega` on it. What does it suppose? Why can that not happen?
+
+**(b)** State the lemma, `total_wrap`, and prove it. The library's `List.length_cons` says that `(x :: xs).length` is `xs.length + 1`.
+
+**(c)** Prove the claim.
+
+**(d)** A classmate's lemma is `xs.length ≤ total (wrap xs)`. Does it serve? Which of the two lemmas says more?
+
+::: {.solucion}
+**Answer:** in (a), an order that fits the budget, wrapped, and has more products than the budget has dollars; in (b), `total (wrap xs) = total xs + xs.length`; in (d), it serves, and
+the equality says more. The proofs of (b) and (c):
+
+```{.lean .goals}
+theorem total_wrap (xs : List Nat) :
+    total (wrap xs) = total xs + xs.length := by
+  induction xs with
+  | nil =>
+    simp [wrap, total]
+  | cons x xs ih =>
+    simp only [wrap, total, List.length_cons]
+    omega
+
+theorem wrap_fits (xs : List Nat) (budget : Nat)
+    (h : total (wrap xs) ≤ budget) : xs.length ≤ budget := by
+  have h2 := total_wrap xs
+  omega
+```
+
+~~~text
+after line 2:
+xs : List Nat
+⊢ total (wrap xs) = total xs + xs.length
+
+after line 3:
+xs : List Nat
+⊢ total (wrap xs) = total xs + xs.length
+
+after line 4:
+case nil
+⊢ total (wrap []) = total [] + [].length
+
+after line 5:
+no goals
+
+after line 6:
+case cons
+x : Nat
+xs : List Nat
+ih : total (wrap xs) = total xs + xs.length
+⊢ total (wrap (x :: xs)) = total (x :: xs) + (x :: xs).length
+
+after line 7:
+case cons
+x : Nat
+xs : List Nat
+ih : total (wrap xs) = total xs + xs.length
+⊢ x + 1 + total (wrap xs) = x + total xs + (xs.length + 1)
+
+after line 8:
+no goals
+
+after line 11:
+xs : List Nat
+budget : Nat
+h : total (wrap xs) ≤ budget
+⊢ xs.length ≤ budget
+
+after line 12:
+xs : List Nat
+budget : Nat
+h : total (wrap xs) ≤ budget
+h2 : total (wrap xs) = total xs + xs.length
+⊢ xs.length ≤ budget
+
+after line 13:
+no goals
+~~~
+
+**(a)** For `omega`, `total (wrap xs)` and `xs.length` are two unknowns: the first one is at most the budget, and the second one is above it. That cannot happen, because each wrapped
+product costs one dollar or more.
+
+**(b)** In the recursive case, `simp only` takes apart the three calls on `x :: xs`: `wrap`, `total` and the length. The goal after line 7 has the unknowns of `ih`, and `x`.
+
+**(c)** `have` puts the lemma at hand for this `xs`. After line 12, `h` and `h2` speak of the same unknown, `total (wrap xs)`, and `omega` closes the goal.
+
+**(d)** It serves: with it in the place of `total_wrap`, `omega` closes the claim too. Its proof is the same, line by line. The equality says more: `omega` proves the classmate's lemma
+from it, and not the reverse. The classmate's leaves open how much more than its number of products a wrapped order costs.
+:::
+
+::: {.error-comun}
+**Incorrect:** "The lemma is `xs.length ≤ total xs`: each product costs something."
+
+It is false for `[0]`: one product, and a total of 0. The dollar that each product costs for sure is the one of `wrap`, and this statement does not name `wrap`.
+
+The claim itself, with its budget, is not the lemma either. In `wrap_fits` the budget is one fixed number when an induction starts. So `ih` says that if the rest, wrapped, fits the budget, then the rest has
+at most `budget` products. The goal asks for at most `budget` products in the rest and one more, and `ih` does not give that.
+
+**Correct:** `total (wrap xs) = total xs + xs.length`. It states the relation between the two unknowns of the message, with no budget.
+:::
+
+## In another place
+
+#### Exercise 8 (Advanced)
+
+**Three alarms at the ferry.**
+
+A program sells a ferry's tickets. A checker reads the program. It takes each quantity as an unknown number, and gives an alarm, with values, when it cannot exclude that a rule is
+broken. Today it gives three:
+
+**(1) Rule:** nobody boards without a seat, `boarded ≤ seats`. The checker knows `sold ≤ seats`. **Alarm:** 150 seats, 150 sold, 151 boarded. The gate, another part of the program,
+opens once for each ticket sold.
+
+**(2) Rule:** a refund is at most the price paid. For a cancelled trip, the code pays back the price and 5 dollars more. **Alarm:** paid 20, refund 25.
+
+**(3) Rule:** the last ferry arrives before midnight. It leaves 60 minutes before. **Alarm:** a crossing of 75 minutes. The program does not say how long a crossing takes.
+
+**(a)** For each alarm: can it happen? If it cannot, which fact about the program has to be proved? If it can, is there an error, in the rule or in the code, or does the rule need
+an assumption, written down?
+
+**(b)** What has to be done, and by whom?
+
+**(c)** Write (1) in Lean, with the missing fact as a hypothesis, and prove it. What is still to be proved elsewhere?
+
+::: {.solucion}
+**Answer:** (1) cannot happen: a fact to prove, (2) can happen: an error, (3) can happen: an assumption to write down. In (c), `boarded ≤ sold` is still to be proved.
+
+**(a)** and **(b)**
+
+- **(1)** It cannot happen, if the gate does what is said of it. The missing fact is a lemma, `boarded ≤ sold`. Whoever verifies the program has to prove it from the gate's
+  code.
+- **(2)** It happens at each cancelled trip: the refund is 5 dollars above the price. The rule or the code is wrong, and a proof does not say which. The owner of the rule and the code
+  decides: allow the 5 dollars in the rule, or take them out of the code.
+- **(3)** It can happen: a storm is enough, and the program does not decide that. "A crossing takes less than 60 minutes" goes into the statement, as a hypothesis, where whoever
+  reads the theorem sees it. The company answers for it.
+
+**(c)** The statement, with its proof:
+
+```lean
+theorem nobody_stands (seats sold boarded : Nat)
+    (h1 : sold ≤ seats) (h2 : boarded ≤ sold) : boarded ≤ seats := by
+  omega
+```
+
+That `boarded ≤ sold` is still to be proved, from the code of the gate. Until then, the theorem says "if": if no more people board than tickets were sold, then nobody boards
+without a seat.
+:::
+
+::: {.error-comun}
+**Incorrect:** "An alarm is an error in the program", or "the checker does not know the program, so its alarms are false".
+
+An alarm says that the checker could not exclude something. Here one alarm shows an error, one asks for a fact, and one asks for an assumption.
+
+**Incorrect:** in (3), "we need a lemma: a crossing takes less than 60 minutes".
+
+A lemma is proved, and nothing in the program proves a fact about the weather.
+
+**Correct:** ask of each alarm whether it can happen, and what decides that: the code, the rule, or the world outside.
+:::
+
+## Special cases and common errors
+
+The [common errors of the concept page](l09_concept_simp_omega.qmd#common-errors) are not repeated here.
+
+::: {.error-comun}
+**Incorrect:** in the recursive case of Exercise 5, "`ih` is at hand and the goal is a sum, so `omega` closes it at once."
+
+`omega` refuses. The goal has `total (x :: xs ++ ys)`, and `ih` has `total (xs ++ ys)`: two calls, so two unknowns, and nothing relates them. But the list in the first call has a known shape:
+it starts with `x`.
+
+**Correct:** take that call apart first, with `simp only [List.cons_append, total]`. The goal then has `total (xs ++ ys)`, as `ih` does, and `omega` closes it.
+:::
+
+**A special case: hypotheses that contradict one another.** When `omega` can see a contradiction among the hypotheses about numbers, it closes any goal, even a false one about lists:
+
+```lean
+theorem no_such_order (xs : List Nat) (h1 : total xs ≤ 3)
+    (h2 : 5 ≤ total xs) : xs ++ [0] = xs := by
+  omega
+```
+
+No total is at most 3 and at least 5, so the theorem speaks of no order at all. Lesson 18 comes back to this. But `omega` has to see the contradiction. No number has `n * n = 2`, and from that hypothesis `omega`
+does not reach one, since `n * n` is an unknown.

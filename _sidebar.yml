@@ -4,7 +4,7 @@ website:
     contents:
     - text: Home
       href: index.qmd
-    - section: Unit I — Programs, Propositions and Proofs (L01–L08)
+    - section: Unit I — Programs, Propositions and Proofs (L01–L09)
       contents:
       - text: L01 · Testing a sort
         href: u01_programs_proofs/l01_concept_wrong_sort.qmd
@@ -54,3 +54,9 @@ website:
         href: u01_programs_proofs/l08_exercises_append_induction.qmd
       - text: <span class="nav-lnum">L08 · </span>Lab
         href: u01_programs_proofs/l08_lab_append_induction.md
+      - text: L09 · simp, omega and the lemma
+        href: u01_programs_proofs/l09_concept_simp_omega.qmd
+      - text: <span class="nav-lnum">L09 · </span>Exercises
+        href: u01_programs_proofs/l09_exercises_simp_omega.qmd
+      - text: <span class="nav-lnum">L09 · </span>Lab
+        href: u01_programs_proofs/l09_lab_simp_omega.md

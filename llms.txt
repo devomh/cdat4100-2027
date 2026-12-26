@@ -4,7 +4,7 @@
 
 - [Home](https://devomh.github.io/cdat4100-2027/index.md)
 
-## Unit I — Programs, Propositions and Proofs (L01–L08)
+## Unit I — Programs, Propositions and Proofs (L01–L09)
 
 - [L01 · Testing a sort](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l01_concept_wrong_sort.md)
 - [L01 · Exercises](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l01_exercises_wrong_sort.md)
@@ -30,3 +30,6 @@
 - [L08 · Cases and induction](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l08_concept_append_induction.md)
 - [L08 · Exercises](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l08_exercises_append_induction.md)
 - [L08 · Lab](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l08_lab_append_induction.md)
+- [L09 · simp, omega and the lemma](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l09_concept_simp_omega.md)
+- [L09 · Exercises](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l09_exercises_simp_omega.md)
+- [L09 · Lab](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l09_lab_simp_omega.md)
