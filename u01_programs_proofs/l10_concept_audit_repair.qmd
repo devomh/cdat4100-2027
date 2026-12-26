@@ -1,0 +1,504 @@
+---
+title: "What a Proof Rests On: Audit and Repair"
+unit: "I"
+lesson: 10
+type: concept
+tags: [Lean 4, print axioms, axiom, sorry, sorryAx, audit, proof repair, comparator]
+difficulty: introductory
+duration: "55 mins"
+lean-project: l10_lab_audit_repair
+---
+
+## Learning objectives
+
+By the end of this lesson you will be able to:
+
+- **Audit** a theorem with `#print axioms`: (a) read its answer, name by name; (b) decide whether the theorem is finished, and if it is not, say what is owed. *(Analyze)*
+- **Trace** a placeholder: (a) say which theorems of a file it reaches; (b) follow `sorryAx` from a theorem back to the place where the `sorry` is written. *(Analyze)*
+- **Repair** an unfinished proof: (a) read the goal at the `sorry`; (b) decide whether that goal can be proved; (c) close it, or correct the step or the statement, and audit again. *(Apply)*
+- **Judge** a file that somebody hands in: (a) say what the build, the audit and comparator each show of a defect; (b) say what none of them shows. *(Evaluate)*
+
+> **Where this sits:** [Lesson 09](l09_concept_simp_omega.qmd) finished proofs with `simp`, `omega` and lemmas. This lesson asks what a proof rests on, and repairs one that somebody left unfinished. Lesson 11 opens the next unit, on the correctness of algorithms.
+
+> **Practice:** [Lab 4, second half](l10_lab_audit_repair.md) · [Exercises with solutions](l10_exercises_audit_repair.qmd)
+
+> **Before, during and after the class.** Before the class, run `git pull` in the clone that you made in lesson 01. The class goes through sections 1 to 3, and then the lab up to its Exercise 1. The rest is for later: **To read later**,
+> the common errors, the frequent question, the lab's Exercises 2 to 4 and the exercise page.
+
+## Why this matters {#why-this-matters}
+
+**A colleague leaves, and leaves you a file of proofs. The last theorem is the one that you need. The build passes, and no warning names that theorem. Is it proved? Write down what you would ask Lean before you sign for it, and which answer would stop you.**
+
+Keep your note. Section 1 has the question; section 3, what its answer leaves out.
+
+You have met this file before, in small. In [lesson 09's lab](l09_lab_simp_omega.md#exercise-4-a-lemma-that-nobody-proved) you left a lemma as `sorry`. The build warned at the lemma, said nothing at the theorem that used it, and comparator turned the file away. So "it builds" and "it is proved" are two statements.
+
+Comparator needs a contract, and a file of proofs can come without one. But there is a question that you can ask Lean itself, of any theorem, with a contract or without one.
+
+## 1. What a proof rests on
+
+### Ask what it rests on {#c1-print}
+
+First, a place to run the code of this page. The `git pull` brought the folder `l10_lab_audit_repair`. In that folder make a new `Scratch.lean`, with this first line:
+
+```lean
+import Payments
+```
+
+Run it, as before, with `lake lean Scratch.lean`. The module `Payments` has functions that you know, `total`, `doubles` and `off`, and facts about them that you have proved. An order is a list of prices. The doubled order, written `doubles xs`, has the same products, each at twice its price.
+
+The question to ask is `#print axioms`, with the name of a theorem after it. Give the name alone, with no parentheses and no values. Here are two facts of the module. The first is `total_next`, which `rfl` proved in lesson 04. The second is `total_doubles`, lesson 09's lemma, proved with `simp` and `omega`:
+
+```lean
+#print axioms total_next
+#print axioms total_doubles
+```
+
+~~~text
+'total_next' does not depend on any axioms
+'total_doubles' depends on axioms: [propext, Classical.choice, Quot.sound]
+~~~
+
+An **axiom** is a statement that Lean takes without a proof. The command lists the axioms that a theorem rests on, and we call its answer the **audit** of the theorem. It looks through every fact and every function that the theorem uses, and through what those use in turn.
+
+The first fact rests on no axiom at all. The second rests on three, and neither you nor the module wrote them. They come from facts of the library that `simp` and `omega` use.
+
+### Three names to accept {#c1-standard}
+
+Those three names are part of Lean's logic. This is what each one says, in words:
+
+| Axiom | What it says |
+|--------------------|------------------------------------------------------------------------|
+| `propext` | two propositions, each of which follows from the other, are equal |
+| `Quot.sound` | when a type is made by taking some values as the same, two of those values are equal in it |
+| `Classical.choice` | from a proof that a type has a value, it gives one |
+
+They are the **standard** axioms. You need not predict which of the three a proof will show. You have accepted them all along: the `comparator.json` of each lab since lesson 01 permits these three.
+
+So there is one thing to ask of an audit: is there any other name?
+
+::: {.callout-important title="Finished, or owed"}
+A theorem is **finished** when its audit lists no axiom, or only `propext`, `Quot.sound` and `Classical.choice`. We say that its audit is **clean**. Any other name is **owed**: somebody has to answer for it.
+:::
+
+### The name behind a sorry {#c1-sorry}
+
+Now a small copy of your colleague's file. You pack orders, and you want one bag at hand for each product. Three theorems speak of the doubled order:
+
+- `length_open`: it has as many products as the order;
+- `bags_open`: if you have a bag for each product of the order, you have one for each product of the doubled order;
+- `twice_open`: the same for the order doubled twice. This is the one that you need.
+
+```lean
+theorem length_open (xs : List Nat) :
+    (doubles xs).length = xs.length := by
+  induction xs with
+  | nil =>
+    simp [doubles]
+  | cons x xs ih =>
+    sorry
+
+theorem bags_open (xs : List Nat) (bags : Nat)
+    (h : xs.length ≤ bags) : (doubles xs).length ≤ bags := by
+  have h2 := length_open xs
+  omega
+
+theorem twice_open (xs : List Nat) (bags : Nat)
+    (h : xs.length ≤ bags) : (doubles (doubles xs)).length ≤ bags := by
+  have h2 := bags_open xs bags h
+  exact bags_open (doubles xs) bags h2
+```
+
+~~~text
+declaration uses `sorry`
+~~~
+
+There is one warning, at `length_open`, where the `sorry` is written. Lean says nothing at the other two. Now ask for the three audits:
+
+```lean
+#print axioms length_open
+#print axioms bags_open
+#print axioms twice_open
+```
+
+~~~text
+'length_open' depends on axioms: [propext, sorryAx]
+'bags_open' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]
+'twice_open' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]
+~~~
+
+Among the standard names there is another, `sorryAx`, in all three. A `sorry` in the place of a proof, of a step or of a function's definition is a **placeholder**. It stands on `sorryAx`, an axiom that proves any statement. That is why Lean lets you go on, and why the name is owed.
+
+A placeholder **reaches** every theorem that uses the fact or the function where it is written, directly or through others. `bags_open` uses `length_open`, and `twice_open` uses `bags_open`. So `twice_open` rests on a `sorry` that its own proof does not contain.
+
+This is the file of the opening question. You need `twice_open`, no warning names it, and it is not finished.
+
+## 2. From sorryAx to the repair
+
+### Follow it back {#c2-follow}
+
+The audit says that a placeholder is there, but not where. To find it:
+
+1. Audit the facts that the proof uses.
+2. If one of them shows `sorryAx`, go on from that one, in the same way.
+3. If no fact shows it, audit the functions, those in the proof and those in the statement. The name of a function can go after `#print axioms` too.
+4. Stop where the `sorry` is written. If a theorem or a function shows `sorryAx` and nothing that it uses does, the `sorry`, or an error, is in that theorem or function itself.
+
+Start from `twice_open`. Its proof uses one fact, `bags_open`, and that one shows `sorryAx`. The proof of `bags_open` uses `length_open`, which shows it too. Look at the proof of `length_open`: there is the `sorry`.
+
+```{mermaid}
+%%| label: fig-reach
+%%| fig-cap: "Read each arrow as \"uses\". The placeholder reaches three theorems: length_open, where it is written, bags_open, and twice_open. It does not reach total_doubles."
+%%| fig-alt: "A flow chart, left to right: twice_open has an arrow to bags_open, bags_open has one to length_open, and length_open has one to a box with the word sorry. total_doubles stands apart, with no arrow."
+flowchart LR
+  T["twice_open"] --> B["bags_open"] --> L["length_open"] --> S["sorry"]
+  D["total_doubles"]
+```
+
+You went along the arrows of @fig-reach, from the theorem that you need to the `sorry`. Here a fact showed `sorryAx` at each step, so no function had to be asked. The [special cases of the exercise page](l10_exercises_audit_repair.qmd#special-cases-and-common-errors) have one where a function does.
+
+In a file as small as this one, the build's warning gives you the same place. In a project with many warnings, none of them says whether *your* theorem rests on that placeholder. The way back from `sorryAx` does.
+
+After the repair, audit `twice_open` again, and not only the fact that you repaired: there may be another placeholder.
+
+### Read the goal, and close it {#c2-goal}
+
+The `sorry` of `length_open` stands for one goal. Read it before you write a step. With the cursor at the `sorry`, Lean shows what is at hand, `ih`, which speaks of `xs`, and what is left to prove, the goal, which speaks of the longer list, `x :: xs`. You will find both below, after line 6.
+
+Can this goal be proved? Try it on values for which `ih` holds, such as 3 for `x` and the empty list for `xs`. The doubled order has one product, and the order has one product. The goal holds there.
+
+One try does not prove it, but nothing speaks against it, so look for the steps. `ih` is the claim for the rest of the list. `simp` needs the name of the function, `doubles`, and the name of the hypothesis, `ih`. This is the repaired proof:
+
+```{.lean .goals}
+theorem length_doubles (xs : List Nat) :
+    (doubles xs).length = xs.length := by
+  induction xs with
+  | nil =>
+    simp [doubles]
+  | cons x xs ih =>
+    simp [doubles, ih]
+```
+
+~~~text
+after line 2:
+xs : List Nat
+⊢ (doubles xs).length = xs.length
+
+after line 3:
+xs : List Nat
+⊢ (doubles xs).length = xs.length
+
+after line 4:
+case nil
+⊢ (doubles []).length = [].length
+
+after line 5:
+no goals
+
+after line 6:
+case cons
+x : Nat
+xs : List Nat
+ih : (doubles xs).length = xs.length
+⊢ (doubles (x :: xs)).length = (x :: xs).length
+
+after line 7:
+no goals
+~~~
+
+After line 6 you see what the `sorry` stood for. After line 7 no goal is left. Audit the repaired proof:
+
+```lean
+#print axioms length_doubles
+```
+
+~~~text
+'length_doubles' depends on axioms: [propext]
+~~~
+
+`sorryAx` is gone. In your own file you change that one line and keep the name `length_open`. Then the audits of `bags_open` and `twice_open` are clean too, though nobody touched their proofs. Here, where the whole page is one file, the repaired copy needs another name, `length_doubles`.
+
+### A placeholder does not know that it is false {#c2-false}
+
+That goal could be proved. Not every goal at a `sorry` can. In the same file you find a lemma, "the doubled order costs more", and a theorem that uses it: if the doubled order fits a budget, so does the order.
+
+```lean
+theorem more_open (xs : List Nat) : total xs < total (doubles xs) := by
+  sorry
+
+theorem fits_open (xs : List Nat) (budget : Nat)
+    (h : total (doubles xs) ≤ budget) : total xs ≤ budget := by
+  have h2 := more_open xs
+  omega
+```
+
+~~~text
+declaration uses `sorry`
+~~~
+
+With `h2` at hand, `omega` closes the goal of the theorem. Only the lemma is left to prove, it seems. Before you look for its proof, try it on an order with one product, a free one:
+
+```lean
+#eval total [0]
+#eval total (doubles [0])
+```
+
+~~~text
+0
+0
+~~~
+
+The lemma says that 0 is less than 0. The order `[0]` **breaks** it, so it is false, and no proof of it can be found. Lean gave the same warning as before: `sorry` closes a false goal as well as a true one.
+
+What did the theorem need? Less than that: the doubled order costs *at least as much*. That is true, and it follows from `total_doubles`. Here is the lemma, corrected and proved, and the theorem with the same steps as before:
+
+```lean
+theorem as_much (xs : List Nat) : total xs ≤ total (doubles xs) := by
+  have h := total_doubles xs
+  omega
+
+theorem fits_half (xs : List Nat) (budget : Nat)
+    (h : total (doubles xs) ≤ budget) : total xs ≤ budget := by
+  have h2 := as_much xs
+  omega
+```
+
+The theorem was true all along. Its first proof rested on a false statement.
+
+::: {.callout-tip title="Try it before you prove it"}
+At a placeholder, try the goal on a few inputs for which what is at hand holds. If one of them breaks it, no steps will close it.
+:::
+
+### A false goal under a true statement {#c2-step}
+
+Here is another unfinished proof. If `n` is at most `m`, some `k` added to `n` gives `m`:
+
+```lean
+theorem gap_open (n m : Nat) (h : n ≤ m) : ∃ k, n + k = m := by
+  exists 0
+  sorry
+```
+
+~~~text
+declaration uses `sorry`
+~~~
+
+The proof gives 0 as the witness and stops. So the goal at the `sorry` is `n + 0 = m`. Try it on 2 and 5, for which `h` holds: $2 + 0$ is not 5. This goal cannot be proved.
+
+Is the statement false, then? Try the statement itself on the same numbers. It asks for some `k` with $2 + k = 5$, and 3 is one. The statement holds for them. What fails is the step above the `sorry`: the witness 0 was a wrong turn, as in [lesson 05](l05_concept_tactics_goals.qmd#c2-turn). The witness has to be what is missing from `n` to `m`:
+
+```lean
+theorem gap (n m : Nat) (h : n ≤ m) : ∃ k, n + k = m := by
+  exists m - n
+  omega
+```
+
+The new goal is `n + (m - n) = m`. Try it on 5 for `n` and 2 for `m`. In `Nat`, $2 - 5$ is 0, so the left side is $5 + 0$, which is not 2. Yet `omega` closes the goal. Nothing is wrong: `h` says $5 \le 2$ for those numbers, which is false, so they do not count. This is why you try a goal only on inputs for which what is at hand holds.
+
+So read the goal at the `sorry` first, and then decide what to change:
+
+| What you find | What you change |
+|----------------------------------------------|------------------------------------------------------------|
+| the goal can be proved | the placeholder only: close the goal |
+| the goal cannot be proved, and the statement holds | an earlier step: it was a wrong turn |
+| an input breaks the statement itself | the statement; then see that what used it still passes |
+
+`length_open` was in the first row, `gap_open` in the second and `more_open` in the third.
+
+## 3. What a build with no warning and a clean audit leave out
+
+### No sorry, no warning, no proof {#c3-axiom}
+
+Your colleague could have written the false lemma in another way, with the word `axiom` in the place of `theorem`, and no proof:
+
+```lean
+axiom more_expensive (xs : List Nat) : total xs < total (doubles xs)
+
+theorem nonsense : False := by
+  have h := more_expensive []
+  contradiction
+
+#print axioms nonsense
+```
+
+~~~text
+'nonsense' depends on axioms: [more_expensive]
+~~~
+
+The word `axiom` puts a statement at hand with no proof. Lean gives no error and no warning. The only line here is the answer to the audit.
+
+And the statement is false. For the empty order both totals are 0, so `h` says that 0 is less than 0. That is a contradiction, and with it `False` is proved. From `False` any statement can be proved, as you saw in lesson 06. So with this axiom at hand, a proof in this file is worth nothing until you know that it does not rest on it.
+
+The build does not mention the axiom. The audit gives its name, `more_expensive`, which is not one of the three standard ones: it is owed. Lean has this word for those who want to add a statement to the logic on purpose. In this course nobody needs to. When you find one in a file, ask where its proof is.
+
+### A clean audit of another statement {#c3-statement}
+
+You ask somebody for a proof that a doubled order never costs more than the order. That is false: `[7]` costs 7 and, doubled, 14. Still, this comes back:
+
+```lean
+theorem never_dearer (xs : List Nat) (h : total xs = 0) :
+    total (doubles xs) ≤ total xs := by
+  have h2 := total_doubles xs
+  omega
+
+#print axioms never_dearer
+```
+
+~~~text
+'never_dearer' depends on axioms: [propext, Classical.choice, Quot.sound]
+~~~
+
+The name is right, the last line is what you asked for, and the audit is clean. Now read the statement from its beginning. It has a hypothesis, `total xs = 0`. The theorem speaks only of orders that cost nothing. It is true, it is finished, and it is not what you asked for.
+
+The audit says what a proof rests on. It does not say whether the statement is the one that you asked for. Read the statement yourself, hypotheses included.
+
+### Three questions, three tools {#c3-three}
+
+You now have three tools, and each one answers its own question:
+
+- `lake build`: is there an error, and where is a `sorry` written?
+- The audit: what does this one theorem rest on?
+- `lake comparator`: are these the contract's statements, and do their proofs rest on permitted axioms only?
+
+Here are four defects, and what each tool says of them. In the audit's column, "nothing" means that no name is owed.
+
+| The defect | `lake build` | Audit of the theorem | `lake comparator` |
+|----------------------------------------------|------------------|------------------|--------------|
+| a `sorry` in a lemma that the theorem uses | a warning, at the lemma | `sorryAx` | turned away |
+| an `axiom` in the place of that lemma | nothing | the axiom's name | turned away |
+| the statement is not the contract's | nothing | nothing | turned away |
+| the contract says too little | nothing | nothing | accepted |
+
+The last row is the one to remember. In lesson 01 a contract that asked only for an ordered result would have accepted a function that [always returns the empty list](l01_concept_wrong_sort.qmd#c2-empty). No tool asks whether the contract says what you want. That is work for a reader.
+
+There is one more limit, which the Lean reference points out: a file can be written on purpose to deceive the audit. For a file from somebody whom you do not trust, comparator is the judge. Lesson 25 asks what is behind it.
+
+## To read later {#to-read-later}
+
+**A placeholder as a plan.** A `sorry` in a file that you hand in is a debt. While you work, it is a good tool. Take this claim: an order bought twice, once with the coupon, costs no more than the doubled order. (The coupon is lesson 09's `off`, one dollar off each price.) You think that two facts are enough. Write them with `have`, each with a placeholder, and see first whether you are right:
+
+```lean
+theorem plan_open (xs : List Nat) :
+    total (off xs) + total xs ≤ total (doubles xs) := by
+  have h1 : total (off xs) ≤ total xs := by
+    sorry
+  have h2 : total (doubles xs) = 2 * total xs := by
+    sorry
+  omega
+```
+
+~~~text
+declaration uses `sorry`
+~~~
+
+`omega` closes the goal. If the two facts hold, so does the claim. If `omega` had refused, the two would not have been enough for it, and you would know that before any induction. Notice also that Lean gives one warning, for the theorem, although it has two placeholders.
+
+Now try each fact on an order. For `[7]`, the coupon leaves 6, which is at most 7, and the doubled order costs 14, which is 2 times 7. Then prove them, one at a time. Here the module has both: `exact off_le xs` closes the first, and `exact total_doubles xs` the second. At the end, audit the theorem.
+
+## Common errors {#common-errors}
+
+**Auditing only the lemma that you have just repaired.** Its audit is clean, and you report that the work is done.
+
+- *Why:* the theorem that you need may rest on another placeholder.
+- *Correction:* audit that theorem, the one that you started from.
+
+**Reading "no error at this theorem" in a file that has an error above it.** The next proof will fail, because its statement is false:
+
+```{.lean .fails}
+theorem broken (n : Nat) : n + 1 ≤ n := by
+  omega
+```
+
+~~~text
+omega could not prove the goal:
+a possible counterexample may satisfy the constraints
+  a ≥ 0
+where
+ a := ↑n
+~~~
+
+The theorem after it uses `broken`, and Lean reports no error there:
+
+```lean
+theorem on_broken : 3 ≤ 2 := broken 2
+
+#print axioms on_broken
+```
+
+~~~text
+'on_broken' depends on axioms: [sorryAx]
+~~~
+
+- *Why:* after an error Lean goes on as if that proof had a `sorry`. So `sorryAx` is in the audit, though nobody wrote one.
+- *Correction:* correct the first error first, and then audit.
+
+**Taking `propext` for something to repair.** The audit of your theorem says `[propext]`, and you look for a way to take it out.
+
+- *Why:* you read any name in the list as a debt. This one is standard, like `Quot.sound` and `Classical.choice`.
+- *Correction:* leave it. Look for a name that is not one of the three.
+
+## A frequent question {#a-frequent-question}
+
+**"Is a proof with no axioms better?"**
+
+Not for this course. The three standard axioms are accepted, and the statement that you have proved is the same. The list can change with the proof: two proofs of one statement can rest on different axioms. Here is `length_doubles` once more, with `rfl` and `rw` in the place of `simp`:
+
+```lean
+theorem length_again (xs : List Nat) :
+    (doubles xs).length = xs.length := by
+  induction xs with
+  | nil =>
+    rfl
+  | cons x xs ih =>
+    unfold doubles
+    rw [List.length_cons, List.length_cons, ih]
+
+#print axioms length_again
+```
+
+~~~text
+'length_again' does not depend on any axioms
+~~~
+
+The library fact `List.length_cons` says that `x :: xs` has one element more than `xs`. The `rw` names it twice, once for each side of the equality.
+
+This audit lists nothing. The one in [section 2](#c2-goal) listed `propext`. Same statement, two proofs, two answers, and both theorems are finished.
+
+## Exercises
+
+- The [lab](l10_lab_audit_repair.md) is the second half of Lab 4: a colleague's unfinished file. You read its audit, and you have four tasks: *one branch is missing* (Exercise 1), *before you prove it, try it* (Exercise 2), *the debt with no warning* (Exercise 3) and *another repair, and your report* (Exercise 4).
+- In the [exercises with solutions](l10_exercises_audit_repair.qmd):
+    - *Read the audit* (Exercises 1 and 2): say what each audit lists, after section 3, since the file of Exercise 1 has an `axiom`; and decide which one to ask for next, after section 2.
+    - *Repair* (Exercises 3 and 4), after section 2: close a goal, and decide whether a goal can be proved at all.
+    - *Judge a file* (Exercise 5), after section 3: four files on your desk.
+    - *In another place* (Exercise 6): a report before the beach opens.
+
+## Summary
+
+| Concept | When | Call / formula |
+|------------------|--------------------------------------------|----------------------------------|
+| **Audit** | lists the axioms that the theorem `t` rests on, directly or through any fact or function that it uses, in its proof or in its statement | `#print axioms t` |
+| **Axiom, standard axioms** | an axiom is a statement that Lean takes without a proof; three are standard; a theorem is finished when its audit lists no other, and any other name is owed | `propext`, `Quot.sound`, `Classical.choice` |
+| **Placeholder** | a `sorry` in the place of a proof, of a step or of a function's definition; it stands on an axiom that proves any statement; in an audit, that name says that the proof, or a fact or function that the theorem uses, has a placeholder or an error | `sorryAx` |
+| **Reach of a placeholder** | every theorem that uses its fact or its function, directly or through others; the build warns only where the `sorry` is written | `sorryAx` in each audit |
+| **Following `sorryAx` back** | audit the facts that the proof uses and, if none shows it, the functions in the proof and in the statement; go on from one that shows it, and stop where the `sorry` is written; after a repair, audit the first theorem again | `twice_open`, `bags_open`, `length_open` |
+| **The goal at the placeholder** | read it, and try it on a few inputs for which what is at hand holds, before you look for the steps: if one breaks it, no steps will close it | the cursor at the `sorry` |
+| **Which repair** | the goal can be proved: close it; it cannot and the statement holds: change an earlier step; an input breaks the statement: change the statement, and see that what used it still passes | the table of section 2 |
+| **An axiom of the file** | puts a statement at hand with no proof, no error and no warning; if an input breaks it, anything can be proved from it; the build does not mention it, and the audit gives its name | `axiom name : statement` |
+| **What the audit leaves out** | whether the statement is the one that you asked for: a theorem that says less, or something else, can have a clean audit | read the statement |
+| **Build, audit, comparator** | the build finds errors and warns where a `sorry` is; the audit says what one theorem rests on; comparator finds a forbidden axiom and a statement that is not the contract's; no tool says whether the contract is what you want | `lake build`, `#print axioms t`, `lake comparator` |
+
+## Key points
+
+- `#print axioms t` lists the axioms that `t` rests on. No axioms, or only `propext`, `Quot.sound` and `Classical.choice`: the theorem is finished. Any other name is owed: `sorryAx`, or an axiom that somebody added.
+- A placeholder reaches every theorem that uses its fact or its function, directly or through others. The build warns only where the `sorry` is. Audit the theorem that you need, and follow `sorryAx` back, through the facts first and then the functions, to the place where the `sorry` is written.
+- At a placeholder, read the goal, and try it on a few inputs for which what is at hand holds, before you look for steps. If it can be proved, close it. If it cannot, change the step that led there, or, when the statement itself fails, the statement. Then audit again.
+- An `axiom` gives no error and no warning, and from one that an input breaks anything can be proved. A build with no warning does not say that a theorem is proved: the audit does.
+- The audit does not say whether the statement is the one that you asked for. Comparator compares it with the contract's. Whether the contract says what you want is for you to judge.
+
+## Where to go deeper
+
+Both are optional: what the lab and the exercises need is on this page.
+
+- **To look up the audit and its limits:** the reference of Lean 4.37.1, [Validating a Lean Proof](https://lean-lang.org/doc/reference/4.37.1/ValidatingProofs/), its part "Printing Axioms".
+- **To see what the three standard axioms say, in Lean:** *Theorem Proving in Lean 4*, chapter 12, [Axioms and Computation](https://lean-lang.org/theorem_proving_in_lean4/Axioms-and-Computation/).

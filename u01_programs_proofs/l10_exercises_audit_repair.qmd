@@ -1,0 +1,530 @@
+---
+title: "What a Proof Rests On, Audit and Repair: exercises"
+unit: "I"
+lesson: 10
+type: exercises
+tags: [axioms, sorry, audit, repair, print axioms]
+difficulty: introductory
+lean-project: l10_lab_audit_repair
+---
+
+# What a Proof Rests On, Audit and Repair: exercises
+
+> **Concept page:** [What a Proof Rests On: Audit and Repair](l10_concept_audit_repair.qmd). Read it first.
+
+Answer each exercise on paper first. Then run your answer: write it in `Scratch.lean`, in the lab's folder,
+`l10_lab_audit_repair`, and run `lake lean Scratch.lean` there. The
+[setup of the lab](l10_lab_audit_repair.md#get-the-file-and-build-it) says how to get the folder. The file starts with this line, once:
+
+```lean
+import Payments
+```
+
+The module `Payments` gives the functions of these exercises, `total`, `off` (the coupon: one dollar off each price) and `doubles` (each price doubled), and two facts of
+earlier lessons, `total_doubles` and `off_le`. When an exercise asks for a proof, write it in steps, with the tactics of lessons 05 to 09.
+
+## Read the audit
+
+#### Exercise 1 (Basic)
+
+**Five names, four audits**
+
+Somebody hands you this file:
+
+```{.lean .norun}
+theorem one_price (x : Nat) : total [x] = x := rfl
+
+theorem same_count (xs : List Nat) : (off xs).length = xs.length := by
+  sorry
+
+theorem count_back (xs ys : List Nat) (h : off xs = off ys) :
+    xs.length = ys.length := by
+  have h1 := same_count xs
+  have h2 := same_count ys
+  rw [h] at h1
+  omega
+
+axiom small_orders (xs : List Nat) : total xs ≤ 100
+
+theorem big_order : total [99, 5] ≤ 100 := small_orders [99, 5]
+```
+
+**(a)** For `one_price`, `same_count`, `count_back` and `big_order`, predict: does the audit show `sorryAx`, a name of this file, or neither? You
+need not say which standard names it shows.
+
+**(b)** Run the four audits. Where does the build warn?
+
+**(c)** Which of the four are finished? What is owed in each of the others?
+
+**(d)** One of the four says something false. Which one? Why did Lean accept it?
+
+::: {.solucion}
+**Answer:** in (a), neither for `one_price`, `sorryAx` for `same_count` and for `count_back`, and a name of the file, `small_orders`, for `big_order`.
+The build warns at `same_count` only, only `one_price` is finished, and `big_order` is the false one.
+
+The file, and what the build says of it:
+
+```lean
+theorem one_price (x : Nat) : total [x] = x := rfl
+
+theorem same_count (xs : List Nat) : (off xs).length = xs.length := by
+  sorry
+
+theorem count_back (xs ys : List Nat) (h : off xs = off ys) :
+    xs.length = ys.length := by
+  have h1 := same_count xs
+  have h2 := same_count ys
+  rw [h] at h1
+  omega
+
+axiom small_orders (xs : List Nat) : total xs ≤ 100
+
+theorem big_order : total [99, 5] ≤ 100 := small_orders [99, 5]
+```
+
+~~~text
+declaration uses `sorry`
+~~~
+
+The four audits:
+
+```lean
+#print axioms one_price
+#print axioms same_count
+#print axioms count_back
+#print axioms big_order
+```
+
+~~~text
+'one_price' does not depend on any axioms
+'same_count' depends on axioms: [sorryAx]
+'count_back' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]
+'big_order' depends on axioms: [small_orders]
+~~~
+
+**(a)** `count_back` has no `sorry` of its own. It uses `same_count`, twice, and the placeholder reaches it from there. The other three names in its audit are
+the standard ones.
+
+**(b)** The one warning is for `same_count`, where the `sorry` is written. The build says nothing at `count_back`, and nothing at the `axiom`.
+
+**(c)** `one_price` is finished: its audit lists nothing. The others are not:
+
+- `same_count` owes its own proof;
+- `count_back` rests on that same proof, although the build does not warn there;
+- `big_order` owes `small_orders`.
+
+**(d)** `big_order`. An order of 99 and 5 costs 104, which is more than 100. Its proof uses an `axiom` that is false, and Lean does not check an `axiom`: it
+takes the statement as it is.
+
+"Not finished" does not mean "false". `same_count` is true: the coupon changes prices, and takes no product away. Nobody has written its proof yet.
+:::
+
+#### Exercise 2 (Intermediate)
+
+**Which one do you ask next?**
+
+A project has six facts. It has no `axiom` and no error, and no function has a `sorry`. The table says which facts of the project each proof uses:
+
+| Fact | Its proof uses |
+|---|---|
+| `bill_ok` | `sum_ok`, `tax_ok` |
+| `tax_ok` | `sum_ok`, `round_ok` |
+| `tip_ok` | `round_ok` |
+| `sum_ok` | `append_ok` |
+| `append_ok` | none |
+| `round_ok` | none |
+
+The audit of `bill_ok` shows `sorryAx`. The audit of `sum_ok` shows only `propext`.
+
+**(a)** Which other fact is finished, without asking? In which proofs can the `sorry` that `bill_ok` shows be?
+
+**(b)** You audit `tax_ok`. What do you learn if its audit is clean? And if it shows `sorryAx`?
+
+**(c)** Say that the only `sorry` is in `round_ok`. Which audits show `sorryAx`, and where does the build warn?
+
+**(d)** In another version of the project, again with no `sorry` in a function, the audits of `sum_ok` and `round_ok` are clean, and `bill_ok` still
+shows `sorryAx`. In which proofs can the `sorry` that it shows be?
+
+::: {.solucion}
+**Answer:** in (a), `append_ok` is finished, and the `sorry` can be in `bill_ok`, in `tax_ok` or in `round_ok`, in one or in several. In (d), it can be in `tax_ok`, in `bill_ok`, or in both.
+
+**(a)** `sum_ok` uses `append_ok`. If `append_ok` had a placeholder, the audit of `sum_ok` would show it, and it does not. So `sum_ok` and `append_ok` are both out. The proof of `bill_ok` rests on two more facts,
+`tax_ok` and, through it, `round_ok`. The `sorry` is in one of those two, or in `bill_ok` itself.
+
+**(b)** If the audit of `tax_ok` is clean, the two facts that `bill_ok` uses are finished, so the `sorry` is in the proof of `bill_ok` itself. You also learn that `round_ok` is finished, since `tax_ok` uses it.
+
+If `tax_ok` shows `sorryAx`, there is a `sorry` in `tax_ok` or in `round_ok`, or in each. `bill_ok` may have another one of its own.
+
+**(c)** `round_ok`, `tax_ok`, `tip_ok` and `bill_ok` show `sorryAx`. The build warns at `round_ok` only. `tip_ok` is easy to forget: `bill_ok` does not use it, but it uses `round_ok`.
+
+**(d)** `append_ok` is finished too, since `sum_ok` is. With `round_ok` finished, what is left is `tax_ok` and `bill_ok`.
+:::
+
+::: {.error-comun}
+**Incorrect:** in (b), "`tax_ok` shows `sorryAx`, so the `sorry` is there or below, and then `bill_ok` is fine."
+
+The audit of `bill_ok` shows `sorryAx` once, for one placeholder or for five. Finding one does not say that it was the only one.
+
+**Correct:** repair what you found, and audit `bill_ok` again.
+:::
+
+## Repair
+
+#### Exercise 3 (Basic)
+
+**The coupon on two orders**
+
+The coupon on two orders joined is the coupon on each of them: `off (xs ++ ys) = off xs ++ off ys`. The proof has one placeholder, and the build warns of it:
+
+```lean
+theorem off_joined_open (xs ys : List Nat) :
+    off (xs ++ ys) = off xs ++ off ys := by
+  induction xs with
+  | nil =>
+    simp [off]
+  | cons x xs ih =>
+    sorry
+```
+
+~~~text
+declaration uses `sorry`
+~~~
+
+**(a)** On paper: what is at hand at the `sorry`, and what is the goal?
+
+**(b)** Try the goal for `x = 0`, `xs = []` and `ys = [4]`.
+
+**(c)** Close the goal with one step, in a copy of the theorem named `off_joined`.
+
+**(d)** Audit both, `off_joined_open` first. Which name goes away?
+
+::: {.solucion}
+**Answer:** in (b), both sides are `[0, 3]`. In (c), the step is `simp [off, ih]`. In (d), `sorryAx` goes away.
+
+The repaired copy:
+
+```{.lean .goals}
+theorem off_joined (xs ys : List Nat) :
+    off (xs ++ ys) = off xs ++ off ys := by
+  induction xs with
+  | nil =>
+    simp [off]
+  | cons x xs ih =>
+    simp [off, ih]
+```
+
+~~~text
+after line 2:
+xs ys : List Nat
+⊢ off (xs ++ ys) = off xs ++ off ys
+
+after line 3:
+xs ys : List Nat
+⊢ off (xs ++ ys) = off xs ++ off ys
+
+after line 4:
+case nil
+ys : List Nat
+⊢ off ([] ++ ys) = off [] ++ off ys
+
+after line 5:
+no goals
+
+after line 6:
+case cons
+ys : List Nat
+x : Nat
+xs : List Nat
+ih : off (xs ++ ys) = off xs ++ off ys
+⊢ off (x :: xs ++ ys) = off (x :: xs) ++ off ys
+
+after line 7:
+no goals
+~~~
+
+**(a)** At hand is `ih : off (xs ++ ys) = off xs ++ off ys`, the claim for the rest. The goal is the claim for `x :: xs`,
+`off (x :: xs ++ ys) = off (x :: xs) ++ off ys`, as Lean shows it after line 6. In both, `ys` is the same list: the induction is on `xs` only.
+
+**(b)** On the left, the order is `[0, 4]`, and the coupon makes it `[0, 3]`: a price of 0 stays at 0. On the right, `off [0]` is `[0]` and `off [4]` is `[3]`, and joined they are `[0, 3]`. One try does not prove
+the goal, but it did not break it either, so it is worth a proof.
+
+**(c)** With `off`, `simp` computes the first price on both sides, and it is the same one, `x - 1`. What is left is what `ih` says.
+
+**(d)** The two audits:
+
+```lean
+#print axioms off_joined_open
+#print axioms off_joined
+```
+
+~~~text
+'off_joined_open' depends on axioms: [propext, sorryAx]
+'off_joined' depends on axioms: [propext]
+~~~
+
+`propext` stays. It is a standard axiom, so `off_joined` is finished.
+:::
+
+::: {.error-comun}
+**Incorrect:** "`simp [off]` is enough, because `ih` is at hand."
+
+`simp` takes the first price away from both sides and stops, with the goal `off (xs ++ ys) = off xs ++ off ys`. That is `ih`, word for word, but `simp` does not use a hypothesis until you name it.
+
+**Correct:** name both, the function and the hypothesis, in the brackets.
+:::
+
+#### Exercise 4 (Advanced)
+
+**Can this goal be proved?**
+
+Three theorems, each with a placeholder:
+
+**(1)** If `n ≤ m`, some `k` has `n + k = 2 * m`.
+
+**(2)** The coupon takes at least one dollar off the total.
+
+**(3)** For each order there is one that costs twice as much.
+
+```lean
+theorem reach_open (n m : Nat) (h : n ≤ m) : ∃ k, n + k = 2 * m := by
+  exists 2 * m - n
+  sorry
+
+theorem less_open (xs : List Nat) : total (off xs) + 1 ≤ total xs := by
+  sorry
+
+theorem twice_as_much_open (xs : List Nat) :
+    ∃ ys, total ys = 2 * total xs := by
+  exists xs
+  sorry
+```
+
+~~~text
+declaration uses `sorry`
+declaration uses `sorry`
+declaration uses `sorry`
+~~~
+
+**(a)** Write the goal at each `sorry`.
+
+**(b)** Can it be proved? If not, give values that break it, and say whether they break the statement too.
+
+**(c)** Repair the three. What did you change in each: the placeholder, a step, or the statement?
+
+::: {.solucion}
+**Answer:** (1) it can be proved, with `h`: close it, (2) it cannot, and the statement is false: change the statement, (3) it cannot, and the statement is true: change a step.
+
+The repairs of (1) and (3):
+
+```lean
+theorem reach_double (n m : Nat) (h : n ≤ m) : ∃ k, n + k = 2 * m := by
+  exists 2 * m - n
+  omega
+
+theorem twice_as_much (xs : List Nat) :
+    ∃ ys, total ys = 2 * total xs := by
+  exists doubles xs
+  exact total_doubles xs
+```
+
+**(1)** The goal is `n + (2 * m - n) = 2 * m`. It fails for `n = 3` and `m = 1`: the subtraction stops at 0, and $3 + 0$ is not 2. But `h` excludes those values, since 3 is not at most 1. With `n ≤ m`, the subtraction does
+not stop early, and the goal is true. `omega` reads `h` and closes it. Only the placeholder changed.
+
+**(2)** The goal is the statement itself, `total (off xs) + 1 ≤ total xs`. The order `[0, 0]` breaks it: it costs 0 before the coupon and 0 after. So does the empty order. No proof can close this goal, so change the statement. A true one is
+`total (off xs) ≤ total xs`, and the module has it already: it is `off_le`.
+
+**(3)** The goal is `total xs = 2 * total xs`. The order `[6]` breaks it: 6 on the left, 12 on the right. It does not break the statement, which only asks for some order that costs 12, and `[12]` serves. What was wrong is the step
+`exists xs`, which gives the order itself as its own double. With `doubles xs`, the goal is what `total_doubles xs` says.
+
+[Section 2 of the concept page](l10_concept_audit_repair.qmd#c2-step) has another false goal under a true statement.
+:::
+
+::: {.error-comun}
+**Incorrect:** "in (3), `[6]` breaks the goal, so the theorem is false."
+
+A goal is what one way of proving leaves. Another step can leave another goal.
+
+**Incorrect:** "in (1), 3 and 1 break the goal, so it cannot be proved."
+
+Values that a hypothesis excludes break nothing.
+
+**Correct:** when values break a goal, check that they satisfy the hypotheses, and then try them in the statement. If they break the statement too, no step will help. That is also why you try some inputs before you begin an induction:
+in (2), the first case, the empty order, is already false.
+:::
+
+## Judge a file
+
+#### Exercise 5 (Advanced)
+
+**Four files on your desk**
+
+A contract has one fact: `total (off xs) ≤ total (doubles xs)`, for every `xs`. Four people hand in a file each. Here they are together, with a number in
+each name. In its own file, each theorem has the contract's name.
+
+```{.lean .norun}
+theorem below1 (xs : List Nat) : total (off xs) ≤ total (doubles xs) := by
+  have h1 : total (off xs) ≤ total xs := by
+    sorry
+  have h2 := total_doubles xs
+  omega
+
+axiom off_free (xs : List Nat) : total (off xs) = 0
+
+theorem below2 (xs : List Nat) : total (off xs) ≤ total (doubles xs) := by
+  have h := off_free xs
+  omega
+
+theorem below3 (xs : List Nat) :
+    total (off xs) ≤ total (doubles xs) + 1 := by
+  have h1 := off_le xs
+  have h2 := total_doubles xs
+  omega
+
+theorem below4 (xs : List Nat) : total (off xs) ≤ total (doubles xs) := by
+  have h1 := off_le xs
+  have h2 := total_doubles xs
+  omega
+```
+
+**(a)** For each one: does the build warn? What is owed, by the audit? Does comparator accept it? Predict, then run the audits.
+
+**(b)** Which of the bad files would you sign for if you had only the build? And with the build and the audit?
+
+**(c)** Another contract leaves the coupon to the learner: a hole `coupon`, a function from orders to orders, and one fact,
+`total (coupon xs) ≤ total (doubles xs)`. Someone hands in `coupon := doubles`. What do the three tools say? What would you add to the contract?
+
+::: {.solucion}
+**Answer:** (1) a warning, owed: `sorryAx`, turned away, (2) no warning, owed: `off_free`, turned away, (3) no warning, owed: nothing, turned away, (4) no warning, owed: nothing, accepted.
+
+The four theorems, and the one warning, which is for (1):
+
+```lean
+theorem below1 (xs : List Nat) : total (off xs) ≤ total (doubles xs) := by
+  have h1 : total (off xs) ≤ total xs := by
+    sorry
+  have h2 := total_doubles xs
+  omega
+
+axiom off_free (xs : List Nat) : total (off xs) = 0
+
+theorem below2 (xs : List Nat) : total (off xs) ≤ total (doubles xs) := by
+  have h := off_free xs
+  omega
+
+theorem below3 (xs : List Nat) :
+    total (off xs) ≤ total (doubles xs) + 1 := by
+  have h1 := off_le xs
+  have h2 := total_doubles xs
+  omega
+
+theorem below4 (xs : List Nat) : total (off xs) ≤ total (doubles xs) := by
+  have h1 := off_le xs
+  have h2 := total_doubles xs
+  omega
+```
+
+~~~text
+declaration uses `sorry`
+~~~
+
+The four audits:
+
+```lean
+#print axioms below1
+#print axioms below2
+#print axioms below3
+#print axioms below4
+```
+
+~~~text
+'below1' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]
+'below2' depends on axioms: [off_free, propext, Classical.choice, Quot.sound]
+'below3' depends on axioms: [propext, Classical.choice, Quot.sound]
+'below4' depends on axioms: [propext, Classical.choice, Quot.sound]
+~~~
+
+**(a)** One file at a time:
+
+- **(1)** The placeholder is in the step `h1`. What the step says is true, and it is `off_le xs`, but this file does not prove it.
+- **(2)** `off_free` is an `axiom`, so nothing warns. It is also false: with the coupon, an order of 5 costs 4. The contract's fact is true, and this file does not prove it.
+- **(3)** Its audit is clean, and its statement is another one: it has `+ 1` at the end. "Almost the same" is not the same. Its statement allows an order with the coupon to cost one dollar more than the doubled order, and the contract does not.
+- **(4)** It states the contract's fact and rests on three standard axioms. Three names in the audit are not three debts.
+
+**(b)** With the build alone, you would sign for (2) and (3), since neither gives a warning. With the build and the audit, you would still sign for (3): only a comparison with the contract shows the `+ 1`.
+
+**(c)** No warning, nothing owed, accepted. The fact is true of `doubles`: the two sides are then the same number. The contract does not say that a coupon lowers a price, so none of the three tools says that this one raises it.
+
+The fact `total (coupon xs) ≤ total xs` turns that file away: an order of 5 would cost 10. But the two facts still accept a coupon that empties every order. To leave room for one function only, as in lesson 08, write in the contract what a coupon does in each case:
+
+- `coupon [] = []`
+- `coupon (x :: xs) = (x - 1) :: coupon xs`
+
+[Section 3 of the concept page](l10_concept_audit_repair.qmd#c3-three) sets the three tools side by side.
+:::
+
+## In another place
+
+#### Exercise 6 (Advanced)
+
+**A report before the beach opens**
+
+After a storm, a town asks a laboratory: is the water of the whole beach fit for swimming? The report concludes: "The water at the north end is fit for swimming." It rests on four sentences:
+
+**(1)** "The counts of the samples are below the limit." It rests on (2), since a warm sample gives a wrong count.
+
+**(2)** "The samples were kept cold on the way." In the margin: "to be confirmed".
+
+**(3)** "No sewage came in this week." No source, no name.
+
+**(4)** "The limit is the one of the health rules." Both sides agreed on it beforehand.
+
+**(a)** Which one is like a placeholder, which like an `axiom` of the file, and which like a standard axiom?
+
+**(b)** What does the placeholder reach?
+
+**(c)** Say that (2) is confirmed and (3) is measured. Can the town open the whole beach? In a file of proofs, which tool would show it?
+
+**(d)** The storm left strong currents. Which check of the report, against its sources or against the question, finds that?
+
+::: {.solucion}
+**Answer:** (1) a fact that rests on the placeholder, (2) a placeholder, (3) an axiom of the file, (4) a standard axiom.
+
+**(a)** The margin of (2) says that something is missing, as a warning does. (3) has no such mark: it reads like a result, and nobody says who checked it. (4) is taken without a proof too, but both sides agreed on it beforehand. It is not a debt, and neither are the three
+standard names.
+
+**(b)** It reaches (1), and through (1) the conclusion. The report marks only (2), as the build warns only where the `sorry` is. Nothing is written beside (1), and still (1) is not finished.
+
+**(c)** No. Now nothing is owed, and the conclusion speaks of the north end. The town asked about the whole beach. "All is confirmed" does not mean "the answer is yes": it is a clean audit of another statement. In a file of proofs, comparator would show it, because it sets the
+statement beside the contract. Here a person has to do it.
+
+**(d)** Neither one. The sources can all be in order, and the question speaks of the water, not of currents. The town asked for too little. A contract can do the same, and then a file that meets it is accepted.
+:::
+
+## Special cases and common errors
+
+The [common errors of the concept page](l10_concept_audit_repair.qmd#common-errors) are not repeated here.
+
+::: {.error-comun}
+**Incorrect:** "The build warns at `same_count`. I write `axiom` in the place of `theorem`, with no `sorry`, and the warning goes away. Repaired."
+
+The statement still has no proof, so the debt is the same. In the audit of `count_back`, the name `same_count` takes the place of `sorryAx`. The one thing that changed is that the build no longer shows the debt.
+
+**Correct:** prove it. If you cannot yet, leave the `sorry`: it warns.
+:::
+
+**A special case: a placeholder in a function.** This theorem has no `sorry` in its proof, and that proof uses no fact of the file:
+
+```lean
+def cheapest (xs : List Nat) : Nat := sorry
+
+theorem cheapest_same : cheapest [3, 5] = cheapest [3, 5] := rfl
+
+#print axioms cheapest_same
+```
+
+~~~text
+declaration uses `sorry`
+'cheapest_same' depends on axioms: [sorryAx]
+~~~
+
+Its statement speaks of `cheapest`, which nobody has written. So audit the function too, by its name. The answer to `#print axioms cheapest` shows `sorryAx`, and the `sorry` is there.
