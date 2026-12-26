@@ -1,0 +1,7 @@
+{
+  "challenge_module": "Contract",
+  "solution_module": "Work",
+  "theorem_names": ["total_append", "total_swap", "only_total"],
+  "definition_names": [],
+  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
+}

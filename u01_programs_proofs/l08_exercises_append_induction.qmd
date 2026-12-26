@@ -1,0 +1,743 @@
+---
+title: "Cases and Induction: A Claim About Every List: exercises"
+unit: "I"
+lesson: 8
+type: exercises
+tags: [cases, induction, induction hypothesis, append, lists]
+difficulty: introductory
+lean-project: l08_lab_append_induction
+---
+
+# Cases and Induction: A Claim About Every List: exercises
+
+> **Concept page:** [Cases and Induction: A Claim About Every List](l08_concept_append_induction.qmd). Read it first.
+
+Answer each exercise on paper first. Then run your answer: write it in `Scratch.lean`, in the lab's folder,
+`l08_lab_append_induction`, and run `lake lean Scratch.lean` there. The
+[setup of the lab](l08_lab_append_induction.md#get-the-project-and-build-it) says how to get the folder. The file starts with this line, once:
+
+```lean
+import Joined
+```
+
+The module `Joined` has the functions of these exercises: `total`, `firstN`, `doubles` and `lookup`. When an exercise asks for a proof,
+write it in steps, with the tactics of lessons 05 to 08. The new ones are `rfl`, `induction` and `unfold`, and `cases` now goes by the shapes of a
+number or of a list too.
+
+## By cases
+
+#### Exercise 1 (Basic)
+
+**Two shapes.**
+
+**(a)** Take the claim `n = 0 ∨ ∃ m, n = m + 1`: a number is 0, or one more than some number. On paper, write the two goals that `cases n with`
+leaves.
+
+**(b)** Prove the claim for every number `n`.
+
+**(c)** Prove the same for lists: `xs = [] ∨ ∃ z, ∃ zs, xs = z :: zs`. (Lean prints the two together, `∃ z zs, ...`.)
+
+::: {.solucion}
+**Answer:** in (a), the goals are `0 = 0 ∨ ∃ m, 0 = m + 1`, and `k + 1 = 0 ∨ ∃ m, k + 1 = m + 1`, with a new number `k`. The proofs of (b) and (c):
+
+```{.lean .goals}
+theorem ex1_b (n : Nat) : n = 0 ∨ ∃ m, n = m + 1 := by
+  cases n with
+  | zero =>
+    left
+    rfl
+  | succ k =>
+    right
+    exists k
+
+theorem ex1_c (xs : List Nat) : xs = [] ∨ ∃ z, ∃ zs, xs = z :: zs := by
+  cases xs with
+  | nil =>
+    left
+    rfl
+  | cons y ys =>
+    right
+    exists y
+    exists ys
+```
+
+~~~text
+after line 2:
+n : Nat
+⊢ n = 0 ∨ ∃ m, n = m + 1
+
+after line 3:
+case zero
+⊢ 0 = 0 ∨ ∃ m, 0 = m + 1
+
+after line 4:
+case zero
+⊢ 0 = 0
+
+after line 5:
+no goals
+
+after line 6:
+case succ
+k : Nat
+⊢ k + 1 = 0 ∨ ∃ m, k + 1 = m + 1
+
+after line 7:
+case succ
+k : Nat
+⊢ ∃ m, k + 1 = m + 1
+
+after line 8:
+no goals
+
+after line 11:
+xs : List Nat
+⊢ xs = [] ∨ ∃ z zs, xs = z :: zs
+
+after line 12:
+case nil
+⊢ [] = [] ∨ ∃ z zs, [] = z :: zs
+
+after line 13:
+case nil
+⊢ [] = []
+
+after line 14:
+no goals
+
+after line 15:
+case cons
+y : Nat
+ys : List Nat
+⊢ y :: ys = [] ∨ ∃ z zs, y :: ys = z :: zs
+
+after line 16:
+case cons
+y : Nat
+ys : List Nat
+⊢ ∃ z zs, y :: ys = z :: zs
+
+after line 17:
+case cons
+y : Nat
+ys : List Nat
+⊢ ∃ zs, y :: ys = y :: zs
+
+after line 18:
+no goals
+~~~
+
+**(b)** In each branch, choose the side that holds.
+
+- In the branch `zero`, `left` leaves `0 = 0`, and `rfl` closes it.
+- In the branch `succ k`, `right` leaves "there is an `m` with `k + 1 = m + 1`". The witness is `k`, the new number that the branch names.
+
+`left` or `right` before `cases` is too early: the side depends on the shape. The witness is not the `n` of the statement either: `n = n + 1` is
+false.
+
+**(c)** The same steps, with the shapes of a list. In the branch `cons y ys` there are two witnesses, one after the other: the first element, `y`,
+and the rest, `ys`.
+:::
+
+#### Exercise 2 (Intermediate)
+
+**The first two of the first two.**
+
+`firstN n xs` gives the first `n` elements of `xs`, or all of them if there are fewer. The claim is
+
+```{.lean .norun}
+firstN 2 (firstN 2 xs) = firstN 2 xs
+```
+
+**(a)** After one `cases xs with`, `rfl` closes the branch `nil` and is refused in the branch `cons x ys`. Why?
+
+**(b)** Prove the claim, with a second `cases` inside that branch.
+
+**(c)** How many `cases` does the same claim take with 5 in the place of 2? Would some number of them prove `xs ++ [] = xs`?
+
+::: {.solucion}
+**Answer:** (a) the answer still depends on the shape of `ys`, which is not known; (b) the proof below; (c) 5, and no number of them proves
+`xs ++ [] = xs`.
+
+**(a)** `firstN 2 (x :: ys)` computes to `x :: firstN 1 ys`, and there it stops: to go on, `firstN` needs the shape of `ys`. So a refused `rfl` does
+not say that the claim is false. It says that computing alone does not bring the two sides to the same expression.
+
+**(b)** The second `cases` goes on `ys`, the rest. `xs` is not at hand any more: in this branch it has become `x :: ys`.
+
+```lean
+theorem ex2_b (xs : List Nat) : firstN 2 (firstN 2 xs) = firstN 2 xs := by
+  cases xs with
+  | nil =>
+    rfl
+  | cons x ys =>
+    cases ys with
+    | nil =>
+      rfl
+    | cons y zs =>
+      rfl
+```
+
+There are three branches: for the list with no element, for the lists with one, and for those with two or more. `rfl` closes each one.
+
+**(c)** With 5 it takes 5 `cases`, one for each element that `firstN 5` may take. For `xs ++ [] = xs`, no number of them is enough: `++` goes on to the
+end of the list, and after each `cases` the last branch still has a rest of no known shape. That claim asks for induction, as in
+[section 3 of the concept page](l08_concept_append_induction.qmd#c3-induction).
+:::
+
+## By induction
+
+#### Exercise 3 (Basic)
+
+**Two goals and a hypothesis.**
+
+`doubles` gives the list with each element doubled. Here is its definition, from `Joined.lean`:
+
+```{.lean .norun}
+def doubles : List Nat → List Nat
+  | [] => []
+  | x :: xs => 2 * x :: doubles xs
+```
+
+The claim, for all lists `xs` and `ys`, is
+
+```{.lean .norun}
+doubles (xs ++ ys) = doubles xs ++ doubles ys
+```
+
+Do not prove it here: that is Exercise 4.
+
+**(a)** For a proof by induction on `xs`, write the goal of the base case, the induction hypothesis `ih`, and the goal of the recursive case. Call the
+first element `x`.
+
+**(b)** Write the same three for a proof by induction on `ys`. Call the first element `y`.
+
+**(c)** In which of the two recursive cases can `rw [List.cons_append]` take a step on the left side? Which list do you choose?
+
+::: {.solucion}
+**Answer:** in (c), it can in the recursive case of (a), so choose `xs`, the first of the joined lists.
+
+**(a)** By induction on `xs`:
+
+- the base case: `doubles ([] ++ ys) = doubles [] ++ doubles ys`
+- the hypothesis: `ih : doubles (xs ++ ys) = doubles xs ++ doubles ys`
+- the recursive case: `doubles (x :: xs ++ ys) = doubles (x :: xs) ++ doubles ys`
+
+`[]` takes the place of `xs` in the first goal, and `x :: xs` in the second. `ih` is the claim for the rest, `xs`. The claim for `x :: xs` is not `ih`:
+it is the goal. And the base case has no `ih`, since an empty list has no rest.
+
+**(b)** By induction on `ys`:
+
+- the base case: `doubles (xs ++ []) = doubles xs ++ doubles []`
+- the hypothesis: `ih : doubles (xs ++ ys) = doubles xs ++ doubles ys`
+- the recursive case: `doubles (xs ++ y :: ys) = doubles xs ++ doubles (y :: ys)`
+
+`ih` looks the same as in (a), but here `ys` is the rest of the second list.
+
+**(c)** In (a), the list on the left of `++` is `x :: xs`. `List.cons_append` takes its first element out, and the goal then has
+`doubles (x :: (xs ++ ys))`. In (b), the list on the left of `++` is `xs`, of no known shape, and the step is refused. `doubles` waits for the answer of
+`++`, and `++` looks at `xs`. See [section 3 of the concept page](l08_concept_append_induction.qmd#c3-which).
+:::
+
+#### Exercise 4 (Intermediate)
+
+**Every price doubled.**
+
+**(a)** `total` has the fact `total_next`, about `total (x :: xs)`. `doubles` has none. State it, with the name `doubles_next`, about
+`doubles (x :: xs)`, and prove it.
+
+**(b)** Prove the claim of Exercise 3, by induction on `xs`.
+
+::: {.solucion}
+**Answer:** in (a), `doubles (x :: xs) = 2 * x :: doubles xs`, and `rfl` proves it, because it is a case of the definition:
+
+```lean
+theorem doubles_next (x : Nat) (xs : List Nat) :
+    doubles (x :: xs) = 2 * x :: doubles xs := by
+  rfl
+```
+
+**(b)** The proof uses that fact twice:
+
+```{.lean .goals}
+theorem doubles_joined (xs ys : List Nat) :
+    doubles (xs ++ ys) = doubles xs ++ doubles ys := by
+  induction xs with
+  | nil =>
+    rfl
+  | cons x xs ih =>
+    rw [List.cons_append]
+    rw [doubles_next]
+    rw [ih]
+    rw [doubles_next]
+    rw [List.cons_append]
+```
+
+~~~text
+after line 2:
+xs ys : List Nat
+⊢ doubles (xs ++ ys) = doubles xs ++ doubles ys
+
+after line 3:
+xs ys : List Nat
+⊢ doubles (xs ++ ys) = doubles xs ++ doubles ys
+
+after line 4:
+case nil
+ys : List Nat
+⊢ doubles ([] ++ ys) = doubles [] ++ doubles ys
+
+after line 5:
+no goals
+
+after line 6:
+case cons
+ys : List Nat
+x : Nat
+xs : List Nat
+ih : doubles (xs ++ ys) = doubles xs ++ doubles ys
+⊢ doubles (x :: xs ++ ys) = doubles (x :: xs) ++ doubles ys
+
+after line 7:
+case cons
+ys : List Nat
+x : Nat
+xs : List Nat
+ih : doubles (xs ++ ys) = doubles xs ++ doubles ys
+⊢ doubles (x :: (xs ++ ys)) = doubles (x :: xs) ++ doubles ys
+
+after line 8:
+case cons
+ys : List Nat
+x : Nat
+xs : List Nat
+ih : doubles (xs ++ ys) = doubles xs ++ doubles ys
+⊢ 2 * x :: doubles (xs ++ ys) = doubles (x :: xs) ++ doubles ys
+
+after line 9:
+case cons
+ys : List Nat
+x : Nat
+xs : List Nat
+ih : doubles (xs ++ ys) = doubles xs ++ doubles ys
+⊢ 2 * x :: (doubles xs ++ doubles ys) = doubles (x :: xs) ++ doubles ys
+
+after line 10:
+case cons
+ys : List Nat
+x : Nat
+xs : List Nat
+ih : doubles (xs ++ ys) = doubles xs ++ doubles ys
+⊢ 2 * x :: (doubles xs ++ doubles ys) = 2 * x :: doubles xs ++ doubles ys
+
+after line 11:
+no goals
+~~~
+
+- **The base case.** Both sides compute to `doubles ys`, and `rfl` closes the goal.
+- **The recursive case, left side.** Lines 7 and 8 bring it to `2 * x :: doubles (xs ++ ys)`. Now the goal has `doubles (xs ++ ys)`, the left side of
+  `ih`, and line 9 uses it.
+- **The recursive case, right side.** Lines 10 and 11 bring it to the same expression, and `rw` closes the goal.
+
+`rw [ih]` as the first step is refused: the goal has `doubles (x :: xs ++ ys)`, and `ih` speaks of `doubles (xs ++ ys)`.
+:::
+
+#### Exercise 5 (Intermediate)
+
+**From the end of the list to its front.**
+
+`P : List Nat → Prop` is any property of an order. Two things are at hand:
+
+```{.lean .norun}
+h0 : P []
+h : ∀ x xs, P xs → P (x :: xs)
+```
+
+**(a)** Prove `P [4, 7]` with no induction. Which lists do you go through?
+
+**(b)** Prove `∀ xs, P xs`.
+
+**(c)** Read `P xs` as "9 is one of the prices of `xs`". Which of `h0` and `h` holds? Does `[4, 7]` have the property?
+
+::: {.solucion}
+**Answer:** in (a), you go through `[4, 7]`, `[7]` and `[]`; in (c), `h` holds, `h0` does not, and `[4, 7]` does not have the property. The proofs of (a)
+and (b):
+
+```{.lean .goals}
+theorem ex5_a (P : List Nat → Prop) (h0 : P [])
+    (h : ∀ x xs, P xs → P (x :: xs)) : P [4, 7] := by
+  apply h
+  apply h
+  exact h0
+
+theorem ex5_b (P : List Nat → Prop) (h0 : P [])
+    (h : ∀ x xs, P xs → P (x :: xs)) : ∀ xs, P xs := by
+  intro xs
+  induction xs with
+  | nil =>
+    exact h0
+  | cons x xs ih =>
+    exact h x xs ih
+```
+
+~~~text
+after line 2:
+P : List Nat → Prop
+h0 : P []
+h : ∀ (x : Nat) (xs : List Nat), P xs → P (x :: xs)
+⊢ P [4, 7]
+
+after line 3:
+P : List Nat → Prop
+h0 : P []
+h : ∀ (x : Nat) (xs : List Nat), P xs → P (x :: xs)
+⊢ P [7]
+
+after line 4:
+P : List Nat → Prop
+h0 : P []
+h : ∀ (x : Nat) (xs : List Nat), P xs → P (x :: xs)
+⊢ P []
+
+after line 5:
+no goals
+
+after line 8:
+P : List Nat → Prop
+h0 : P []
+h : ∀ (x : Nat) (xs : List Nat), P xs → P (x :: xs)
+⊢ ∀ (xs : List Nat), P xs
+
+after line 9:
+P : List Nat → Prop
+h0 : P []
+h : ∀ (x : Nat) (xs : List Nat), P xs → P (x :: xs)
+xs : List Nat
+⊢ P xs
+
+after line 10:
+P : List Nat → Prop
+h0 : P []
+h : ∀ (x : Nat) (xs : List Nat), P xs → P (x :: xs)
+xs : List Nat
+⊢ P xs
+
+after line 11:
+case nil
+P : List Nat → Prop
+h0 : P []
+h : ∀ (x : Nat) (xs : List Nat), P xs → P (x :: xs)
+⊢ P []
+
+after line 12:
+no goals
+
+after line 13:
+case cons
+P : List Nat → Prop
+h0 : P []
+h : ∀ (x : Nat) (xs : List Nat), P xs → P (x :: xs)
+x : Nat
+xs : List Nat
+ih : P xs
+⊢ P (x :: xs)
+
+after line 14:
+no goals
+~~~
+
+**(a)** `[4, 7]` is `4 :: [7]`, so `apply h` leaves `P [7]`. `[7]` is `7 :: []`, so the second `apply h` leaves `P []`, which is `h0`. In place of the first
+`apply h`, `exact h` is refused: `h` still waits for a price, a list and a proof of `P` for that list.
+
+**(b)** By induction, the base case is `h0`. In the recursive case `ih` is `P xs`, and `h x xs ih` is a proof of `P (x :: xs)`. For `[4, 7]` this proof does
+what (a) did: from `P []` to `P [7]`, and from there to `P [4, 7]`.
+
+**(c)** `h` holds: a price in front does not take the 9 away. `h0` does not, since `[]` has no prices, and neither does `P [4, 7]`. So "it holds for the
+longer lists, since only `[]` fails" is wrong: with `h` alone, nothing is known of `[4, 7]`. See
+[section 3 of the concept page](l08_concept_append_induction.qmd#c3-both).
+:::
+
+## Which way?
+
+#### Exercise 6 (Advanced)
+
+**Which way?**
+
+Four claims, for every `xs`, `x` and `i`:
+
+```{.lean .norun}
+(1)  [5] ++ xs = 5 :: xs
+(2)  total (xs ++ []) = total xs
+(3)  lookup [x] i = some x ∨ lookup [x] i = none
+(4)  total (doubles xs) = 2 * total xs
+```
+
+And four ways to prove a claim, in this order: computing (`rfl`), a proved fact (`List.append_nil`), `cases`, induction.
+
+**(a)** For each claim, which is the first of these ways, in this order, that serves? Say why.
+
+**(b)** Prove the four. For (4), use `unfold doubles` in the recursive case, and the library's `Nat.mul_add`, which states
+`k * (n + m) = k * n + k * m`.
+
+::: {.solucion}
+**Answer:** (1) computing, (2) the fact, (3) cases on `i`, (4) induction on `xs`.
+
+**(a)** A claim about every list does not always ask for induction.
+
+- **(1)** The list on the left of `++` is known, `[5]`, so computing is enough.
+- **(2)** `rfl` is refused, because `++` looks at `xs`. But `xs ++ []` is `xs`, by the fact.
+- **(3)** Position 0 has the product, and every other position is past the end. So the shape of `i` decides which side holds, and `left` or `right`
+  before `cases` is too early.
+- **(4)** For `x :: xs`, the goal comes down to the claim for `xs`. `cases` does not give that claim, and `induction` does: it is `ih`.
+
+**(b)** The four proofs:
+
+```lean
+theorem ex6_1 (xs : List Nat) : [5] ++ xs = 5 :: xs := by
+  rfl
+
+theorem ex6_2 (xs : List Nat) : total (xs ++ []) = total xs := by
+  rw [List.append_nil]
+
+theorem ex6_3 (x i : Nat) :
+    lookup [x] i = some x ∨ lookup [x] i = none := by
+  cases i with
+  | zero =>
+    left
+    rfl
+  | succ n =>
+    right
+    rfl
+
+theorem ex6_4 (xs : List Nat) : total (doubles xs) = 2 * total xs := by
+  induction xs with
+  | nil =>
+    rfl
+  | cons x xs ih =>
+    unfold doubles
+    rw [total_next, total_next, ih, Nat.mul_add]
+```
+
+In the recursive case of (4), `unfold doubles` and the two `total_next` bring the goal to
+`2 * x + total (doubles xs) = 2 * (x + total xs)`. There `ih` serves, and `Nat.mul_add` ends it.
+:::
+
+## Proofs that stop
+
+#### Exercise 7 (Advanced)
+
+**Three proofs that stop.**
+
+Lean refuses each of these proofs, and its message is below each one. The third uses `doubles_next`, from Exercise 4.
+
+**(1)**
+
+```{.lean .fails}
+theorem stop1 (xs : List Nat) :
+    doubles (xs ++ [0]) = doubles xs ++ [0] := by
+  cases xs with
+  | nil =>
+    rfl
+  | cons x xs =>
+    rw [List.cons_append]
+    unfold doubles
+    rw [List.cons_append]
+```
+
+~~~text
+unsolved goals
+case cons
+x : Nat
+xs : List Nat
+⊢ 2 * x :: doubles (xs ++ [0]) = 2 * x :: (doubles xs ++ [0])
+~~~
+
+**(2)**
+
+```{.lean .fails}
+theorem stop2 (y : Nat) (xs ys : List Nat) :
+    xs ++ [y] ++ ys = xs ++ y :: ys := by
+  induction ys with
+  | nil =>
+    rw [List.append_nil]
+  | cons z ys ih =>
+    rw [List.cons_append]
+```
+
+~~~text
+Tactic `rewrite` failed: Did not find an occurrence of the pattern
+  ?m.34 :: ?m.35 ++ ?m.36
+in the target expression
+  xs ++ [y] ++ z :: ys = xs ++ y :: z :: ys
+
+case cons
+y : Nat
+xs : List Nat
+z : Nat
+ys : List Nat
+ih : xs ++ [y] ++ ys = xs ++ y :: ys
+⊢ xs ++ [y] ++ z :: ys = xs ++ y :: z :: ys
+~~~
+
+**(3)**
+
+```{.lean .fails}
+theorem stop3 (xs ys : List Nat) :
+    doubles (xs ++ ys) = xs ++ doubles ys := by
+  induction xs with
+  | nil =>
+    rfl
+  | cons x xs ih =>
+    rw [List.cons_append]
+    rw [doubles_next]
+    rw [ih]
+    rw [List.cons_append]
+```
+
+~~~text
+unsolved goals
+case cons
+ys : List Nat
+x : Nat
+xs : List Nat
+ih : doubles (xs ++ ys) = xs ++ doubles ys
+⊢ 2 * x :: (xs ++ doubles ys) = x :: (xs ++ doubles ys)
+~~~
+
+For each one, is the statement true? If it is, say what has to change, and repair the proof. If it is false, give two lists that show it.
+
+::: {.solucion}
+**Answer:** (1) is true: the claim for the rest is not at hand. (2) is true: the induction is on the wrong list. (3) is false: its base case closes all
+the same.
+
+The repairs of (1) and (2):
+
+```lean
+theorem done1 (xs : List Nat) :
+    doubles (xs ++ [0]) = doubles xs ++ [0] := by
+  induction xs with
+  | nil =>
+    rfl
+  | cons x xs ih =>
+    rw [List.cons_append]
+    unfold doubles
+    rw [List.cons_append, ih]
+
+theorem done2 (y : Nat) (xs ys : List Nat) :
+    xs ++ [y] ++ ys = xs ++ y :: ys := by
+  induction xs with
+  | nil =>
+    rfl
+  | cons x xs ih =>
+    rw [List.cons_append, List.cons_append, List.cons_append, ih]
+```
+
+**(1)** What is open is the claim for the rest, `doubles (xs ++ [0]) = doubles xs ++ [0]`, with `2 * x` in front of both sides. `cases` does not give it.
+Change `cases` to `induction`, and put `rw [ih]` at the end. Also right, with no induction: `rw [doubles_joined]`, the fact of Exercise 4 (b), and then
+`rfl`.
+
+**(2)** `ys` is on the right of each `++`, so `List.cons_append` cannot take its first element out. `rw [ih]` does not help either: the goal has `z :: ys`
+where `ih` has `ys`. The first of the joined lists is `xs`. By induction on it, its first element comes out, three times: twice on the left side and once on
+the right. Also right: `rw [List.append_assoc]`, and then `rfl`. That is the library's name for `three_joined`,
+`(xs ++ ys) ++ zs = xs ++ (ys ++ zs)`, from [section 3 of the concept page](l08_concept_append_induction.qmd#c3-which).
+
+**(3)** Take `[1]` for `xs` and `[]` for `ys`. The left side is `doubles [1]`, which is `[2]`, and the right side is `[1]`. The base case closes, and `ih` was
+used, but the goal that is left puts `2 * x` and `x` in front of the same list. That holds only if `x` is 0, and `x` is any number: no step helps. So a base
+case that closes does not say that the claim is true.
+:::
+
+## In another place
+
+#### Exercise 8 (Advanced)
+
+**Every release reads the old file.**
+
+Each new release of a program should read an old file. Take `Reads : Nat → Prop`, where `Reads n` says that release `n` reads it. The releases are 0, 1, 2
+and so on. Here are four arguments for "every release reads it":
+
+**(1)** "Release 0 reads it. And we never lose it: if a release reads it, so does the next."
+
+**(2)** "We never lose it: if a release reads it, so does the next."
+
+**(3)** "We tested releases 0 to 40, and each one reads it."
+
+**(4)** "Release 0 reads it. And if a release reads it, so does the one two after it."
+
+**(a)** Which argument is enough? Write it in Lean yourself, from `Reads`: a hypothesis for each thing that it says, and the claim. Then prove it.
+
+**(b)** For each of the others, which part is missing? Give a case in which what it says is true and some release does not read the file.
+
+**(c)** Which one test, added to (4), makes it enough?
+
+::: {.solucion}
+**Answer:** (1) is enough; (2), (3) and (4) are not. The test for (c) is that release 1 reads the file.
+
+**(a)** Argument (1) has the two parts of an induction on the number `n`: release 0 is the base case, and "so does the next" is the recursive case.
+
+```lean
+theorem every_release (Reads : Nat → Prop) (h0 : Reads 0)
+    (h : ∀ n, Reads n → Reads (n + 1)) : ∀ n, Reads n := by
+  intro n
+  induction n with
+  | zero =>
+    exact h0
+  | succ n ih =>
+    exact h n ih
+```
+
+**(b)** What an argument says was tested or promised is taken as given.
+
+- **(2)** has no base case. A case: no release reads the file. Then nothing is ever lost, because there was nothing to lose.
+- **(3)** has no recursive case. A case: releases 0 to 40 read it, and release 41 does not. More tests would only move that number.
+- **(4)** has a base case, but its step goes from `n` to `n + 2`, not to `n + 1`. A case: the even releases read it, and release 1 does not.
+
+**(c)** With release 1 tested, (4) reaches 0, 2, 4 and so on from release 0, and 1, 3, 5 and so on from release 1: every release.
+:::
+
+## Special cases and common errors
+
+The [common errors of the concept page](l08_concept_append_induction.qmd#common-errors) are not repeated here. This proof fails:
+
+:::: {.error-comun}
+**Incorrect:** "`unfold total` opens `total (2 :: xs)` and leaves the rest of the goal as it is."
+
+```{.lean .fails}
+theorem unfolds_both (xs ys : List Nat) (h : total xs = total ys) :
+    total (2 :: xs) = 2 + total ys := by
+  unfold total
+  rw [h]
+```
+
+~~~text
+unsolved goals
+xs ys : List Nat
+h : total xs = total ys
+⊢ 2 + total ys =
+    2 +
+      match ys with
+      | [] => 0
+      | x :: xs => x + total xs
+~~~
+
+`unfold total` works on both calls of `total` in the goal. For `2 :: xs` it served: Lean knew the case. `ys` is an order of no known shape, so Lean put the
+whole definition in its place, a `match`.
+
+**Correct:** rewrite with the fact, `total_next`. Only `total (2 :: xs)` changes, and `rw [h]` closes the goal:
+
+```{.lean .norun}
+theorem unfolds_both (xs ys : List Nat) (h : total xs = total ys) :
+    total (2 :: xs) = 2 + total ys := by
+  rw [total_next]
+  rw [h]
+```
+::::
+
+**A special case: a recursive case that does not use `ih`.** It proves the claim for every `n + 1` by itself, so `cases` was enough:
+
+```lean
+theorem not_needed (n : Nat) : firstN n [] = [] := by
+  induction n with
+  | zero =>
+    rfl
+  | succ n ih =>
+    rfl
+```

@@ -1,0 +1,793 @@
+---
+title: "Cases and Induction: A Claim About Every List"
+unit: "I"
+lesson: 8
+type: concept
+tags: [Lean 4, cases, induction, induction hypothesis, append, rfl, unfold]
+difficulty: introductory
+duration: "55 mins"
+lean-project: l08_lab_append_induction
+---
+
+## Learning objectives
+
+By the end of this lesson you will be able to:
+
+- **Prove** by cases: (a) go by the shapes of a number or of a list, with `cases`; (b) with `rfl`, close a case that is an equality whose two sides compute to the same expression. *(Apply)*
+- **Prove** by induction: (a) the base case; (b) the recursive case, with the induction hypothesis. *(Apply)*
+- **Explain** a proof by induction: (a) say what the induction hypothesis states, and of which list; (b) say why the two cases together give the claim for every list. *(Understand)*
+- **Compare** ways to prove a claim: (a) say what `cases` and `induction` leave at hand; (b) decide whether a claim asks for computing, for a proved fact, for cases or for induction. *(Analyze)*
+- **Diagnose** a proof that stops: (a) `cases` where the claim for the rest is needed, or induction on the wrong list; (b) a claim that is false, or whose base case is open. *(Analyze)*
+
+> **Where this sits:** [Lesson 07](l07_concept_witness_rewrite.qmd) proved claims about every number, and replaced equals by equals with `rw`. This lesson goes by the shapes of a number or a list, and proves claims about lists of any length. Lesson 09 adds tactics that take many small steps at once, and asks which goals still need a fact proved first.
+
+> **Practice:** [Lab 3, second half](l08_lab_append_induction.md) · [Exercises with solutions](l08_exercises_append_induction.qmd)
+
+> **Before, during and after the class.** Before the class, run `git pull` in the clone that you made in lesson 01. The class goes through sections 1 to 3, and then the lab up to its Exercise 2. The rest is for later: **To read later**,
+> the common errors, the frequent question, the lab's Exercises 3 and 4 and the exercise page.
+
+## Why this matters {#why-this-matters}
+
+**Join an order with an empty one, and you have the same order. In Lean, `xs ++ ys` joins two lists. By computing alone, Lean accepts `[] ++ xs = xs`, and refuses `xs ++ [] = xs`. Both are true. Why the difference? And what would you say to convince somebody of the second one, for an order of any length? Write it down.**
+
+Keep what you wrote. Read `++` as "joined with": the two claims look alike, and each one is plain to you. Yet one of them is out of reach for computing.
+
+Section 1 proves claims by the shape of a number or a list. Section 2 answers the first question, and finds that shapes are not enough for the second claim. Section 3 has the argument that is missing, and there you compare it with yours.
+
+## 1. A goal for each shape
+
+### A number: zero, or one more {#c1-number}
+
+First, a place to run the code of this page. The `git pull` brought the folder `l08_lab_append_induction`. In that folder make a new `Scratch.lean`, with this first line:
+
+```lean
+import Joined
+```
+
+As before, run it with `lake lean Scratch.lean`. The module `Joined` has functions that you know from lessons 03 and 04, `total`, `firstN`, `lookup` and `doubles`, and two facts about `total`.
+
+[Lesson 04](l04_concept_propositions_types.qmd#c1-stuck) left a claim open: the first `n` elements of the empty list are `[]`, for every `n`. Here is `firstN` again, only to read:
+
+```{.lean .norun}
+def firstN : Nat → List Nat → List Nat
+  | 0, _ => []
+  | _ + 1, [] => []
+  | n + 1, x :: xs => x :: firstN n xs
+```
+
+If `n` is 0, `firstN n []` is `[]` by the first case. If not, it is `[]` by the second. Lean does not know `n`, so it cannot choose, and it refused `rfl`.
+
+A number has one of two shapes: it is `0`, or it is `n + 1`, one more than a number. **So prove the claim twice, once for each shape.** The step `cases n with` leaves a goal for each one:
+
+```{.lean .goals}
+theorem first_of_empty (n : Nat) : firstN n [] = [] := by
+  cases n with
+  | zero =>
+    rfl
+  | succ n =>
+    rfl
+```
+
+~~~text
+after line 2:
+n : Nat
+⊢ firstN n [] = []
+
+after line 3:
+case zero
+⊢ firstN 0 [] = []
+
+after line 4:
+no goals
+
+after line 5:
+case succ
+n : Nat
+⊢ firstN (n + 1) [] = []
+
+after line 6:
+no goals
+~~~
+
+Each goal has its **branch**, which begins with the name of the shape: `zero`, and `succ n`, "one more than `n`". The goal writes `succ n` as `n + 1`.
+
+Look at what changed in the goals. In place of `firstN n []` there is `firstN 0 []` in one branch and `firstN (n + 1) []` in the other. Now the shape is known, so Lean can choose the case of `firstN` and compute. Both sides come to `[]`, and `rfl` closes the goal. The tactic `rfl` does what `exact rfl` does with an equality: it closes one whose two sides compute to the same expression.
+
+A number has no other shape, so the two branches together prove the claim for every `n`.
+
+### A list: empty, or something in front {#c1-list}
+
+A list has two shapes too: it is `[]`, or it is `x :: xs`, an element in front of a list. `cases xs with` leaves a goal for each.
+
+Take this claim about orders: the first product of an order costs no more than the whole order. In Lean, `firstN 1 xs` is the list with the first product only, or `[]` if the order is empty:
+
+```{.lean .goals}
+theorem first_costs (xs : List Nat) : total (firstN 1 xs) ≤ total xs := by
+  cases xs with
+  | nil =>
+    exact Nat.le_refl 0
+  | cons x xs =>
+    exact Nat.le_add_right x (total xs)
+```
+
+~~~text
+after line 2:
+xs : List Nat
+⊢ total (firstN 1 xs) ≤ total xs
+
+after line 3:
+case nil
+⊢ total (firstN 1 []) ≤ total []
+
+after line 4:
+no goals
+
+after line 5:
+case cons
+x : Nat
+xs : List Nat
+⊢ total (firstN 1 (x :: xs)) ≤ total (x :: xs)
+
+after line 6:
+no goals
+~~~
+
+The branches are `nil`, for `[]`, and `cons x xs`, for `x :: xs`.
+
+- **For `[]`,** both sides compute to 0, and `Nat.le_refl 0` says that 0 is at most itself.
+- **For `x :: xs`,** the left side computes to `x`, the price of the first product, and the right side to `x + total xs`. The library's `Nat.le_add_right n k` says `n ≤ n + k`. With `x` and `total xs` as its arguments, it is the goal.
+
+You choose the names in a branch. Here `x` is the first element and `xs` is the rest. This `xs` is a new list: the `xs` of the statement is gone, and `x :: xs` is in its place. Nothing is known of the new `x` and `xs`, except that one is a number and the other a list.
+
+And nothing had to be known of the rest: `x` is at most `x` plus any number. That is why `cases` was enough.
+
+## 2. Where cases stops
+
+### Two lists, one after the other {#c2-append}
+
+`xs ++ ys` has the elements of `xs`, and then those of `ys`. The operation is called **append**:
+
+```lean
+#eval [5, 0] ++ [8]
+#eval [8] ++ [5, 0]
+```
+
+~~~text
+[5, 0, 8]
+[8, 5, 0]
+~~~
+
+You have written this function: it is `join`, from [Exercise 3 of L03](l03_exercises_lists_options.qmd#exercise-3-intermediate). As `join` does, append goes by cases on the list on the left:
+
+- with `[]` on the left, the answer is the list on the right;
+- with `x :: xs` on the left, `x` goes in front of `xs ++ ys`.
+
+A trace of `[5, 0] ++ [8]` goes down the list on the left until it is empty:
+
+1. `5 :: ([0] ++ [8])`
+2. `5 :: 0 :: ([] ++ [8])`
+3. `[5, 0, 8]`
+
+Each of the two cases is a fact, for any lists, and `rfl` proves it:
+
+```lean
+theorem empty_left (ys : List Nat) : [] ++ ys = ys := by
+  rfl
+
+theorem next_left (x : Nat) (xs ys : List Nat) :
+    (x :: xs) ++ ys = x :: (xs ++ ys) := by
+  rfl
+```
+
+The library has the two already, as `List.nil_append` and `List.cons_append`. From here on, the page uses those names.
+
+### Empty on the left, empty on the right {#c2-sides}
+
+Now the first question of the start. The claim `[] ++ xs = xs` is the first of the two facts just proved: the list on the left is `[]`, so Lean knows which case answers.
+
+Put `[]` on the right, and the same proof is refused. This block fails:
+
+```{.lean .fails}
+theorem empty_right (xs : List Nat) : xs ++ [] = xs := by
+  rfl
+```
+
+~~~text
+Tactic `rfl` failed: The left-hand side
+  xs ++ []
+is not definitionally equal to the right-hand side
+  xs
+
+xs : List Nat
+⊢ xs ++ [] = xs
+~~~
+
+**Append looks at the list on the left.** Here that list is `xs`. Is it `[]`, or an element in front of a list? Lean does not know, so it does not know which case answers, and computing takes no step. That the list on the right is `[]` does not help: append does not look there.
+
+That is the difference between the two claims. It is in how append is written, and not in what is true: refused does not mean false.
+
+You have met this already, with `firstN n []`. There, the way out was to go by cases.
+
+### The same question again {#c2-stuck}
+
+So go by cases on `xs`. The branch for `[]` closes with `rfl`. In the other one, `rw [List.cons_append]` takes the `x` out. Then the proof stops, and this block fails:
+
+```{.lean .fails}
+theorem by_cases_only (xs : List Nat) : xs ++ [] = xs := by
+  cases xs with
+  | nil =>
+    rfl
+  | cons x xs =>
+    rw [List.cons_append]
+```
+
+~~~text
+unsolved goals
+case cons
+x : Nat
+xs : List Nat
+⊢ x :: (xs ++ []) = x :: xs
+~~~
+
+(Before that step, Lean prints the left side as `x :: xs ++ []`. It means `(x :: xs) ++ []`.)
+
+Read the goal that is open. Both sides begin with `x`. What is left to know is that `xs ++ []` is `xs`. **That is the claim itself, for a list with one element less, and nothing at hand says it.**
+
+Would another `cases xs` help? It takes one more element out, and asks the same again of a list that is one shorter. Two of them settle the lists with fewer than two elements, three of them those with fewer than three. For a list of any length, no fixed number of them is enough.
+
+## 3. Induction: the claim for the rest
+
+### Ask for the claim about the rest {#c3-induction}
+
+The proof stopped because it lacked the claim for the rest. There is a step that gives it. `induction xs with` leaves the same two goals as `cases`, and in the second one the claim for the rest is at hand, with the name that you give it. Here it is `ih`:
+
+```{.lean .goals}
+theorem append_empty (xs : List Nat) : xs ++ [] = xs := by
+  induction xs with
+  | nil =>
+    rfl
+  | cons x xs ih =>
+    rw [List.cons_append]
+    rw [ih]
+```
+
+~~~text
+after line 2:
+xs : List Nat
+⊢ xs ++ [] = xs
+
+after line 3:
+case nil
+⊢ [] ++ [] = []
+
+after line 4:
+no goals
+
+after line 5:
+case cons
+x : Nat
+xs : List Nat
+ih : xs ++ [] = xs
+⊢ x :: xs ++ [] = x :: xs
+
+after line 6:
+case cons
+x : Nat
+xs : List Nat
+ih : xs ++ [] = xs
+⊢ x :: (xs ++ []) = x :: xs
+
+after line 7:
+no goals
+~~~
+
+Compare it with the proof that stopped. Two words change: `induction` in place of `cases`, and `ih` in the branch `cons x xs ih`. One step is new, the last one.
+
+After `rw [List.cons_append]`, the goal is the one that was open before, with `xs ++ []` in it. Now `ih` says that `xs ++ []` is `xs`. So `rw [ih]` puts `xs` in its place, both sides are the same, and the goal is closed.
+
+A proof like this one is a proof **by induction**. Its two goals have names that you know from lesson 03: the **base case** is the claim for `[]`, and the **recursive case** is the claim for `x :: xs`, with the claim for `xs` at hand.
+
+In words, it has one sentence for each case:
+
+> An empty order joined with an empty one is empty. If the rest of an order stays the same when joined with an empty one, so does the order with its first product in front.
+
+That is the argument that the start asked for. Compare it with what you wrote: does yours say what happens with the empty order, and how to go from the rest to the whole?
+
+### What the hypothesis says, and why it may be used {#c3-ih}
+
+The name `ih` stands for **induction hypothesis**. It is the claim for the rest:
+
+- `ih` says `xs ++ [] = xs`, where `xs` is the rest;
+- the goal says `(x :: xs) ++ [] = x :: xs`, the claim for the list with `x` in front.
+
+**They are not the same claim.** And `ih` does not speak of every list: it speaks of this `xs`.
+
+Is it circular to use the claim in its own proof? No. It is used for a shorter list, as `total` calls itself on the rest. Put the two side by side:
+
+| | The function `total` | The proof of `append_empty` |
+|------------------|--------------------------------------|----------------------------------------|
+| **Base case** | `total []` is 0, with no call | the claim for `[]`, with no hypothesis |
+| **Recursive case** | `total (x :: xs)` uses `total xs` | the claim for `x :: xs` uses `ih`, the claim for `xs` |
+
+How does the proof reach the list `[7, 4]`?
+
+- For `[]`: the base case.
+- For `[4]`: the recursive case, with `x` as 4 and `xs` as `[]`. The claim for `[]` is the line above.
+- For `[7, 4]`: the recursive case, with `x` as 7 and `xs` as `[4]`. The claim for `[4]` is the line above.
+
+Each list is reached in this way, from its end. That is why the two cases together give the claim for every list.
+
+Other books call the recursive case "the inductive step".
+
+### The base case is not a formality {#c3-both}
+
+In `append_empty` the base case was one `rfl`. It is easy to think that the work is all in the other case. So try a claim that is false: `xs ++ [0] = xs`, an order does not change when a free product goes at its end. The steps are those of `append_empty`, and this block fails:
+
+```{.lean .fails}
+theorem free_at_end (xs : List Nat) : xs ++ [0] = xs := by
+  induction xs with
+  | nil =>
+    rfl
+  | cons x xs ih =>
+    rw [List.cons_append]
+    rw [ih]
+```
+
+~~~text
+Tactic `rfl` failed: The left-hand side
+  [] ++ [0]
+is not definitionally equal to the right-hand side
+  []
+
+case nil
+⊢ [] ++ [0] = []
+~~~
+
+There is one error, and it is in the base case: `[] ++ [0]` is `[0]`, and `[0]` is not `[]`. Of the recursive case Lean has no complaint.
+
+Yet the claim fails for every list, since the joined one has a product more. How can the recursive case be accepted? Because of what it says: *if* the claim holds for the rest, it holds for the whole. That is right, and here the claim never holds for the rest.
+
+::: {.callout-important}
+A recursive case that rests on `ih` whatever the rest is says only "if it holds for the rest, it holds for the whole". Without the base case, it proves the claim for no list.
+:::
+
+### On which list? {#c3-which}
+
+With one list in the claim, there is nothing to choose. Here there are three. Three orders are joined, and it does not matter which two are joined first:
+
+```{.lean .goals}
+theorem three_joined (xs ys zs : List Nat) :
+    (xs ++ ys) ++ zs = xs ++ (ys ++ zs) := by
+  induction xs with
+  | nil =>
+    rfl
+  | cons x xs ih =>
+    rw [List.cons_append]
+    rw [List.cons_append]
+    rw [List.cons_append]
+    rw [ih]
+```
+
+~~~text
+after line 2:
+xs ys zs : List Nat
+⊢ xs ++ ys ++ zs = xs ++ (ys ++ zs)
+
+after line 3:
+xs ys zs : List Nat
+⊢ xs ++ ys ++ zs = xs ++ (ys ++ zs)
+
+after line 4:
+case nil
+ys zs : List Nat
+⊢ [] ++ ys ++ zs = [] ++ (ys ++ zs)
+
+after line 5:
+no goals
+
+after line 6:
+case cons
+ys zs : List Nat
+x : Nat
+xs : List Nat
+ih : xs ++ ys ++ zs = xs ++ (ys ++ zs)
+⊢ x :: xs ++ ys ++ zs = x :: xs ++ (ys ++ zs)
+
+after line 7:
+case cons
+ys zs : List Nat
+x : Nat
+xs : List Nat
+ih : xs ++ ys ++ zs = xs ++ (ys ++ zs)
+⊢ x :: (xs ++ ys) ++ zs = x :: xs ++ (ys ++ zs)
+
+after line 8:
+case cons
+ys zs : List Nat
+x : Nat
+xs : List Nat
+ih : xs ++ ys ++ zs = xs ++ (ys ++ zs)
+⊢ x :: (xs ++ ys ++ zs) = x :: xs ++ (ys ++ zs)
+
+after line 9:
+case cons
+ys zs : List Nat
+x : Nat
+xs : List Nat
+ih : xs ++ ys ++ zs = xs ++ (ys ++ zs)
+⊢ x :: (xs ++ ys ++ zs) = x :: (xs ++ (ys ++ zs))
+
+after line 10:
+no goals
+~~~
+
+Lean prints `(xs ++ ys) ++ zs` without the parentheses.
+
+**In a claim about lists joined with `++`, start with the first of the joined lists: `++` looks at the list on its left.** On the left side of the claim, the second `++` waits for the answer of the first one, and the first one looks at `xs`.
+
+Follow the `x` in the goals. `List.cons_append` takes it out three times: twice on the left side, once for each `++`, and once on the right side. After the first two, the left side has `xs ++ ys ++ zs`, which is the left side of `ih`. After the third, `rw [ih]` closes the goal. The library has this fact as `List.append_assoc`.
+
+What happens with the other two lists?
+
+- **By induction on `ys`:** the goal of the recursive case is `xs ++ y :: ys ++ zs = xs ++ (y :: ys ++ zs)`. `y :: ys` is on the left of a `++` too, in `y :: ys ++ zs`, and one rewrite serves there, on the right side. The next one is refused: on the left side, `y :: ys` comes after `xs`, and the `++` between them looks at `xs`.
+- **By induction on `zs`:** the goal of the recursive case has `xs ++ ys ++ z :: zs`. No list of the form `x :: xs` is on the left of a `++`, and Lean refuses the first `rw [List.cons_append]`.
+
+### Proved once, used many times {#c3-fact}
+
+An empty order between two others changes nothing. That is a claim about every `xs` and every `ys`. Does it need an induction?
+
+```lean
+theorem empty_between (xs ys : List Nat) : xs ++ [] ++ ys = xs ++ ys := by
+  rw [append_empty]
+```
+
+No. `append_empty` is proved, for every list, and it is an equality. So `rw` can use it, as it used `total_next` in lesson 07: `xs ++ []` becomes `xs`, and both sides are the same. The induction was done once, inside `append_empty`. The library has that fact as `List.append_nil`.
+
+Before you start an induction, then, look at what the claim asks for:
+
+| Try | When | Example |
+|--------------------|----------------------------------------------|----------------------------------|
+| `rfl` | computing brings both sides to the same expression | `[] ++ xs = xs` |
+| `rw` with a proved fact | an equality that you have already makes the two sides the same | `xs ++ [] ++ ys = xs ++ ys` |
+| `cases` | the shape decides | `firstN n [] = []` |
+| `induction` | the goal for `x :: xs` comes down to the claim for `xs` | `xs ++ [] = xs` |
+
+[Exercise 1 of the lab](l08_lab_append_induction.md#exercise-1-two-orders-joined) is one more of the last kind.
+
+## To read later {#to-read-later}
+
+### Induction on a number
+
+The same happens with numbers. Lean's `+` goes by cases on the number on the right. So `n + 0 = n` is proved by computing, and `0 + n = n` is not. It is the question of the start again, with `+` in place of `++`. And the way out is the same:
+
+```{.lean .goals}
+theorem zero_plus (n : Nat) : 0 + n = n := by
+  induction n with
+  | zero =>
+    rfl
+  | succ n ih =>
+    rw [← Nat.add_assoc]
+    rw [ih]
+```
+
+~~~text
+after line 2:
+n : Nat
+⊢ 0 + n = n
+
+after line 3:
+case zero
+⊢ 0 + 0 = 0
+
+after line 4:
+no goals
+
+after line 5:
+case succ
+n : Nat
+ih : 0 + n = n
+⊢ 0 + (n + 1) = n + 1
+
+after line 6:
+case succ
+n : Nat
+ih : 0 + n = n
+⊢ 0 + n + 1 = n + 1
+
+after line 7:
+no goals
+~~~
+
+The second branch is `succ n ih`: the goal is the claim for `n + 1`, and `ih` is the claim for `n`. At first `0 + n` is not in the goal, which has `0 + (n + 1)`. The library's `Nat.add_assoc` says that `n + m + k` is `n + (m + k)`. From right to left, it moves the parentheses, and `0 + (n + 1)` becomes `0 + n + 1`. Now `rw [ih]` finds `0 + n`.
+
+The library has this fact as `Nat.zero_add`.
+
+### What lesson 04 left open
+
+Do [Exercise 3 of the lab](l08_lab_append_induction.md#exercise-3-only-one-function) first. Its proof has the form of the one below, with no position in it.
+
+[Lesson 04's lab](l04_lab_propositions_types.md#summary) proved three facts about `lookup`: what it answers for an empty shelf, for position 0, and for position `n + 1`. It said, without a proof, that they leave room for one function only. Here is that claim. Any function `f` that meets the three answers, `h1`, `h2` and `h3`, gives the same answer as `lookup`, on every shelf and at every position. (Lines 2 to 4 are still the statement, where there is no goal to show: the list has a `?` for them.)
+
+```{.lean .goals}
+theorem only_lookup (f : List Nat → Nat → Option Nat)
+    (h1 : ∀ i, f [] i = none)
+    (h2 : ∀ x xs, f (x :: xs) 0 = some x)
+    (h3 : ∀ x xs n, f (x :: xs) (n + 1) = f xs n) :
+    ∀ xs i, f xs i = lookup xs i := by
+  intro xs
+  induction xs with
+  | nil =>
+    exact h1
+  | cons x xs ih =>
+    intro i
+    cases i with
+    | zero =>
+      exact h2 x xs
+    | succ n =>
+      rw [h3]
+      exact ih n
+```
+
+~~~text
+after line 2:
+?
+
+after line 3:
+?
+
+after line 4:
+?
+
+after line 5:
+f : List Nat → Nat → Option Nat
+h1 : ∀ (i : Nat), f [] i = none
+h2 : ∀ (x : Nat) (xs : List Nat), f (x :: xs) 0 = some x
+h3 : ∀ (x : Nat) (xs : List Nat) (n : Nat), f (x :: xs) (n + 1) = f xs n
+⊢ ∀ (xs : List Nat) (i : Nat), f xs i = lookup xs i
+
+after line 6:
+f : List Nat → Nat → Option Nat
+h1 : ∀ (i : Nat), f [] i = none
+h2 : ∀ (x : Nat) (xs : List Nat), f (x :: xs) 0 = some x
+h3 : ∀ (x : Nat) (xs : List Nat) (n : Nat), f (x :: xs) (n + 1) = f xs n
+xs : List Nat
+⊢ ∀ (i : Nat), f xs i = lookup xs i
+
+after line 7:
+f : List Nat → Nat → Option Nat
+h1 : ∀ (i : Nat), f [] i = none
+h2 : ∀ (x : Nat) (xs : List Nat), f (x :: xs) 0 = some x
+h3 : ∀ (x : Nat) (xs : List Nat) (n : Nat), f (x :: xs) (n + 1) = f xs n
+xs : List Nat
+⊢ ∀ (i : Nat), f xs i = lookup xs i
+
+after line 8:
+case nil
+f : List Nat → Nat → Option Nat
+h1 : ∀ (i : Nat), f [] i = none
+h2 : ∀ (x : Nat) (xs : List Nat), f (x :: xs) 0 = some x
+h3 : ∀ (x : Nat) (xs : List Nat) (n : Nat), f (x :: xs) (n + 1) = f xs n
+⊢ ∀ (i : Nat), f [] i = lookup [] i
+
+after line 9:
+no goals
+
+after line 10:
+case cons
+f : List Nat → Nat → Option Nat
+h1 : ∀ (i : Nat), f [] i = none
+h2 : ∀ (x : Nat) (xs : List Nat), f (x :: xs) 0 = some x
+h3 : ∀ (x : Nat) (xs : List Nat) (n : Nat), f (x :: xs) (n + 1) = f xs n
+x : Nat
+xs : List Nat
+ih : ∀ (i : Nat), f xs i = lookup xs i
+⊢ ∀ (i : Nat), f (x :: xs) i = lookup (x :: xs) i
+
+after line 11:
+case cons
+f : List Nat → Nat → Option Nat
+h1 : ∀ (i : Nat), f [] i = none
+h2 : ∀ (x : Nat) (xs : List Nat), f (x :: xs) 0 = some x
+h3 : ∀ (x : Nat) (xs : List Nat) (n : Nat), f (x :: xs) (n + 1) = f xs n
+x : Nat
+xs : List Nat
+ih : ∀ (i : Nat), f xs i = lookup xs i
+i : Nat
+⊢ f (x :: xs) i = lookup (x :: xs) i
+
+after line 12:
+case cons
+f : List Nat → Nat → Option Nat
+h1 : ∀ (i : Nat), f [] i = none
+h2 : ∀ (x : Nat) (xs : List Nat), f (x :: xs) 0 = some x
+h3 : ∀ (x : Nat) (xs : List Nat) (n : Nat), f (x :: xs) (n + 1) = f xs n
+x : Nat
+xs : List Nat
+ih : ∀ (i : Nat), f xs i = lookup xs i
+i : Nat
+⊢ f (x :: xs) i = lookup (x :: xs) i
+
+after line 13:
+case cons.zero
+f : List Nat → Nat → Option Nat
+h1 : ∀ (i : Nat), f [] i = none
+h2 : ∀ (x : Nat) (xs : List Nat), f (x :: xs) 0 = some x
+h3 : ∀ (x : Nat) (xs : List Nat) (n : Nat), f (x :: xs) (n + 1) = f xs n
+x : Nat
+xs : List Nat
+ih : ∀ (i : Nat), f xs i = lookup xs i
+⊢ f (x :: xs) 0 = lookup (x :: xs) 0
+
+after line 14:
+no goals
+
+after line 15:
+case cons.succ
+f : List Nat → Nat → Option Nat
+h1 : ∀ (i : Nat), f [] i = none
+h2 : ∀ (x : Nat) (xs : List Nat), f (x :: xs) 0 = some x
+h3 : ∀ (x : Nat) (xs : List Nat) (n : Nat), f (x :: xs) (n + 1) = f xs n
+x : Nat
+xs : List Nat
+ih : ∀ (i : Nat), f xs i = lookup xs i
+n : Nat
+⊢ f (x :: xs) (n + 1) = lookup (x :: xs) (n + 1)
+
+after line 16:
+case cons.succ
+f : List Nat → Nat → Option Nat
+h1 : ∀ (i : Nat), f [] i = none
+h2 : ∀ (x : Nat) (xs : List Nat), f (x :: xs) 0 = some x
+h3 : ∀ (x : Nat) (xs : List Nat) (n : Nat), f (x :: xs) (n + 1) = f xs n
+x : Nat
+xs : List Nat
+ih : ∀ (i : Nat), f xs i = lookup xs i
+n : Nat
+⊢ f xs n = lookup (x :: xs) (n + 1)
+
+after line 17:
+no goals
+~~~
+
+`f`, `h1`, `h2` and `h3` stay the same all the way. Look at what changes below them.
+
+- **The base case is `h1`.** The goal says `f [] i = lookup [] i` for every `i`, and `lookup [] i` computes to `none`.
+- **`ih` holds for every position.** When the induction starts, the claim still has "for every `i`" in it. So the claim for the rest has it too. That is why `intro i` waits. Introduced before `induction`, `i` is one fixed position, and `ih` speaks of that one only. For position `n + 1`, `ih` would then be the claim at `n + 1`, and the next point needs the claim at `n`.
+- **In the recursive case, the position decides.** `cases i` leaves two goals. For position 0, `h2 x xs` is the goal, since `lookup (x :: xs) 0` computes to `some x`. For position `n + 1`, `rw [h3]` sends `f` to the rest, at position `n`. `lookup` goes there too by computing, and `ih n` says that the two answers are equal.
+
+## Common errors {#common-errors}
+
+**1. `ih` too soon.** This block fails:
+
+```{.lean .fails}
+theorem too_early (xs : List Nat) : xs ++ [] = xs := by
+  induction xs with
+  | nil =>
+    rfl
+  | cons x xs ih =>
+    rw [ih]
+```
+
+~~~text
+Tactic `rewrite` failed: Did not find an occurrence of the pattern
+  xs ++ []
+in the target expression
+  x :: xs ++ [] = x :: xs
+
+case cons
+x : Nat
+xs : List Nat
+ih : xs ++ [] = xs
+⊢ x :: xs ++ [] = x :: xs
+~~~
+
+*Why:* the message is confusing, because `xs ++ []` seems to be there to read. But `x :: xs ++ []` is `(x :: xs) ++ []`: what is joined with `[]` is the whole list, and `ih` speaks of the rest, `xs ++ []`.
+
+*Correction:* first `rw [List.cons_append]`, which takes the `x` out and leaves `x :: (xs ++ [])`. Then `rw [ih]`.
+
+**2. `ih` asked of `cases`.** This block fails, with two messages:
+
+```{.lean .fails}
+theorem no_such_name (xs : List Nat) : xs ++ [] = xs := by
+  cases xs with
+  | nil =>
+    rfl
+  | cons x xs ih =>
+    rw [List.cons_append]
+    rw [ih]
+```
+
+~~~text
+Too many variable names provided at alternative `cons`: 3 provided, but 2 expected
+Unknown identifier `ih`
+~~~
+
+*Why:* with `cases`, the branch `cons` has two names, the first element and the rest. There is no third thing to name, so `ih` is the name of nothing.
+
+*Correction:* the claim for the rest comes with `induction`. Change that word, and the proof is `append_empty`.
+
+## A frequent question {#a-frequent-question}
+
+**"My function has no fact like `total_next`. What do I rewrite with?"** Write the fact yourself. Take a case in which each shape that the function looks at is known, and `rfl` proves it. The module has no such fact for `firstN`. Here is one for its third case:
+
+```lean
+theorem firstN_next (n x : Nat) (xs : List Nat) :
+    firstN (n + 1) (x :: xs) = x :: firstN n xs := by
+  rfl
+```
+
+`firstN` looks at a number and at a list, and `n + 1` and `x :: xs` are known shapes. Where a shape is not known, as in `firstN n []`, use `cases` first, as section 1 does.
+
+Or use `unfold`, which puts the definition in the place of the call. (Line 2 is still the statement, so it has a `?`.)
+
+```{.lean .goals}
+theorem same_first (n x : Nat) (xs ys : List Nat)
+    (h : firstN n xs = firstN n ys) :
+    firstN (n + 1) (x :: xs) = firstN (n + 1) (x :: ys) := by
+  unfold firstN
+  rw [h]
+```
+
+~~~text
+after line 2:
+?
+
+after line 3:
+n x : Nat
+xs ys : List Nat
+h : firstN n xs = firstN n ys
+⊢ firstN (n + 1) (x :: xs) = firstN (n + 1) (x :: ys)
+
+after line 4:
+n x : Nat
+xs ys : List Nat
+h : firstN n xs = firstN n ys
+⊢ x :: firstN n xs = x :: firstN n ys
+
+after line 5:
+no goals
+~~~
+
+`unfold firstN` turned each of the two calls into the answer of the third case. Before it, `firstN n xs` was not in the goal as written. After it, `h` has something to replace.
+
+`unfold` also works where a shape that the function looks at is not known. There Lean cannot choose a case, and it shows a `match` with the cases of the definition. The [exercise page](l08_exercises_append_induction.qmd) has one.
+
+## Exercises
+
+- The [lab](l08_lab_append_induction.md) is the second half of Lab 3. You read the goal that a proof by cases leaves open, and you have four tasks: *two orders joined* (Exercise 1), *in the other order* (Exercise 2), *only one function* (Exercise 3) and *only the small case is missing* (Exercise 4).
+- In the [exercises with solutions](l08_exercises_append_induction.qmd):
+    - *By cases* (Exercises 1 and 2): go by the shapes of a number and of a list, and by cases inside a branch.
+    - *By induction* (Exercises 3 to 5): say what the two goals and the hypothesis are, prove a claim with a fact of your own, and explain why the two cases reach every list.
+    - *Which way?* (Exercise 6): decide what each claim asks for.
+    - *Proofs that stop* (Exercise 7): read three proofs that stop, and say what is wrong with each one.
+    - *In another place* (Exercise 8): every release reads the old file: decide what the two cases give.
+
+## Summary
+
+| Concept | When | Call / formula |
+|----------------|--------------------------------------------|----------------------------------------|
+| **Cases on a number or a list** | a number is `0` or `n + 1`, and a list is `[]` or `x :: xs`; one goal for each shape, and nothing is known of the new names unless a hypothesis spoke of the number or the list | `cases n with`, `cases xs with` |
+| **`rfl`** | once the shape is known, Lean can choose the case of a function and compute; it closes an equality whose two sides compute to the same expression, as `exact rfl` does | `rfl` |
+| **Append** | has the elements of `xs` and then those of `ys`; it goes by cases on the list on the left | `[] ++ ys = ys`, `(x :: xs) ++ ys = x :: (xs ++ ys)` |
+| **When `cases` is not enough** | the goal for `x :: xs` comes down to the same claim for `xs`, and `cases` does not give that claim | `x :: (xs ++ []) = x :: xs` |
+| **Induction, base case, recursive case** | leaves two goals: the claim for `[]`, and the claim for `x :: xs` with the claim for `xs` at hand | `induction xs with` |
+| **Induction hypothesis** | the claim for the rest, `xs`: not for `x :: xs`, which is the goal, and not for every list | `ih` |
+| **Why both cases** | the base case gives the claim for `[]`, and the recursive case takes it from any list to that list with one more element in front; a recursive case that rests on `ih` whatever the rest is proves, without the base case, the claim for no list | `[]`, then `[4]`, then `[7, 4]` |
+| **Which list** | in a claim about lists joined with `++`, start with the first of the joined lists: `++` looks at the list on its left | `induction xs with` for `(xs ++ ys) ++ zs` |
+| **A proved fact in place of induction** | an equality already proved for every list can be used in another claim | `rw [append_empty]` |
+| **`unfold`** | puts the definition of `f` in the place of its calls in the goal: the answer of the case where each shape that `f` looks at is known, and a `match` where one is not | `unfold f` |
+
+## Key points
+
+- `cases` on a number or a list leaves a goal for each shape. When a case is an equality whose two sides compute to the same expression, `rfl` closes it.
+- In the recursive case, when `ih` is an equality, first bring the goal to a form in which its left side can be seen. Then `rw [ih]`. When `ih` is another claim, use it as any hypothesis: with `exact`, or given to a fact that asks for it.
+- The induction hypothesis is the claim for the rest of the list, and for no other list. `cases` does not give it; `induction` does.
+- The base case gives the claim for `[]`, and the recursive case carries it from each list to the next longer ones. A recursive case that rests on `ih` whatever the rest is proves, without the base case, the claim for no list.
+- Before an induction, look. Is the claim true? Try it on two short lists. Does `rfl` close it, or a fact that is already proved, or cases? If not, go by induction. In a claim about lists joined with `++`, start with the first of the joined lists: `++` looks at the list on its left.
+
+## Where to go deeper
+
+Both are optional: what the lab and the exercises need is on this page.
+
+- **To see the same two shapes, and induction on numbers, in more depth:** *Theorem Proving in Lean 4*, [Inductive Types](https://lean-lang.org/theorem_proving_in_lean4/Inductive-Types/), its sections 7.4, "Defining the Natural Numbers", and 7.6, "Tactics for Inductive Types".
+- **To read a slower first proof by induction:** *Functional Programming in Lean*, the interlude [Tactics, Induction, and Proofs](https://lean-lang.org/functional_programming_in_lean/Interlude___-Tactics___-Induction___-and-Proofs/), its first sections. It goes on to tactics of later lessons.

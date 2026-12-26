@@ -1,0 +1,11 @@
+name = "l08"
+defaultTargets = ["Joined", "Contract", "Work"]
+
+[[lean_lib]]
+name = "Joined"
+
+[[lean_lib]]
+name = "Contract"
+
+[[lean_lib]]
+name = "Work"
