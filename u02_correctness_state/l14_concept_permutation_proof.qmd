@@ -1,0 +1,552 @@
+---
+title: "Insertion Sort Gives a Permutation: A Lemma, Then an Induction"
+unit: "II"
+lesson: 14
+type: concept
+tags: [Lean 4, insertion sort, List.Perm, induction, lemma, induction hypothesis, split]
+difficulty: intermediate
+duration: "60 mins"
+lean-project: l14_lab_permutation_proof
+---
+
+## Learning objectives
+
+By the end of this lesson you will be able to:
+
+- **Prove** by induction that an insertion gives a permutation: (a) take the `if` apart with `split` and close each branch with the rules of `Perm`; (b) join two permutations with `trans`, and say at which list they meet. *(Apply)*
+- **Prove** a fact about a recursive function from a lemma about the function that it calls: (a) read the goal where the induction stops, and state the missing lemma for every list; (b) use the lemma, the induction hypothesis or a proved theorem at the list that the goal names. *(Apply)*
+- **Explain** an induction: what the induction hypothesis says, about which list, and which step uses it. *(Understand)*
+- **Judge** a statement before and after its proof: (a) of a proposed lemma, say whether it is true, whether it closes the goal, and whether its own induction goes through; (b) of a goal that no step closes, say whether the proof or the function has to change; (c) of a proved statement, say what it leaves open, with a wrong function that meets it. *(Evaluate)*
+
+> **Where this sits:** [Lesson 13](l13_concept_insertion_sort.qmd) defined insertion sort and stated what a sort must do, in two statements about every list, each with a `sorry` in the place of its proof. This lesson proves the second one: `isort` gives a permutation of its input. Lesson 15 proves the first, that the result is ordered.
+
+> **Practice:** [Lab 6, second part](l14_lab_permutation_proof.md) · [Exercises with solutions](l14_exercises_permutation_proof.qmd)
+
+> **Before, during and after the class.** Before the class, run `git pull` in the clone that you made in lesson 01. The class goes through sections 1 to 5, and then the lab up to its Exercise 1. The rest is for later: **To read later**, the common errors, the frequent question, the lab's Exercises 2 to 4 and the exercise page.
+
+## Why this matters {#why-this-matters}
+
+**Lesson 13 stated that `isort` gives a permutation of every list, and left a `sorry` for its proof. Before you read on, start that proof on paper, by induction on `xs`. The base case is one rule. In the case `x :: xs` you have `ih : (isort xs).Perm xs`. What is the goal, once `isort` is unfolded? Which fact do you lack to reach it from `ih`, and about which function is it?**
+
+Keep your answer. Section 1 answers.
+
+A test speaks of one list. [Lesson 13](l13_concept_insertion_sort.qmd#c5-both) stated `isort_perm` for every list and left a `sorry`. Its lab tested one list, `[4, 2, 4]`, and [a sort that inserts once](l13_lab_insertion_sort.md#exercise-4-a-sort-that-inserts-once) passed. A theorem stated for every list speaks of them all, and its proof shows why it holds.
+
+Today the `sorry` goes. The plan is lesson 13's: an induction for `isort`, and a fact that the induction needs. What is new is that you find that fact yourself, from the goal where the induction stops.
+
+## 1. Where the induction stops
+
+### The goal that is left {#c1-stuck}
+
+Today's Lean runs in the lab's folder, `l14_lab_permutation_proof`, which `git pull` brought to your clone. Make a new file there, `Scratch.lean`, and run it with `lake lean Scratch.lean`. Its first line brings in the module `Insertion.lean`:
+
+```lean
+import Insertion
+```
+
+`Insertion.lean` has `ins` and `isort`, as [lesson 13](l13_concept_insertion_sort.qmd#c1-define) wrote them:
+
+```{.lean .norun}
+def ins (x : Nat) : List Nat → List Nat
+  | [] => [x]
+  | y :: ys => if x ≤ y then x :: y :: ys else y :: ins x ys
+
+def isort : List Nat → List Nat
+  | [] => []
+  | x :: xs => ins x (isort xs)
+```
+
+Now the proof that lesson 13 left: an induction on `xs`, as in [lesson 08](../u01_programs_proofs/l08_concept_append_induction.qmd#c3-induction), with what is at hand. This block will fail:
+
+```{.lean .fails}
+theorem first_try (xs : List Nat) : (isort xs).Perm xs := by
+  induction xs with
+  | nil => exact List.Perm.refl []
+  | cons x xs ih =>
+    unfold isort
+    exact List.Perm.cons x ih
+```
+
+~~~text
+Type mismatch
+  List.Perm.cons x ih
+has type
+  (x :: isort xs).Perm (x :: xs)
+but is expected to have type
+  (ins x (isort xs)).Perm (x :: xs)
+~~~
+
+The base case has no error: `isort []` is `[]`, and `List.Perm.refl []` proves that `[]` is a permutation of itself.
+
+The error is in the recursive case, on its last line. There `unfold isort` puts the definition in the place of the call, so the goal shows the insertion, `ins x (isort xs)`. The only fact at hand is `ih`, the claim for the rest: `(isort xs).Perm xs`. The term `List.Perm.cons x ih` puts `x` in front of both lists of `ih`.
+
+Read the message as two lists to compare:
+
+|                      | Starts at          | Ends at   |
+|----------------------|--------------------|-----------|
+| What the term proves | `x :: isort xs`    | `x :: xs` |
+| What the goal asks   | `ins x (isort xs)` | `x :: xs` |
+
+Both end at `x :: xs`. They differ by one call of `ins`: the goal has `x` inserted into `isort xs`, and the term has `x` in front of it. Nothing at hand says what an insertion does to the values. A fact about `ins` is missing, and a fact proved for use in another proof is a lemma ([lesson 09](../u01_programs_proofs/l09_concept_simp_omega.qmd#c3-lemma)).
+
+::: {.callout-note title="When an induction stops"}
+Compare what `ih` gives with what the goal asks. If they differ by a call of another function, that call names the missing fact: a lemma about that function.
+:::
+
+### State the lemma {#c1-lemma}
+
+Ask three questions about a lemma before you prove it. Is it true? Does it close the goal? Does its own induction go through?
+
+What is missing is a proof of `(ins x (isort xs)).Perm (x :: isort xs)`: with it, the term's first list is reached from the goal's. You could state it as it is, for the list `isort xs` alone. Two things say to state it for every list:
+
+- Of `isort xs` the proof knows only `ih`, so the lemma cannot rest on what that list is.
+- The lemma will be proved by an induction of its own, and that induction will need the claim for the rest of its list. [Exercise 5 of the exercise page](l14_exercises_permutation_proof.qmd#exercise-5-advanced) tries the narrow statement.
+
+Does the lemma need a hypothesis, "the list is ordered"? The claim of [Exercise 3 of L13](l13_exercises_insertion_sort.qmd#exercise-3-advanced), that an insertion gives an ordered list, did need it. Test this one on a list that is not ordered. In your `Scratch.lean`:
+
+```lean
+theorem not_ordered_152 : ¬ [1, 5, 2].Pairwise (· ≤ ·) := by decide
+
+#eval ins 3 [1, 5, 2]
+
+theorem perm_3152 : (ins 3 [1, 5, 2]).Perm [3, 1, 5, 2] := by decide
+```
+
+~~~text
+[1, 3, 5, 2]
+~~~
+
+`[1, 5, 2]` is not ordered, and the insertion of 3 into it still gives a permutation of `[3, 1, 5, 2]`. So no hypothesis goes into the statement. A hypothesis that is not needed is a debt: to use the lemma at `isort xs` you would owe a proof that `isort xs` is ordered, and that proof is lesson 15's.
+
+The statement:
+
+```{.lean .norun}
+theorem ins_perm (x : Nat) (xs : List Nat) : (ins x xs).Perm (x :: xs)
+```
+
+In words: an insertion keeps the values. Of the three questions, the test answers the first for one list, and section 2 answers it for every list, with the induction that the third asks about. The second has its answer now: at the list `isort xs`, the lemma says what was missing.
+
+## 2. An insertion keeps the values
+
+### One insertion, by hand {#c2-hand}
+
+First one insertion, with numbers: 4 into `[2, 4]`. 4 is not at most 2, so the insertion goes past 2, and `ins 4 [2, 4]` is `2 :: ins 4 [4]`. The proof has two moves: keep the first element and permute the rest, then exchange the first two elements. In your `Scratch.lean`:
+
+```lean
+theorem by_hand : (ins 4 [2, 4]).Perm [4, 2, 4] := by
+  have ih : (ins 4 [4]).Perm [4, 4] := List.Perm.refl [4, 4]
+  have h1 : (2 :: ins 4 [4]).Perm [2, 4, 4] := List.Perm.cons 2 ih
+  have h2 : [2, 4, 4].Perm [4, 2, 4] := List.Perm.swap 4 2 [4]
+  exact List.Perm.trans h1 h2
+```
+
+Lean says nothing: the proof is accepted. Its three steps, with the rules of `Perm` of [lesson 13](l13_concept_insertion_sort.qmd#c3-rules):
+
+| Step | Rule           | From             | To          |
+|------|----------------|------------------|-------------|
+| `ih` | `refl`         | `ins 4 [4]`      | `[4, 4]`    |
+| `h1` | `cons 2 ih`    | `2 :: ins 4 [4]` | `[2, 4, 4]` |
+| `h2` | `swap 4 2 [4]` | `[2, 4, 4]`      | `[4, 2, 4]` |
+
+- `ih` is about the insertion into the rest, `[4]`. Here `refl` proves it, since `ins 4 [4]` is `[4, 4]`.
+- `h1`, by `cons`, puts 2 in front of both lists of `ih`.
+- `h2`, by `swap`, exchanges the first two elements of `[2, 4, 4]`.
+
+`h1` ends at `[2, 4, 4]` and `h2` starts there: the two permutations meet at `[2, 4, 4]`, and `trans` joins them into one, from `2 :: ins 4 [4]` to `[4, 2, 4]`. The goal starts at `ins 4 [2, 4]`, and Lean computes that call to the list where `h1` starts.
+
+Here `ih` is only a name, given with `have`. In the proof for every list these are the steps of the second branch, with letters in the place of the numbers, and there `ih` comes from the induction.
+
+### For every list {#c2-proof}
+
+Now the lemma, by induction on `xs`. In your `Scratch.lean`:
+
+```{.lean .goals}
+theorem ins_perm (x : Nat) (xs : List Nat) : (ins x xs).Perm (x :: xs) := by
+  induction xs with
+  | nil => exact List.Perm.refl [x]
+  | cons y ys ih =>
+    unfold ins
+    split
+    · exact List.Perm.refl (x :: y :: ys)
+    · have h1 : (y :: ins x ys).Perm (y :: x :: ys) := List.Perm.cons y ih
+      have h2 : (y :: x :: ys).Perm (x :: y :: ys) := List.Perm.swap x y ys
+      exact List.Perm.trans h1 h2
+```
+
+~~~text
+after line 2:
+x : Nat
+xs : List Nat
+⊢ (ins x xs).Perm (x :: xs)
+
+after line 3:
+no goals
+
+after line 4:
+case cons
+x y : Nat
+ys : List Nat
+ih : (ins x ys).Perm (x :: ys)
+⊢ (ins x (y :: ys)).Perm (x :: y :: ys)
+
+after line 5:
+case cons
+x y : Nat
+ys : List Nat
+ih : (ins x ys).Perm (x :: ys)
+⊢ (if x ≤ y then x :: y :: ys else y :: ins x ys).Perm (x :: y :: ys)
+
+after line 6:
+case cons.isTrue
+x y : Nat
+ys : List Nat
+ih : (ins x ys).Perm (x :: ys)
+h✝ : x ≤ y
+⊢ (x :: y :: ys).Perm (x :: y :: ys)
+
+case cons.isFalse
+x y : Nat
+ys : List Nat
+ih : (ins x ys).Perm (x :: ys)
+h✝ : ¬x ≤ y
+⊢ (y :: ins x ys).Perm (x :: y :: ys)
+
+after line 7:
+no goals
+
+after line 8:
+case cons.isFalse
+x y : Nat
+ys : List Nat
+ih : (ins x ys).Perm (x :: ys)
+h✝ : ¬x ≤ y
+h1 : (y :: ins x ys).Perm (y :: x :: ys)
+⊢ (y :: ins x ys).Perm (x :: y :: ys)
+
+after line 9:
+case cons.isFalse
+x y : Nat
+ys : List Nat
+ih : (ins x ys).Perm (x :: ys)
+h✝ : ¬x ≤ y
+h1 : (y :: ins x ys).Perm (y :: x :: ys)
+h2 : (y :: x :: ys).Perm (x :: y :: ys)
+⊢ (y :: ins x ys).Perm (x :: y :: ys)
+
+after line 10:
+no goals
+~~~
+
+**The base case** is line 3: `ins x []` is `[x]`, and `refl` proves that `[x]` is a permutation of itself.
+
+**The recursive case** starts at line 4. It has `ih : (ins x ys).Perm (x :: ys)`: the claim for the rest, `ys`, with the same `x`. After line 5, `unfold ins`, the goal shows the `if`. After line 6, `split` has left a goal for each branch, as in [lesson 13](l13_concept_insertion_sort.qmd#c4-split): the first has `h✝ : x ≤ y` at hand, and the second `h✝ : ¬x ≤ y`. The mark `✝` is on a hypothesis that nobody named.
+
+**First branch,** line 7. `ins` puts `x` in front, and both lists of the goal are `x :: y :: ys`, so `refl` proves it. `ih` is not used, since `ins` makes no recursive call there: the goal has no `ins` in it.
+
+**Second branch,** lines 8 to 10. `ins` goes on past `y`, and the goal is `(y :: ins x ys).Perm (x :: y :: ys)`. The steps are those of `by_hand`:
+
+- `h1`, by `cons`, puts `y` in front of both lists of `ih`: from `y :: ins x ys` to `y :: x :: ys`.
+- `h2`, by `swap`, exchanges `y` and `x`: from `y :: x :: ys` to `x :: y :: ys`.
+- They meet at `y :: x :: ys`, and `trans` joins them.
+
+Neither branch uses `h✝`: the proof never asks where `x` goes. [Exercise 2 of the exercise page](l14_exercises_permutation_proof.qmd#exercise-2-intermediate) has an insertion with no `if`, and the same lemma for it.
+
+The lab of lesson 13 said, in [the answer to its last exercise](l13_lab_insertion_sort.md#exercise-4-a-sort-that-inserts-once), that an insertion keeps the values. This is its proof.
+
+## 3. The sort gives a permutation
+
+### The lemma, and then the hypothesis {#c3-proof}
+
+The proof of section 1 again, with the lemma. In your `Scratch.lean`:
+
+```{.lean .goals}
+theorem isort_perm (xs : List Nat) : (isort xs).Perm xs := by
+  induction xs with
+  | nil => exact List.Perm.refl []
+  | cons x xs ih =>
+    unfold isort
+    have h1 : (ins x (isort xs)).Perm (x :: isort xs) := ins_perm x (isort xs)
+    have h2 : (x :: isort xs).Perm (x :: xs) := List.Perm.cons x ih
+    exact List.Perm.trans h1 h2
+```
+
+~~~text
+after line 2:
+xs : List Nat
+⊢ (isort xs).Perm xs
+
+after line 3:
+no goals
+
+after line 4:
+case cons
+x : Nat
+xs : List Nat
+ih : (isort xs).Perm xs
+⊢ (isort (x :: xs)).Perm (x :: xs)
+
+after line 5:
+case cons
+x : Nat
+xs : List Nat
+ih : (isort xs).Perm xs
+⊢ (ins x (isort xs)).Perm (x :: xs)
+
+after line 6:
+case cons
+x : Nat
+xs : List Nat
+ih : (isort xs).Perm xs
+h1 : (ins x (isort xs)).Perm (x :: isort xs)
+⊢ (ins x (isort xs)).Perm (x :: xs)
+
+after line 7:
+case cons
+x : Nat
+xs : List Nat
+ih : (isort xs).Perm xs
+h1 : (ins x (isort xs)).Perm (x :: isort xs)
+h2 : (x :: isort xs).Perm (x :: xs)
+⊢ (ins x (isort xs)).Perm (x :: xs)
+
+after line 8:
+no goals
+~~~
+
+After line 5, `unfold isort`, the goal is the one where the first try stopped. Two steps reach it:
+
+- `h1`, line 6, is the lemma at `x` and `isort xs`. A fact about every list is used by giving it a list. Here that list is the one into which `x` is inserted, and the goal names it: `isort xs`, and not `xs`.
+- `h2`, line 7, is the term of the first try, `List.Perm.cons x ih`.
+
+They meet at `x :: isort xs`, and `trans` joins them. Three lists in a row:
+
+| From               | By                   | To              |
+|--------------------|----------------------|-----------------|
+| `ins x (isort xs)` | the lemma, `h1`      | `x :: isort xs` |
+| `x :: isort xs`    | `cons x ih`, `h2`    | `x :: xs`       |
+
+### What the induction hypothesis says {#c3-reads}
+
+Read the theorem on one list, `[3, 4, 2]`. Each row but the last is one use of the recursive case, with its `x` and its `xs`; the last row is the base case.
+
+| The list    | `x` and `xs`   | What `ih` says               | The lemma is used at              |
+|-----------|---------------|--------------------------------------|------------------------------|
+| `[3, 4, 2]` | 3 and `[4, 2]` | `(isort [4, 2]).Perm [4, 2]` | `isort [4, 2]`, which is `[2, 4]` |
+| `[4, 2]`    | 4 and `[2]`    | `(isort [2]).Perm [2]`       | `isort [2]`, which is `[2]`       |
+| `[2]`       | 2 and `[]`     | `(isort []).Perm []`         | `isort []`, which is `[]`         |
+| `[]`        | the base case  | no `ih`                      | no lemma                          |
+
+What `ih` says in a row is the theorem for the list of the row below it. So each row rests on the one below it, down to `[]`, which rests on nothing.
+
+::: {.callout-important title="The induction hypothesis is the claim for the rest"}
+`ih` is not the claim for the whole list: that is the goal. Nor is it the claim for every list, which would leave nothing to prove. It is the claim for `xs`, the list that the recursive call takes.
+:::
+
+Each of the two proofs follows its function ([lesson 08](../u01_programs_proofs/l08_concept_append_induction.qmd#c3-ih) said why `ih` may be used):
+
+| The function                                   | Its proof                                          |
+|------------------------------------------------|----------------------------------------------------|
+| `isort` has two cases, `[]` and `x :: xs`      | `isort_perm` has two cases, `nil` and `cons`       |
+| in the second, `isort` calls itself on `xs`    | the proof uses `ih`, the claim for `xs`            |
+| and it calls another function, `ins`           | the proof uses the lemma, `ins_perm`               |
+| `ins` has two cases, and an `if` in the second | `ins_perm` has two cases, and a goal for each branch |
+| in the second branch, `ins` calls itself on `ys` | that branch uses `ih`, the claim for `ys`        |
+| in the first branch, `ins` makes no call       | that branch is `refl`, with no `ih`                |
+
+## 4. The theorem, used
+
+### A case, a length, an audit {#c4-uses}
+
+A theorem about every list is used at a list, and gives the fact for that list with no test. In your `Scratch.lean`:
+
+```lean
+theorem keeps : (isort [4, 2, 4]).Perm [4, 2, 4] := isort_perm [4, 2, 4]
+
+theorem isort_length (xs : List Nat) : (isort xs).length = xs.length :=
+  List.Perm.length_eq (isort_perm xs)
+
+#print axioms isort_perm
+```
+
+~~~text
+'isort_perm' does not depend on any axioms
+~~~
+
+- **A case.** `keeps` was a test in the lab of lesson 13, proved there with `decide`. Now it is a case of the theorem: `isort_perm [4, 2, 4]`.
+- **A length.** [Lesson 13](l13_concept_insertion_sort.qmd#c4-length) proved `isort_length` with an induction of its own. Here it is one line, by the library's `List.Perm.length_eq`. A permutation says more than a length: it gives the length, and a length does not give a permutation.
+- **An audit.** `#print axioms` is the audit of [lesson 10](../u01_programs_proofs/l10_concept_audit_repair.qmd#c1-print). The answer lists no axiom, so no `sorryAx`: no `sorry` is left under the theorem.
+
+The theorem is finished, and with it the second statement of lesson 13.
+
+## 5. What a proof finds, and what it leaves
+
+### A wrong insertion: the proof stops {#c5-wrong-ins}
+
+`Insertion.lean` has one more function, `insDrop`. It is the insertion of the colleague of [lesson 13's lab](l13_lab_insertion_sort.md#exercise-1-what-does-it-return), with a name: it forgets the element that it goes past.
+
+```{.lean .norun}
+def insDrop (x : Nat) : List Nat → List Nat
+  | [] => [x]
+  | y :: ys => if x ≤ y then x :: y :: ys else insDrop x ys
+```
+
+Try the proof of the lemma on it, up to the second branch. There the one fact at hand about `insDrop x ys` is `ih`. This block will fail:
+
+```{.lean .fails}
+theorem insDrop_perm (x : Nat) (xs : List Nat) :
+    (insDrop x xs).Perm (x :: xs) := by
+  induction xs with
+  | nil => exact List.Perm.refl [x]
+  | cons y ys ih =>
+    unfold insDrop
+    split
+    · exact List.Perm.refl (x :: y :: ys)
+    · exact ih
+```
+
+~~~text
+Type mismatch
+  ih
+has type
+  (insDrop x ys).Perm (x :: ys)
+but is expected to have type
+  (insDrop x ys).Perm (x :: y :: ys)
+~~~
+
+In the message both lists start at `insDrop x ys`. `ih` ends at `x :: ys`, and the goal at `x :: y :: ys`, one element longer. Before you look for another step, look for values that meet what is at hand and make the goal false.
+
+At hand in this branch are `h✝ : ¬x ≤ y` and `ih`. Take `x` as 4, `y` as 2 and `ys` as `[4]`. They were chosen with `¬x ≤ y`, and `ih` holds of them: `insDrop 4 [4]` is `[4, 4]`. In your `Scratch.lean`:
+
+```lean
+#eval insDrop 4 [2, 4]
+
+theorem insDrop_loses : ¬ (insDrop 4 [2, 4]).Perm [4, 2, 4] := by decide
+```
+
+~~~text
+[4, 4]
+~~~
+
+The result has two elements, and `[4, 2, 4]` has three: the statement fails for these values, and `insDrop_loses` proves it. A goal that is false for such values has no proof. So it is not the proof that has to change: it is the function. [Lesson 12](l12_concept_termination_measure.qmd#c2-diagnose) asked the same of a measure.
+
+The proof stopped in the branch that loses the element, and the goal names it: `y`, which the goal's second list has and that of `ih` has not. A test finds a list; the goal shows the line.
+
+::: {.callout-important title="When no step closes a goal"}
+Look for values that meet what is at hand and make the goal false. If there are such values, the function or the statement has to change. If there are none, the proof has to change.
+:::
+
+### What the theorem leaves open {#c5-open}
+
+`isort_perm` says that no value is lost and none is added. It says nothing about the order.
+
+Lesson 13's `sort5`, which returns the list as it came, [meets the same statement](l13_concept_insertion_sort.qmd#c5-each), by `refl`. [Exercise 4 of the lab](l14_lab_permutation_proof.md#exercise-4-two-classmates-files) has two classmates' files to judge. The two statements of lesson 13, side by side:
+
+| The statement              | Proved for `isort` in | Also met by                                   |
+|----------------------------------|--------------------|--------------------------------------------|
+| `(f xs).Perm xs`           | this lesson           | `sort5`, the list as it came                  |
+| `(f xs).Pairwise (· ≤ ·)`  | lesson 15             | lesson 13's `sort2`, which always returns `[]` |
+
+So a proved permutation is half of the specification. For the other half, the lemma about `ins` will need a hypothesis, that the list is ordered, and its proof will use what `split` puts at hand.
+
+## To read later {#to-read-later}
+
+**The induction hypothesis is a recursive call.** A proof by induction is a recursive function that returns proofs, and `ih` is its recursive call.
+
+Here is the theorem again, written by cases, as [lesson 03](../u01_programs_proofs/l03_concept_lists_options.qmd) wrote functions. In your `Scratch.lean`:
+
+```lean
+theorem isort_perm2 : (xs : List Nat) → (isort xs).Perm xs
+  | [] => List.Perm.refl []
+  | x :: xs =>
+    List.Perm.trans (ins_perm x (isort xs)) (List.Perm.cons x (isort_perm2 xs))
+```
+
+Lean says nothing: it accepts the function. For `[]` it returns a proof. For `x :: xs` it returns a proof built from `isort_perm2 xs`, the same function called on the rest. That call is what `induction` named `ih`.
+
+The recursion is structural ([lesson 12](l12_concept_termination_measure.qmd#c1-parts)): each call takes the list apart, so the calls end, and that is why an induction reaches every list. [Lesson 05](../u01_programs_proofs/l05_concept_tactics_goals.qmd#c1-term) said that the steps of a proof build a term. This is such a term, written by hand.
+
+## Common errors {#common-errors}
+
+**One step short.** The second branch is closed with `cons` alone. This block will fail:
+
+```{.lean .fails}
+theorem short (x : Nat) (xs : List Nat) : (ins x xs).Perm (x :: xs) := by
+  induction xs with
+  | nil => exact List.Perm.refl [x]
+  | cons y ys ih =>
+    unfold ins
+    split
+    · exact List.Perm.refl (x :: y :: ys)
+    · exact List.Perm.cons y ih
+```
+
+~~~text
+Type mismatch
+  List.Perm.cons y ih
+has type
+  (y :: ins x ys).Perm (y :: x :: ys)
+but is expected to have type
+  (y :: ins x ys).Perm (x :: y :: ys)
+~~~
+
+*Why it is wrong:* `List.Perm.cons y ih` ends at `y :: x :: ys`, and the goal at `x :: y :: ys`, its first two elements the other way round. *Correction:* add the `swap`, as `h2`, and join the two with `trans`, as in `ins_perm`.
+
+**`cases` in the place of `induction`.** This block will fail too:
+
+```{.lean .fails}
+theorem no_ih (xs : List Nat) : (isort xs).Perm xs := by
+  cases xs with
+  | nil => exact List.Perm.refl []
+  | cons x xs =>
+    exact List.Perm.trans (ins_perm x (isort xs)) (List.Perm.cons x ih)
+```
+
+~~~text
+Unknown identifier `ih`
+~~~
+
+*Why it is wrong:* Lean knows no `ih`. `cases` leaves the same two goals with no claim for the rest ([lesson 08](../u01_programs_proofs/l08_concept_append_induction.qmd#c3-induction)). *Correction:* this proof uses the claim for `xs`, since `isort` calls itself on `xs`: write `induction xs with`, and name `ih` in the second case.
+
+## A frequent question {#a-frequent-question}
+
+**Could Lean find this proof by itself?** In part: a search can close a case. The statements are yours.
+
+Lesson 27 has a tactic that searches, `grind`. Given the name of the function, it closes each case of `ins_perm` in one line. For `isort_perm` it fails until it is given the lemma by name: it does not see that a lemma is missing, and it does not choose its statement.
+
+What the search finds is not what you wrote today: its proof counts how many times each value is in each list, with no `swap` and no `trans`. And a proof that you cannot read is a proof that you cannot repair when the function changes. Until lesson 27 the labs and the practical take only the tactics that the course has introduced.
+
+## Exercises
+
+- The [lab](l14_lab_permutation_proof.md) is the second part of Lab 6. You read a failure, and you have four tasks: *into which list?* (Exercise 1), *the lemma* (Exercise 2), *two insertions, and the verdict* (Exercise 3) and *two classmates' files* (Exercise 4).
+- In the [exercises with solutions](l14_exercises_permutation_proof.qmd):
+    - *An insertion keeps the values* (Exercises 1 and 2), after section 2: the three steps on one insertion, and an insertion at the end.
+    - *Use the lemma and the theorem* (Exercise 3), after section 4: a theorem used at a list that is itself a call.
+    - *What the induction hypothesis says* (Exercise 4), after section 3: what does the hypothesis say?
+    - *Judge a lemma, a goal and a theorem* (Exercises 5, 6 and 7), after section 5: which lemma, the proof or the function, and reverse.
+
+## Summary
+
+| Concept | When | Call / formula |
+|------------------|--------------------------------------|----------------------------------------|
+| **The goal where an induction stops** | the recursive case is left with a goal that `ih` does not close: compare what `ih` gives with what the goal asks; if they differ by a call of another function, that call names the missing fact, a lemma about that function | `(ins x (isort xs)).Perm (x :: xs)` |
+| **A lemma for every list** | stated for every list, with no hypothesis that its proof does not use: the theorem uses it at a list of which it knows only `ih`, here `isort xs`, and the lemma's own induction needs the claim for the rest of its list | `(ins x xs).Perm (x :: xs)` |
+| **An insertion gives a permutation** | by induction on `xs`: `refl` where `ins` puts `x` in front; where it goes on, `cons y ih` and then `swap x y ys`, joined by `trans`, which meet at `y :: x :: ys` | `ins_perm x xs` |
+| **The sort gives a permutation** | by induction on `xs`: the lemma at `isort xs`, then `cons x ih`, joined by `trans`, which meet at `x :: isort xs`; a fact about every list is used at the list that the goal names | `isort_perm xs` |
+| **The proof follows the function** | a case for each case of the function, `ih` where the function calls itself, a lemma where it calls another function; `ih` is the claim for the rest of the list, and each case rests on the case of a shorter list, down to `[]` | `induction xs with` |
+| **A goal that no step closes** | look for values that meet what is at hand and make the goal false: if there are such values, the function or the statement has to change, and if there are none, the proof; with `insDrop`, the proof of the lemma stops in the branch that loses a value | `insDrop 4 [2, 4]` |
+| **What a permutation leaves open** | `isort_perm` says that no value is lost and none is added, and nothing about the order: a function that returns the list as it came meets the same statement | `(f xs).Perm xs` |
+
+## Key points
+
+- An insertion gives a permutation: `(ins x xs).Perm (x :: xs)`, for every `x` and `xs`. The proof is an induction on `xs`. Where `ins` puts `x` in front, `refl`. Where it goes on, `cons y ih` and then `swap x y ys`, joined by `trans`: they meet at `y :: x :: ys`.
+- When an induction stops, compare what `ih` gives with what the goal asks. If they differ by a call of another function, that call names the lemma. State the lemma for every list, with no hypothesis that it does not need.
+- The sort gives a permutation: `(isort xs).Perm xs`. In the recursive case, the lemma at `isort xs` and then `cons x ih`, which meet at `x :: isort xs`. A fact about every list is used at the list that the goal names.
+- The two proofs follow their functions: a case for each case, `ih` where the function calls itself, a lemma where it calls another function. `ih` is the claim for the rest of the list.
+- When no step closes a goal, look for values that meet what is at hand and make it false: if there are such values, the function or the statement has to change. And a proved statement says no more than it says: `isort_perm` says nothing about the order.
+
+## Where to go deeper
+
+Both are optional: what the lab and the exercises need is on this page.
+
+- **To read `induction ... with` on numbers:** *Theorem Proving in Lean 4*, chapter 7, [Inductive Types](https://lean-lang.org/theorem_proving_in_lean4/Inductive-Types/), in its section "Tactics for Inductive Types".
+- **To read a proof by induction as a function that calls itself,** as **To read later** does: *Theorem Proving in Lean 4*, chapter 8, [Induction and Recursion](https://lean-lang.org/theorem_proving_in_lean4/Induction-and-Recursion/), in its section "Structural Recursion and Induction".
