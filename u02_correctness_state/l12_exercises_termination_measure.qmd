@@ -1,0 +1,633 @@
+---
+title: "Calls That End, Structural Recursion and a Measure: exercises"
+unit: "II"
+lesson: 12
+type: exercises
+tags: [structural recursion, measure, termination_by, decreasing_by]
+difficulty: intermediate
+lean-project: l12_lab_termination_measure
+---
+
+# Calls That End, Structural Recursion and a Measure: exercises
+
+> **Concept page:** [Calls That End: Structural Recursion and a Measure](l12_concept_termination_measure.qmd). Read it first.
+
+Answer each exercise on paper first. Then run your answer: write it in `Scratch.lean`, in the lab's folder,
+`l12_lab_termination_measure`, and run `lake lean Scratch.lean` there. The
+[setup of the lab](l12_lab_termination_measure.md#get-the-project-and-build-it) says how to get the folder. The file starts with this line, once:
+
+```lean
+import Stock
+```
+
+Two lines go under a function that needs a measure:
+
+- `termination_by` gives the measure, and it may use several arguments.
+- `decreasing_by` proves, for each recursive call, that the measure goes down. The conditions of the `if`s that lead to that call are at hand.
+
+When an exercise asks for a proof, write it in steps, with the tactics of lessons 05 to 09.
+
+## Why the calls end
+
+#### Exercise 1 (Basic)
+
+**Which argument is taken apart?**
+
+Here are five functions:
+
+```{.lean .norun}
+-- (1)
+def how_many : List Nat → Nat
+  | [] => 0
+  | _ :: xs => how_many xs + 1
+-- (2)
+def add_shelves : List Nat → List Nat → List Nat
+  | [], _ => []
+  | _ :: _, [] => []
+  | x :: xs, y :: ys => (x + y) :: add_shelves xs ys
+-- (3)
+def alternate : List Nat → List Nat → List Nat
+  | [], ys => ys
+  | x :: xs, ys => x :: alternate ys xs
+-- (4)
+def evens : List Nat → List Nat
+  | [] => []
+  | [x] => [x]
+  | x :: _ :: xs => x :: evens xs
+-- (5)
+def to_zero (n : Nat) : Nat :=
+  if n = 0 then 0 else to_zero (n - 1)
+```
+
+**(a)** In which of them does each recursive call take a part of the same argument, given by the pattern? Name the argument, or the arguments.
+
+**(b)** For each of the others, say why not. Is there one argument that goes down at every call?
+
+::: {.solucion}
+**Answer:** (1) yes, (2) yes, (3) no, (4) yes, (5) no.
+
+**(a)** In each one, compare the pattern with the recursive call of the same line.
+
+- **(1)** The list. The pattern is `_ :: xs`, and the call takes `xs`.
+- **(2)** Both lists, each in its own place. In the first place the call takes `xs`, out of `x :: xs`. In the second it takes `ys`, out of `y :: ys`.
+- **(4)** The list. The pattern is `x :: _ :: xs`, and the call takes `xs`. It is a part of the list too, two elements in.
+
+**(b)** The other two are not structural.
+
+- **(3)** In the call the two lists change places. The first argument is now `ys`, which is no part of `x :: xs`. The second is `xs`, which is no part of `ys`. It is not enough that `xs` appears in the call: it has to be in the place of the list that it comes from. No single argument serves, and [Exercise 4](#exercise-4-advanced) finds what does.
+- **(5)** `n - 1` is computed, and no pattern gives it. Still, `n` goes down at every call, since the call is made only when `n` is not 0. That is a measure, and not a part.
+
+Lean accepts (1), (2), (4) and also (5) with no more lines:
+
+```lean
+def how_many : List Nat → Nat
+  | [] => 0
+  | _ :: xs => how_many xs + 1
+
+def add_shelves : List Nat → List Nat → List Nat
+  | [], _ => []
+  | _ :: _, [] => []
+  | x :: xs, y :: ys => (x + y) :: add_shelves xs ys
+
+def evens : List Nat → List Nat
+  | [] => []
+  | [x] => [x]
+  | x :: _ :: xs => x :: evens xs
+
+def to_zero (n : Nat) : Nat :=
+  if n = 0 then 0 else to_zero (n - 1)
+
+#eval evens [6, 1, 9, 2, 5]
+```
+
+~~~text
+[6, 9, 5]
+~~~
+
+Lean takes (5) by a measure that it finds by itself, `n`. So acceptance does not show that a function is structural: look at the pattern and the call. [Section 1 of the concept page](l12_concept_termination_measure.qmd#c1-parts) says what a part of an argument is.
+:::
+
+#### Exercise 2 (Intermediate)
+
+**Three to a box**
+
+`boxes n` is how many boxes hold `n` units, three to a box:
+
+```{.lean .norun}
+def boxes (n : Nat) : Nat :=
+  if n = 0 then 0 else 1 + boxes (n - 3)
+```
+
+**(a)** Trace `boxes 7`. Give the argument of each call.
+
+**(b)** Write a measure, and its value at each call of (a). How many recursive calls does it allow at most? How many are there?
+
+**(c)** Write the two lines, `termination_by` and `decreasing_by`. Write the goal that has to be proved, and what is at hand.
+
+**(d)** Is the goal true without the condition?
+
+::: {.solucion}
+**Answer:** the measure is `n`, it allows at most 7 recursive calls from 7, and there are 3.
+
+**(a)** The arguments are 7, 4, 1 and 0. The last step is from 1 to 0: `1 - 3` is 0, since a subtraction of natural numbers stops at 0.
+
+**(b)** The measure is `n` itself. Its values are 7, 4, 1 and 0. It starts at 7 and goes down by at least 1 at each recursive call, so there are at most 7. Here it goes down faster, and there are 3: `boxes 4`, `boxes 1` and `boxes 0`. A measure gives a bound, and not the exact number.
+
+The argument of the call, `n - 3`, does not serve as the measure. At 1 it is 0, and at 0 it is 0 again: it does not go down.
+
+**(c)** The two lines go under the function:
+
+```lean
+def boxes (n : Nat) : Nat :=
+  if n = 0 then 0 else 1 + boxes (n - 3)
+termination_by n
+decreasing_by omega
+
+#eval boxes 7
+```
+
+~~~text
+3
+~~~
+
+The goal is `n - 3 < n`: the measure of the call is less than the present one. The recursive call is in the `else`, so `¬n = 0` is at hand. `omega` uses it.
+
+**(d)** Not for 0. There the goal says $0 < 0$, which is false. For any other number it is true. The condition excludes exactly the input that breaks the goal, as in [section 2 of the concept page](l12_concept_termination_measure.qmd#c2-condition).
+:::
+
+## Read a refusal
+
+#### Exercise 3 (Advanced)
+
+**Three refusals**
+
+Lean refuses each of these functions. For each one:
+
+**(a)** Which goal could not be proved?
+
+**(b)** Which inputs meet the conditions at hand and make it false? Do the calls end from each one?
+
+**(c)** What has to change: the function, the measure or the proof? Correct it.
+
+In a message, `h✝` is a condition at hand. The mark `✝` says that nobody gave the hypothesis a name.
+
+**(1)** Each day a shelf with `n` units loses half of them, rounded up, and then gets one. `days n` should say on which day it is empty. (`n / 2` is the whole part: `7 / 2` is 3.) This will fail:
+
+```{.lean .fails}
+def days (n : Nat) : Nat :=
+  if n = 0 then 0 else 1 + days (n / 2 + 1)
+termination_by n
+```
+
+~~~text
+failed to prove termination, possible solutions:
+  - Use `have`-expressions to prove the remaining goals
+  - Use `termination_by` to specify a different well-founded relation
+  - Use `decreasing_by` to specify your own tactic for discharging this kind of goal
+n : Nat
+h✝ : ¬n = 0
+⊢ n / 2 + 1 < n
+~~~
+
+**(2)** `pages a b` should say how many pages there are from `a` to `b`, both included. This will fail:
+
+```{.lean .fails}
+def pages (a b : Nat) : Nat :=
+  if a ≤ b then 1 + pages (a + 1) b else 0
+termination_by b - a
+```
+
+~~~text
+failed to prove termination, possible solutions:
+  - Use `have`-expressions to prove the remaining goals
+  - Use `termination_by` to specify a different well-founded relation
+  - Use `decreasing_by` to specify your own tactic for discharging this kind of goal
+b a : Nat
+h✝ : a ≤ b
+⊢ b - (a + 1) < b - a
+~~~
+
+**(3)** `pairs n` should say how many bags `n` units need, two to a bag. This will fail:
+
+```{.lean .fails}
+def pairs (n : Nat) : Nat :=
+  if h : 0 < n then 1 + pairs (n - 2) else 0
+termination_by n
+decreasing_by exact h
+```
+
+~~~text
+Type mismatch
+  h
+has type
+  0 < n
+but is expected to have type
+  n - 2 < n
+~~~
+
+::: {.solucion}
+**Answer:** the function for `days`, the measure for `pages`, the proof for `pairs`.
+
+**(1)** The function `days`:
+
+- **(a)** The goal is the last line of the message, `n / 2 + 1 < n`.
+- **(b)** The inputs 1 and 2. Both meet the condition, since they are not 0. From 1 the call is `days 1` again, and from 2 it is `days 2` again. The calls do not end from either one.
+- **(c)** The function. A shelf that has units gets one more each day, so it is never empty, and the question has no answer. Ask instead how many days pass until there are 2 units or fewer.
+
+**(2)** The function `pages`:
+
+- **(a)** The goal is `b - (a + 1) < b - a`.
+- **(b)** The inputs where `a = b`. They meet `a ≤ b`, and the goal says $0 < 0$. From each one the calls end, one page later: at `a + 1` the condition is false.
+- **(c)** The measure. It is one short: at the last page it is 0, and there is still a recursive call. Use the number of pages that are left, `b + 1 - a`.
+
+**(3)** The function `pairs`:
+
+- **(a)** The goal is what Lean expected, `n - 2 < n`.
+- **(b)** None. The goal is false at 0 only, and 0 does not meet `0 < n`. The calls end from every input.
+- **(c)** The proof. `h` is the condition `0 < n`, and not the claim `n - 2 < n`. `omega` proves the claim from the condition, which needs no name here.
+
+The three corrections, with new names:
+
+```lean
+def days_to_two (n : Nat) : Nat :=
+  if n ≤ 2 then 0 else 1 + days_to_two (n / 2 + 1)
+termination_by n
+decreasing_by omega
+
+def pages_left (a b : Nat) : Nat :=
+  if a ≤ b then 1 + pages_left (a + 1) b else 0
+termination_by b + 1 - a
+decreasing_by omega
+
+def bags (n : Nat) : Nat :=
+  if 0 < n then 1 + bags (n - 2) else 0
+termination_by n
+decreasing_by omega
+
+#eval days_to_two 20
+#eval pages_left 3 5
+#eval bags 5
+```
+
+~~~text
+5
+3
+3
+~~~
+
+[Section 2 of the concept page](l12_concept_termination_measure.qmd#c2-diagnose) decides in the same way what has to change, and [Exercise 1 of the lab](l12_lab_termination_measure.md#exercise-1-does-it-end) asks it of another function.
+:::
+
+::: {.error-comun}
+**Incorrect:** "From 20, `days` goes 20, 11, 6, 4, 3, so the calls end. Lean only needs a better proof, or a `partial def`."
+
+The trace stops too soon. The next arguments are 2, 2, 2, with no end. And `partial def` changes nothing in the calls. Lean no longer asks for a proof that they end, and it gives no fact about the lines of the function: see [the frequent question of the concept page](l12_concept_termination_measure.qmd#a-frequent-question).
+
+**Correct:** look for the inputs that make the goal false, here 1 and 2, and trace from those.
+:::
+
+## A measure of two lists
+
+#### Exercise 4 (Advanced)
+
+**Two lists that change places**
+
+`alternate xs ys` takes one element from each list in turn:
+
+```{.lean .norun}
+def alternate : List Nat → List Nat → List Nat
+  | [], ys => ys
+  | x :: xs, ys => x :: alternate ys xs
+```
+
+**(a)** Trace `alternate [1, 2, 3] [7, 8]`, with the two lengths at each call.
+
+**(b)** Does the length of the first list serve as a measure? If not, give a call where it does not go down.
+
+**(c)** Write a measure that uses both lists, and its values in (a).
+
+**(d)** In a function by cases, `termination_by` names the arguments first: `termination_by xs ys => ...`. Write that line and prove that the measure goes down. Use `simp only [List.length_cons]`, then `omega`: the goal has `(x :: xs).length`.
+
+::: {.solucion}
+**Answer:** the length of the first list does not serve, and the measure is `xs.length + ys.length`.
+
+**(a)** The last column is for (c):
+
+| Call | First length | Second length | Sum |
+|---|---|---|---|
+| `alternate [1, 2, 3] [7, 8]` | 3 | 2 | 5 |
+| `alternate [7, 8] [2, 3]` | 2 | 2 | 4 |
+| `alternate [2, 3] [8]` | 2 | 1 | 3 |
+| `alternate [8] [3]` | 1 | 1 | 2 |
+| `alternate [3] []` | 1 | 0 | 1 |
+| `alternate [] []` | 0 | 0 | 0 |
+
+**(b)** No. In the call from `alternate [7, 8] [2, 3]` to `alternate [2, 3] [8]`, the first length stays at 2.
+
+**(c)** `xs.length + ys.length`. Its values are 5, 4, 3, 2, 1 and 0. Each call takes one element out of the two lists, and it does not matter which list is first.
+
+**(d)** The two names stand for the whole arguments, and not for the parts that a pattern gives:
+
+```lean
+def alternate : List Nat → List Nat → List Nat
+  | [], ys => ys
+  | x :: xs, ys => x :: alternate ys xs
+termination_by xs ys => xs.length + ys.length
+decreasing_by
+  simp only [List.length_cons]
+  omega
+
+#eval alternate [1, 2, 3] [7, 8]
+```
+
+~~~text
+[1, 7, 2, 8, 3]
+~~~
+
+The goal says that the lengths of `ys` and `xs` add up to less than those of `x :: xs` and `ys`. The step with `simp only` writes the length of `x :: xs` as `xs.length + 1`, and `omega` does the rest.
+:::
+
+::: {.error-comun}
+**Incorrect:** a measure of both lists, with no names before it:
+
+```{.lean .norun}
+termination_by xs.length + ys.length
+```
+
+Lean answers "Unknown identifier `xs.length`". The names `xs` and `ys` of a pattern belong to their own line of the function, and `termination_by` is outside those lines.
+
+**Correct:** name the arguments first, `termination_by xs ys => xs.length + ys.length`.
+:::
+
+## Prove a line
+
+#### Exercise 5 (Intermediate)
+
+**The lines of `boxes`**
+
+Use `boxes` of [Exercise 2](#exercise-2-intermediate), with its measure.
+
+**(a)** Does Lean accept this?
+
+```{.lean .norun}
+theorem boxes_zero : boxes 0 = 0 := rfl
+```
+
+Prove the same fact in steps.
+
+**(b)** Prove the other line of the function:
+
+```{.lean .norun}
+theorem boxes_more (n : Nat) (h : n ≠ 0) : boxes n = 1 + boxes (n - 3)
+```
+
+Why not begin with `unfold boxes`?
+
+**(c)** Prove `boxes 7 = 3`. Begin with `rw [boxes_more 7 (by decide), ...]`, and use only the facts of (a) and (b).
+
+::: {.solucion}
+**Answer:** Lean refuses (a) with `rfl`. In steps, `unfold boxes` begins (a) and `rw [boxes]` begins (b). In (c), use `boxes_more` at 7, at 4 and at 1, then `boxes_zero`.
+
+**(a)** No. This will fail:
+
+```{.lean .fails}
+theorem boxes_zero_rfl : boxes 0 = 0 := rfl
+```
+
+~~~text
+Type mismatch
+  rfl
+has type
+  ?m.6 = ?m.6
+but is expected to have type
+  boxes 0 = 0
+~~~
+
+A proof does not compute a function with a measure, so `rfl` does not see that `boxes 0` is 0. In the message, `?m.6` is a value that Lean has not found.
+
+The three proofs in steps:
+
+```{.lean .goals}
+theorem boxes_zero : boxes 0 = 0 := by
+  unfold boxes
+  rfl
+
+theorem boxes_more (n : Nat) (h : n ≠ 0) : boxes n = 1 + boxes (n - 3) := by
+  rw [boxes]
+  simp [h]
+
+theorem boxes_seven : boxes 7 = 3 := by
+  rw [boxes_more 7 (by decide), boxes_more 4 (by decide)]
+  rw [boxes_more 1 (by decide), boxes_zero]
+```
+
+~~~text
+after line 2:
+⊢ (if 0 = 0 then 0 else 1 + boxes (0 - 3)) = 0
+
+after line 3:
+no goals
+
+after line 6:
+n : Nat
+h : n ≠ 0
+⊢ (if n = 0 then 0 else 1 + boxes (n - 3)) = 1 + boxes (n - 3)
+
+after line 7:
+no goals
+
+after line 10:
+⊢ 1 + (1 + boxes (4 - 3)) = 3
+
+after line 11:
+no goals
+~~~
+
+After `unfold boxes`, the condition is about the number 0. Lean can decide it, and `rfl` closes the goal.
+
+**(b)** `rw [boxes]` opens the call `boxes n` and leaves `boxes (n - 3)` as it is. Then `simp [h]` takes the `else`, since `h` says that `n` is not 0. Both sides are now the same.
+
+`unfold boxes` opens both calls. After it, `simp [h]` leaves a goal: `boxes (n - 3)` equal to its own `if`, with the condition `n - 3 = 0`. `h` says nothing about that condition.
+
+**(c)** There is one rewrite for each call of the trace of Exercise 2. Three use `boxes_more`, at 7, at 4 and at 1, and `by decide` proves that each of these numbers is not 0. The last call is `boxes 0`, and `boxes_zero` gives its value. After line 10 the goal has `boxes (4 - 3)`, and Lean takes `4 - 3` as 1. At the end the goal is about numbers only, and `rw` closes it.
+
+So a proof can reach a value that `rfl` does not give, call by call, from the facts about the lines. [Section 3 of the concept page](l12_concept_termination_measure.qmd#c3-line) proves the lines of another function.
+:::
+
+::: {.error-comun}
+**Incorrect:** `simp [boxes, h]` for `boxes_more`.
+
+`simp` may use the definition again and again. It opens `boxes (n - 3)`, then the call inside it, and so on, and stops with the error "maximum recursion depth has been reached".
+
+**Correct:** open one call with `rw [boxes]`, then use the condition with `simp [h]`.
+:::
+
+## Judge what was accepted
+
+#### Exercise 6 (Advanced)
+
+**What did Lean accept?**
+
+**(a)** True or false? Give a reason. Lean has accepted a function `f` with `termination_by n`. It has no `sorry` and calls no `partial def`, the kind of function that Lean accepts with no proof that its calls end ([the frequent question of the concept page](l12_concept_termination_measure.qmd#a-frequent-question)).
+
+**(1)** For every input, `f` gives an answer.
+
+**(2)** From 7, `f` calls itself exactly 7 times.
+
+**(3)** `termination_by 2 * n` would have served too.
+
+**(4)** If Lean had refused `f`, some input would make its calls go on for ever.
+
+**(b)** A colleague writes `boxes` of [Exercise 2](#exercise-2-intermediate) again, with `n - 4` in the place of `n - 3`:
+
+```{.lean .norun}
+def boxes_4 (n : Nat) : Nat :=
+  if n = 0 then 0 else 1 + boxes_4 (n - 4)
+termination_by n
+decreasing_by omega
+```
+
+The colleague says: "Lean accepts it, and for 3 it gives 1." Do you accept it as `boxes`? What do you say of the acceptance, and of the test? Find an input that breaks the fact `boxes_more` of [Exercise 5](#exercise-5-intermediate) for it.
+
+::: {.solucion}
+**Answer:** (1) true, (2) false, (3) true, (4) false. In (b), do not accept it: the input 4 breaks the fact.
+
+**(a)** The reasons:
+
+**(1)** That is what the measure proves: from every input the calls end, so there is an answer.
+
+**(2)** There are at most 7, one after another. `boxes` has the measure `n` too, and from 7 it makes 3.
+
+**(3)** If `n` goes down, so does its double. A function can have many measures.
+
+**(4)** A refusal says that Lean has no proof. With a measure, a condition or another step, Lean may accept the function. In [Exercise 3](#exercise-3-advanced), Lean refused `pages`, and its calls end from every input. The message speaks of termination, but it does not say that the calls go on.
+
+**(b)** No. The acceptance says that the calls end, and nothing about the count. The test at 3 passes for both functions, so it does not tell them apart. At 4 it is different:
+
+```lean
+def boxes_4 (n : Nat) : Nat :=
+  if n = 0 then 0 else 1 + boxes_4 (n - 4)
+termination_by n
+decreasing_by omega
+
+#eval boxes_4 3
+#eval boxes_4 4
+#eval 1 + boxes_4 1
+```
+
+~~~text
+1
+1
+2
+~~~
+
+For `n = 4`, the fact `boxes_more` would say that `boxes_4 4` equals `1 + boxes_4 1`. The first is 1 and the second is 2. In the store, four units do not fit in one box of three.
+
+A fact about the answer finds what the measure leaves open, as in [section 3 of the concept page](l12_concept_termination_measure.qmd#c3-right).
+:::
+
+#### Exercise 7 (Advanced)
+
+**Does the loan end?**
+
+A store sells a refrigerator on credit. Each month it adds to the debt 1 dollar for each whole 100 owed, and then you pay 20.
+
+**(a)** Find the debt after a month for 1500, 2000 and 3000.
+
+**(b)** Somebody says: "Each month I pay, so the debt is a measure." For which debts does it go down? For the others, what happens?
+
+**(c)** The store counts the months with this program:
+
+```{.lean .norun}
+def months (d : Nat) : Nat :=
+  if d = 0 then 0 else 1 + months (d + d / 100 - 20)
+```
+
+What will Lean say? What has to change: the function, the measure or the proof?
+
+**(d)** For a debt of 1500 the store says "at most 1500 months". Is it true? Is it of use?
+
+**(e)** Take any program for this count that Lean accepts. Does the acceptance say that its interest is the one in the contract with the store?
+
+::: {.solucion}
+**Answer:** the debt goes down from 1 to 1999 only; Lean refuses the program, and the function has to change; "at most 1500 months" is true and of little use; and Lean says nothing about the contract.
+
+**(a)** The interest is 15, 20 and 30 dollars:
+
+$$
+\begin{aligned}
+1500 + 15 - 20 &= 1495 \\
+2000 + 20 - 20 &= 2000 \\
+3000 + 30 - 20 &= 3010
+\end{aligned}
+$$
+
+**(b)** From 1 to 1999, while the interest is less than the payment of 20. At 0 there is nothing left to pay, and the program answers at once. At 2000 the debt stays the same, and above 2000 it does not go down: the loan never ends. To look only at the payment is a mistake, because the interest goes the other way.
+
+**(c)** Lean refuses it. The goal that it cannot prove is `d + d / 100 - 20 < d`, and it is false at 2000, which meets the condition `¬d = 0`. From 2000 the calls do not end, so the function has to change. No measure serves where the calls go on.
+
+This version asks, before the recursive call, whether `d < 2000`, and answers `none` if not:
+
+```lean
+def months (d : Nat) : Option Nat :=
+  if d = 0 then some 0
+  else if d < 2000 then
+    match months (d + d / 100 - 20) with
+    | none => none
+    | some m => some (m + 1)
+  else none
+termination_by d
+decreasing_by omega
+
+#eval months 1500
+#eval months 2000
+```
+
+~~~text
+some 133
+none
+~~~
+
+**(d)** It is true: the measure starts at 1500, and each month takes at least 1 dollar from the debt. It is of little use, since the loan takes 133 months. "At most 1500" is a bound, and not "about 1500".
+
+**(e)** No. Lean has checked only that the count ends. If the contract says another interest, the program still ends, and its count is wrong for you.
+:::
+
+## Special cases and common errors
+
+The [common errors of the concept page](l12_concept_termination_measure.qmd#common-errors) are not repeated here.
+
+::: {.error-comun}
+**Incorrect:** a count up to `b` that stops at `a = b` only. This will fail:
+
+```{.lean .fails}
+def steps_to (a b : Nat) : Nat :=
+  if a = b then 0 else 1 + steps_to (a + 1) b
+termination_by b - a
+decreasing_by omega
+```
+
+~~~text
+omega could not prove the goal:
+a possible counterexample may satisfy the constraints
+  d ≥ 0
+  c ≥ 0
+  c - d ≥ 1
+where
+ c := ↑a
+ d := ↑b
+~~~
+
+The message describes the inputs where `a` is already past `b`. From there `a` goes up and never equals `b`, so the calls do not end. The function has to change, as in [section 2 of the concept page](l12_concept_termination_measure.qmd#c2-diagnose).
+
+**Correct:** make the recursive call only while `a` is less than `b`:
+
+```lean
+def steps_up (a b : Nat) : Nat :=
+  if a < b then 1 + steps_up (a + 1) b else 0
+termination_by b - a
+decreasing_by omega
+```
+:::
+
+**A special case: a measure of 0.** It allows no recursive call. So with the measure `n`, an input of 0 has to be answered by a line with no recursive call.

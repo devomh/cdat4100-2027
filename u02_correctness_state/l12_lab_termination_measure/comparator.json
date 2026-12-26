@@ -1,0 +1,7 @@
+{
+  "challenge_module": "Contract",
+  "solution_module": "Work",
+  "theorem_names": ["remaining_next", "find_off", "find_here"],
+  "definition_names": ["remaining", "find"],
+  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
+}

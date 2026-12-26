@@ -1,0 +1,482 @@
+---
+title: "Calls That End: Structural Recursion and a Measure"
+unit: "II"
+lesson: 12
+type: concept
+tags: [Lean 4, recursion, structural recursion, measure, termination_by, decreasing_by, omega, unfold, partial def]
+difficulty: intermediate
+duration: "55 mins"
+lean-project: l12_lab_termination_measure
+---
+
+## Learning objectives
+
+By the end of this lesson you will be able to:
+
+- **Explain** why the calls of a recursive function end: (a) name the argument of which each call takes a part, or say that there is none; (b) trace a measure from call to call. *(Analyze)*
+- **Give** a function its measure: (a) write one with `termination_by`; (b) prove with `decreasing_by` that it goes down, from the condition at hand. *(Apply)*
+- **Diagnose** a refusal: (a) read in the message the goal that Lean could not prove; (b) decide whether the function, the measure or the proof has to change. *(Analyze)*
+- **Prove** a fact about one line of a function with a measure, with `unfold` or `rw` and the condition at hand. *(Apply)*
+- **Judge** what an accepted recursion says: (a) that the calls end, for which inputs, and after how many at most; (b) what it leaves open about the answer. *(Evaluate)*
+
+> **Where this sits:** [Lesson 11](l11_concept_bounds_erasure.qmd) gave a function a proof that a position is on the list. This lesson uses the same bound for something else: to show that the calls of a function end. Lesson 13 defines insertion sort, with functions that take the list apart again.
+
+> **Practice:** [Lab 5, second half](l12_lab_termination_measure.md) · [Exercises with solutions](l12_exercises_termination_measure.qmd)
+
+> **Before, during and after the class.** Before the class, run `git pull` in the clone that you made in lesson 01. The class goes through sections 1 to 3, and then the lab up to its Exercise 1. The rest is for later: **To read later**, the common errors, the frequent question, the lab's Exercises 2 to 4 and the exercise page.
+
+## Why this matters {#why-this-matters}
+
+**A program adds up the units of the shelf `[5, 0, 8]` from a position on: it looks at product 0, then 1, then 2. The list does not change, and the position grows. How do you know that the program stops? What gets smaller? Write down your answer; then say what happens if it starts at position 7.**
+
+Keep your note. Section 2 answers both questions.
+
+In [lesson 03](../u01_programs_proofs/l03_concept_lists_options.qmd#c1-trace) you followed `total` from call to call. The list got shorter at each one, until it was `[]`. Here the list stays as it is, and the thing that changes, the position, gets larger.
+
+You can trace the program on this shelf, and the trace ends. That is one shelf and one start. The question is about every shelf and every start, and Lean asks for a proof of it before it takes the function.
+
+## 1. The calls have to end
+
+### A line that cannot be a fact {#c1-why}
+
+First, a place to run the code of this page. The `git pull` brought the folder `l12_lab_termination_measure`, in `u02_correctness_state`. In that folder make a new `Scratch.lean`, with this first line:
+
+```lean
+import Stock
+```
+
+Run it with `lake lean Scratch.lean`. The module `Stock` has three things that lesson 11 used too: `lookup`, `bound_next` and `pick`.
+
+Why does Lean care whether the calls end? In Python you can write
+
+~~~python
+def f(n):
+    return f(n) + 1
+~~~
+
+and Python accepts it. The program fails later, when somebody calls `f`.
+
+In Lean the lines of a function are more than instructions. They are facts: `simp [total]` lets a proof use the lines of `total`. The line of this `f` would be the fact `f n = f n + 1`, for every `n`. See what follows from such a fact, whatever the function `f` is:
+
+```lean
+theorem no_such (f : Nat → Nat) (h : ∀ n, f n = f n + 1) : False := by
+  have h0 := h 0
+  omega
+```
+
+`h 0` says that the number `f 0` is itself plus 1. No number is, and `omega` finds the contradiction. So from that line comes a proof of `False`, and [from `False`, anything](../u01_programs_proofs/l06_concept_negation_disjunction.qmd#c1-clash) (lesson 06). With one such function, every claim would have a proof, the false ones too.
+
+So, for a `def` written as in this course, Lean asks first for a proof that **the calls end**, for every input. Only then does it take the lines as facts. For each recursive function that it has accepted so far in this course, Lean found that proof by itself. You saw it refuse one, in a [common error of lesson 03](../u01_programs_proofs/l03_concept_lists_options.qmd#common-errors).
+
+### A part of an argument {#c1-parts}
+
+How did Lean find those proofs? Look at the recursive line of three functions that you know, here without the bar that opens it:
+
+| Function | Its recursive line | The argument that it takes apart |
+|----------|----------------------------------------------------------------|--------------------------|
+| `total` | `x :: xs => x + total xs` | its only argument, the list: `xs` out of `x :: xs` |
+| `firstN` | `n + 1, x :: xs => x :: firstN n xs` | both: `n` out of `n + 1`, and `xs` out of `x :: xs` |
+| `pick` | `x :: xs, i + 1, h => pick xs i (bound_next x xs i h)` | both: the list and the position |
+
+In each line, the call takes a *part* of an argument, and the pattern on the left shows the part. This is **structural recursion**: each recursive call takes, in the place of one argument, always the same one, a part of it that the pattern gives. `firstN` and `pick` take two arguments apart, and one is enough.
+
+A list has finitely many elements, so its parts run out: from `[5, 0, 8]` to `[0, 8]`, to `[8]`, to `[]`. A number runs out in the same way: 2, 1, 0. Lean sees this by itself, and needs nothing from you.
+
+It has to be the *same* argument in each call. [Exercise 4 of the exercise page](l12_exercises_termination_measure.qmd#exercise-4-advanced) has a function in which two lists change places.
+
+## 2. A number that goes down
+
+### Lean says no {#c2-refused}
+
+Now write the program of the opening question. `units_from xs i` is to give the units of the shelf `xs` from position `i` on. The first attempt is in the way of lesson 03: look at position `i`, and read the answer of `lookup` with `match`. Its name is `units_loose`, and Lean will refuse it.
+
+```{.lean .fails}
+def units_loose (xs : List Nat) (i : Nat) : Nat :=
+  match lookup xs i with
+  | none => 0
+  | some x => x + units_loose xs (i + 1)
+```
+
+~~~text
+fail to show termination for
+  units_loose
+with errors
+failed to infer structural recursion:
+Not considering parameter xs of units_loose:
+  it is unchanged in the recursive calls
+Cannot use parameter i:
+  failed to eliminate recursive application
+    units_loose xs (i + 1)
+
+
+failed to prove termination, possible solutions:
+  - Use `have`-expressions to prove the remaining goals
+  - Use `termination_by` to specify a different well-founded relation
+  - Use `decreasing_by` to specify your own tactic for discharging this kind of goal
+i : Nat
+⊢ i + 1 < i
+~~~
+
+On paper this program ends. From position 0 on `[5, 0, 8]` it calls itself with 1, 2 and 3, and at 3 `lookup` gives `none`.
+
+In lesson 03 you saw only the first words of this message, "fail to show termination". The rest has two parts, one for each thing that Lean tried.
+
+- **Structural recursion.** The list `xs` does not change, and `i + 1` is not a part of `i`: it is larger. So no argument is taken apart.
+- **A number that goes down.** Lean then tried `i` itself as that number. The call has `i + 1` in the place of `i`, so the goal is `i + 1 < i`, and that is false for every `i`.
+
+When the last line of the message begins with `⊢`, read it first: it is the goal that Lean could not prove. The lines above it say what was at hand.
+
+::: {.callout-important title="What the refusal says"}
+"Fail to show termination" says that Lean has no proof that the calls end. It does not say that some input makes them go on for ever.
+:::
+
+### The products that are left {#c2-measure}
+
+The position goes up, so it is the wrong number to look at. What gets smaller is *how many products are left*. On the shelf `xs`, from position `i` on, that is the length minus the position: `xs.length - i`.
+
+Follow it on `[5, 0, 8]`, from position 0:
+
+| Call | $i$ | `xs.length - i` |
+|--------------------------|-----|------------------|
+| `units_loose [5, 0, 8] 0` | 0 | ${3 - 0 = 3}$ |
+| `units_loose [5, 0, 8] 1` | 1 | ${3 - 1 = 2}$ |
+| `units_loose [5, 0, 8] 2` | 2 | ${3 - 2 = 1}$ |
+| `units_loose [5, 0, 8] 3` | 3 | ${3 - 3 = 0}$, and here it stops |
+
+After the first call there are three recursive calls, and the number went from 3 to 0.
+
+Such a number is called a **measure**: a natural number, computed from the arguments, that goes down at every recursive call. It loses at least 1 each time, and a natural number does not go below 0. So the calls end, and there are at most as many recursive calls, one after another, as the measure at the start.
+
+That answers the first question of the opening. For the second, start at position 7. The subtraction of natural numbers stops at 0, so the measure is $0$ already. No recursive call is possible, and the function has to answer at once.
+
+### A measure is not enough {#c2-condition}
+
+You give Lean the measure at the end of the function, after `termination_by`. The other lines are the same as before. This will still fail:
+
+```{.lean .fails}
+def units_told (xs : List Nat) (i : Nat) : Nat :=
+  match lookup xs i with
+  | none => 0
+  | some x => x + units_told xs (i + 1)
+termination_by xs.length - i
+```
+
+~~~text
+failed to prove termination, possible solutions:
+  - Use `have`-expressions to prove the remaining goals
+  - Use `termination_by` to specify a different well-founded relation
+  - Use `decreasing_by` to specify your own tactic for discharging this kind of goal
+xs : List Nat
+i : Nat
+⊢ xs.length - (i + 1) < xs.length - i
+~~~
+
+Read the last line. It is now the goal that we want: the measure of the call, `xs.length - (i + 1)`, is less than the present one, `xs.length - i`.
+
+But it is not true for every `i`. With $i = 7$ on our shelf both sides are 0, and the goal says $0 < 0$. The measure goes down only while the position is on the shelf. From the length on it is 0, and it stays 0.
+
+You may object that the function makes no call from position 7, since `lookup` gives `none` there. That is so, but look at what is at hand above the `⊢`: only `xs` and `i`. The proof has at hand the conditions of the `if`s that lead to the call, and this function has no `if`; a `match` written this way leaves nothing. When an answer is `some x`, the position is on the shelf: that is a fact about `lookup`, and nobody has given it.
+
+There are two ways out. One is to prove that fact, and use it. The other is shorter: put in the function a condition that says it.
+
+### The condition, the measure, the proof {#c2-write}
+
+The condition is the bound of lesson 11, in an [`if` with a name](l11_concept_bounds_erasure.qmd#c3-outside):
+
+```lean
+def units_from (xs : List Nat) (i : Nat) : Nat :=
+  if h : i < xs.length then pick xs i h + units_from xs (i + 1) else 0
+termination_by xs.length - i
+decreasing_by omega
+
+#eval units_from [5, 0, 8] 0
+#eval units_from [5, 0, 8] 1
+#eval units_from [5, 0, 8] 7
+```
+
+~~~text
+13
+8
+0
+~~~
+
+Three things are new here, one after another.
+
+1. **The condition,** `if h : i < xs.length`. In what follows `then`, `h` is at hand, a proof that the position is on the shelf. It serves twice: `pick` asks for it, and so does the proof that the measure goes down.
+2. **The measure,** after `termination_by`.
+3. **The proof,** after `decreasing_by`. There go steps, as after `by`, with one goal for each recursive call. Here there is one call, and its goal is $\text{length} - (i + 1) < \text{length} - i$, with $i < \text{length}$ at hand. While the position is on the shelf at least one product is left, and the call leaves one fewer. It is arithmetic, so `omega` proves it.
+
+After `else` there is no call, and so nothing to prove.
+
+The results: from position 0, all the units, $5 + 0 + 8 = 13$; from position 1, $0 + 8 = 8$; from position 7, off the shelf, 0 at once.
+
+An `if` with no name leaves its condition at hand too, and `omega` uses it. You will see one in `climb_to`, below. Here `pick` needs the name, to receive the proof.
+
+In a short function such as this one, Lean can find the measure by itself: see [To read later](#to-read-later). In this course we write both lines all the same, since they say why the calls end.
+
+### What has to change {#c2-diagnose}
+
+The message of a refusal does not decide for you what has to change. Here is another function. It climbs three at a time, until 10. This will fail:
+
+```{.lean .fails}
+def climb (n : Nat) : Nat :=
+  if n = 10 then n else climb (n + 3)
+termination_by 10 - n
+decreasing_by omega
+```
+
+~~~text
+omega could not prove the goal:
+a possible counterexample may satisfy the constraints
+  a ≥ 11
+where
+ a := ↑n
+~~~
+
+This message comes from `omega`, and it has no line with `⊢`. So write the goal yourself, from the measure: the measure of the call, less than the present one. It is `10 - (n + 3) < 10 - n`. At hand is `¬n = 10`, since the call comes after `else`.
+
+Now read the [possible counterexample](../u01_programs_proofs/l09_concept_simp_omega.qmd#c3-message), as in lesson 09: `n` is 11 or more. There both sides are 0, and the goal says $0 < 0$. So the goal is false for some inputs that meet the condition at hand. Do the calls end from them?
+
+Trace from 11: the calls are with 14, 17, 20, and so on. They are past 10, and they only grow. And you do not have to start so high: from 8, the first call is with 11.
+
+The refusal is right, and no measure can help, since the calls do go on for ever. The function has to change. With `if n < 10` it stops at the first number that is 10 or more:
+
+```lean
+def climb_to (n : Nat) : Nat :=
+  if n < 10 then climb_to (n + 3) else n
+termination_by 10 - n
+decreasing_by omega
+
+#eval climb_to 8
+```
+
+~~~text
+11
+~~~
+
+The measure and the proof are the same as before. What changed is the condition, and with it the order of the two answers.
+
+So, after a refusal, look for the inputs that meet the conditions at hand and make the goal false. Then ask whether the calls end from each one.
+
+| The goal, for the inputs that meet the conditions at hand | Do the calls end from the inputs that make it false? | Change | For example |
+|--------------------------|--------------------------|--------------------|------------------------------------|
+| false for some of them | from one of them, no | the function | `n < 10` in the place of `n = 10` |
+| false for some of them | from each one, yes | the measure, or what is at hand | `xs.length - i` in the place of `i`; `i < xs.length` in the place of `lookup` |
+| true for every one | there are none | the proof | `omega` in the place of another step |
+
+The second row has two repairs, and you have seen both. In `units_loose` the number that Lean tried, `i`, was the wrong one. In `units_told` the measure was good, and the condition was missing.
+
+For the third row, take `units_from` with `decreasing_by exact h`. Lean refuses it.
+
+The goal is `xs.length - (i + 1) < xs.length - i`. For every `i < xs.length` it is true. But `h` proves only that condition, and not the goal. `omega` proves the goal from the condition.
+
+## 3. What a measure gives, and what it does not
+
+### Prove one line at a time {#c3-line}
+
+Lean has taken `units_from`, so its lines are facts. How does a proof use them? `#eval` computes the function, as always. A proof does not. The first of these theorems passes, and the second will fail:
+
+```{.lean .fails}
+theorem looked_up : lookup [5, 0, 8] 2 = some 8 := rfl
+
+theorem units_computed : units_from [5, 0, 8] 0 = 13 := rfl
+```
+
+~~~text
+Type mismatch
+  rfl
+has type
+  ?m.13 = ?m.13
+but is expected to have type
+  units_from [5, 0, 8] 0 = 13
+~~~
+
+`lookup` is structural, and there `rfl` computes the answer. `units_from` has a measure. A proof does not compute such a function by itself, not even on a list that is written out, so `rfl` does not give its value.
+
+What you do is to put the lines of the function in the place of the call, and let the condition choose one of them. `units_from` has two lines, one after `then` and one after `else`: two facts.
+
+**Off the shelf, the answer is 0.**
+
+```{.lean .goals}
+theorem units_off (xs : List Nat) (i : Nat) (h : xs.length ≤ i) :
+    units_from xs i = 0 := by
+  have h2 : ¬ i < xs.length := by
+    omega
+  unfold units_from
+  simp [h2]
+```
+
+~~~text
+after line 2:
+xs : List Nat
+i : Nat
+h : xs.length ≤ i
+⊢ units_from xs i = 0
+
+after line 3:
+xs : List Nat
+i : Nat
+h : xs.length ≤ i
+⊢ ¬i < xs.length
+
+after line 4:
+no goals
+
+after line 5:
+xs : List Nat
+i : Nat
+h : xs.length ≤ i
+h2 : ¬i < xs.length
+⊢ (if h : i < xs.length then pick xs i h + units_from xs (i + 1) else 0) = 0
+
+after line 6:
+no goals
+~~~
+
+`h2` says that the condition of the `if` is false. [`unfold units_from`](../u01_programs_proofs/l08_concept_append_induction.qmd#a-frequent-question) puts the lines of the function in the place of the call, and the `if` appears in the goal. Then `simp [h2]` takes what follows `else`: the goal is `0 = 0`, and it is closed.
+
+**On the shelf, the answer is the units of product `i`, and then those from `i + 1` on.**
+
+```lean
+theorem units_on (xs : List Nat) (i : Nat) (h : i < xs.length) :
+    units_from xs i = pick xs i h + units_from xs (i + 1) := by
+  rw [units_from]
+  simp [h]
+```
+
+This goal has two different calls: `units_from xs i` on the left and `units_from xs (i + 1)` on the right. `rw [units_from]`, with the name of the function, opens the first one, and its copies if there are any; a different call stays closed. Then `simp [h]` takes what follows `then`, and the two sides are the same.
+
+`unfold units_from` would open both. `simp [h]` then takes the line for `i`, and it leaves a goal: `units_from xs (i + 1)` equal to its own `if`. That `if` asks whether `i + 1` is on the shelf, and `h`, which is about `i`, does not say. So use `rw` when the goal has a second, different call and the one to open is the first.
+
+These two facts say what the function does in each line. A fact about the whole sum would need an induction, and is not proved here.
+
+### It ends, and it is wrong {#c3-right}
+
+Lean accepts `units_from`, and `omega` proves that its measure goes down. Is the sum right? Look at a function with the same measure and the same proof. It goes *two* positions at a time:
+
+```lean
+def units_skip (xs : List Nat) (i : Nat) : Nat :=
+  if h : i < xs.length then pick xs i h + units_skip xs (i + 2) else 0
+termination_by xs.length - i
+decreasing_by omega
+
+#eval units_skip [5, 0, 8] 0
+#eval units_skip [5, 3, 8] 0
+#eval units_skip [5, 3, 8] 1
+#eval units_from [5, 3, 8] 0
+```
+
+~~~text
+13
+13
+3
+16
+~~~
+
+Its measure goes down at least as fast as that of `units_from`, so its calls end too. On `[5, 0, 8]` it gives 13, which is right: the product that it skips has no units. On `[5, 3, 8]` it gives 13 again, and the sum is $5 + 3 + 8 = 16$.
+
+What tells the two functions apart is a fact. Take the one that `units_on` proves about `units_from`, and say it of `units_skip`, on `[5, 3, 8]` from position 0. The left side, `units_skip [5, 3, 8] 0`, is 13. The right side, 5 plus `units_skip [5, 3, 8] 1`, is $5 + 3 = 8$. It is false.
+
+A measure that Lean accepts, with no `sorry`, says that the calls end, for every input. It says nothing about the answer. A function that does not call itself needs no measure, and it too can be wrong.
+
+## To read later {#to-read-later}
+
+**When Lean finds the measure.** With no `termination_by`, and when structural recursion does not serve, Lean tries some measures by itself. Write `termination_by?`, with a question mark, and it prints the one that served:
+
+```lean
+def units_after (xs : List Nat) (i : Nat) : Nat :=
+  if h : i < xs.length then pick xs i h + units_after xs (i + 1) else 0
+termination_by?
+```
+
+~~~text
+Try this:
+  [apply] termination_by xs.length - i
+~~~
+
+It is our measure, and Lean read it off the condition `i < xs.length`. In `units_loose` there was `lookup` in the place of the condition. There it found none that served, and ended with `i`, whose goal you read in section 2.
+
+So a recursive `def` with nothing after its lines, when Lean accepts it, has a proof that its calls end as well. Lean found it, and did not show it.
+
+## Common errors {#common-errors}
+
+**The argument that changes is given as the measure:** `termination_by i` in `units_from`. *Why it is wrong:* the position goes up. The goal is `i + 1 < i`, which is false for every `i`, and the condition `i < xs.length` does not help. *Correction:* write what is left, `termination_by xs.length - i`.
+
+**A `sorry` closes the goal of the measure:** `decreasing_by sorry`. Here it covers the first error:
+
+```lean
+def units_owed (xs : List Nat) (i : Nat) : Nat :=
+  if h : i < xs.length then pick xs i h + units_owed xs (i + 1) else 0
+termination_by i
+decreasing_by sorry
+
+#print axioms units_owed
+```
+
+~~~text
+declaration uses `sorry`
+declaration uses `sorry`
+'units_owed' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]
+~~~
+
+*Why it is wrong:* the file builds, with a warning that comes twice, and a theorem can unfold the function. But nobody has proved that its calls end: [`sorryAx`](../u01_programs_proofs/l10_concept_audit_repair.qmd#c1-sorry) is in its audit, and it reaches each theorem that uses the function (lesson 10). Here even the measure is wrong, and the warning does not say so. *Correction:* read the goal, decide what has to change, and prove it.
+
+## A frequent question {#a-frequent-question}
+
+**"I know what I am doing. Can I tell Lean to take it anyway?"** Yes, with `partial def`. The program runs, and Lean gives no fact about its lines. The function `up` calls itself for ever, and Lean accepts it. The theorem after it will fail:
+
+```{.lean .fails}
+partial def up (n : Nat) : Nat := up (n + 1)
+
+theorem up_next (n : Nat) : up n = up (n + 1) := by
+  unfold up
+  rfl
+```
+
+~~~text
+Tactic `unfold` failed to unfold `up` in
+  up n = up (n + 1)
+~~~
+
+The theorem says only what the line of `up` says, and still `unfold` cannot open it. That is what keeps `False` out. The `f` of section 1 can be a `partial def` too, and no proof can use its line, `f n = f n + 1`.
+
+So `partial def` serves for a program about which you do not mean to prove anything.
+
+## Exercises
+
+- The [lab](l12_lab_termination_measure.md) is the second half of Lab 5. You read a failure, and you have four tasks: *does it end?* (Exercise 1), *state the measure* (Exercise 2), *two lines of the search* (Exercise 3) and *a search that does not search* (Exercise 4).
+- In the [exercises with solutions](l12_exercises_termination_measure.qmd):
+    - *Why the calls end* (Exercises 1 and 2), after section 2: which argument is taken apart, and three units to a box.
+    - *Read a refusal* (Exercise 3), after section 2: three refusals, and what has to change in each.
+    - *A measure of two lists* (Exercise 4), after section 2: two lists that change places.
+    - *Prove a line* (Exercise 5), after section 3: the lines of the function for boxes.
+    - *Judge what was accepted* (Exercises 6 and 7), after section 3: what did Lean accept, and does the loan end?
+
+## Summary
+
+| Concept | When | Call / formula |
+|------------------|--------------------------------------|----------------------------------------|
+| **The calls end** | for a `def` written as in this course, Lean takes the lines of a recursive function as facts only when it has a proof that the calls end, for every input; without it, a line could prove `False` | `f n = f n + 1` |
+| **Structural recursion** | each recursive call takes, in the place of one argument, always the same one, a part of it that the pattern gives; Lean sees by itself that such calls end | `xs` out of `x :: xs`, `n` out of `n + 1` |
+| **"Fail to show termination"** | Lean has no proof that the calls end; a last line that begins with `⊢` is the goal that it could not prove; it does not say that the calls go on for ever | `⊢ i + 1 < i` |
+| **Measure** | a natural number computed from the arguments that goes down at every recursive call; at most as many recursive calls, one after another, as the measure at the start | `xs.length - i` |
+| **`termination_by`, `decreasing_by`** | the measure, and the steps that prove, for each recursive call, that it goes down, with the conditions of the `if`s that lead to that call at hand | `termination_by xs.length - i`, `decreasing_by omega` |
+| **The condition at hand** | the measure goes down only while the position is on the list; from the length on it is 0 and stays 0; so put an `if` before the recursive call | `if h : i < xs.length` |
+| **What has to change** | look for inputs that meet the conditions at hand and make the goal false: if the calls go on from one of them, the function; if they end from all, the measure or what is at hand; if there is none, the proof | `10 - (n + 3) < 10 - n` |
+| **One line at a time** | a proof does not compute a function with a measure; put its lines in the place of the call, and let the condition choose one | `unfold f` or `rw [f]`, then `simp [h]` |
+| **Ends, not right** | an accepted measure, with no `sorry`, says that the calls end for every input; that the answer is the right one, a fact says | `units_skip` |
+
+## Key points
+
+- In structural recursion each call takes a part of the same argument, and Lean sees by itself that the calls end. Otherwise something else has to go down: a measure, a natural number computed from the arguments. There are at most as many recursive calls, one after another, as the measure at the start.
+- `termination_by` gives the measure, and it may use several arguments. For each recursive call, `decreasing_by` proves that the measure goes down, with the conditions of the `if`s that lead to that call at hand.
+- "Fail to show termination" says that Lean has no proof, not that the calls go on for ever. Read the goal after `⊢`, or write it from the measure when the message has none. Look for the inputs that meet the conditions at hand and make the goal false, and ask whether the calls end from each one. If from one of them they go on, change the function; if they end from all, change the measure or what is at hand; if there is no such input, change the proof.
+- A proof does not compute a function with a measure, so `rfl` does not give its value. Put its lines in the place of the call: `unfold f` opens every call of `f` in the goal, and `rw [f]` only the first one and its copies, so use `rw [f]` when there is a second, different call and the one to open is the first. Then let `simp [h]` take the line that the condition chooses.
+- A measure that Lean accepts, with no `sorry`, says that the calls end for every input. It does not say that the answer is right: a function that skips products has a measure too, and one with no recursion needs none.
+
+## Where to go deeper
+
+Both are optional: what the lab and the exercises need is on this page.
+
+- **To read about recursion and induction from the start:** *Theorem Proving in Lean 4*, chapter 8, [Induction and Recursion](https://lean-lang.org/theorem_proving_in_lean4/Induction-and-Recursion/).
+- **To look up what Lean accepts, and how it checks it:** the reference of Lean 4.37.1, [Recursive Definitions](https://lean-lang.org/doc/reference/4.37.1/Definitions/Recursive-Definitions/). It also has `partial_fixpoint`, a way to define a function with no proof that its calls end.
