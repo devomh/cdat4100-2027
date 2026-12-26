@@ -1,0 +1,7 @@
+{
+  "challenge_module": "Contract",
+  "solution_module": "Work",
+  "theorem_names": ["lookup_inside", "lookup_outside", "lookup_at", "sell_one"],
+  "definition_names": ["sell"],
+  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
+}

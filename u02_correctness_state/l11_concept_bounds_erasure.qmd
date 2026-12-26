@@ -1,0 +1,605 @@
+---
+title: "A Position and Its Bound: Hypothesis, Fin and Erasure"
+unit: "II"
+lesson: 11
+type: concept
+tags: [Lean 4, bound, Fin, List, by decide, induction, erasure, axiom, Option]
+difficulty: intermediate
+duration: "55 mins"
+lean-project: l11_lab_bounds_erasure
+---
+
+## Learning objectives
+
+By the end of this lesson you will be able to:
+
+- **Use** a bound as an argument: (a) write a function that asks for one, with no case for what the bound excludes and with a proof for the recursive call; (b) call it with a proof, or say why there is none. *(Apply)*
+- **Compare** a bound as a hypothesis with a bounded index, `Fin n`: (a) go from one form to the other; (b) take a position from one list to another in each form. *(Analyze)*
+- **Prove** a claim about a function of a list and a position: (a) for every position on the list; (b) for every position outside it. *(Apply)*
+- **Explain** what becomes of a proof when the program runs: (a) say what the program receives and what it still checks; (b) say what a proof that rests on a false axiom lets happen. *(Analyze)*
+- **Judge** a design: (a) choose between an optional answer, a bound and a bounded index for a given use; (b) say what a bound does not promise. *(Evaluate)*
+
+> **Where this sits:** [Lesson 10](../u01_programs_proofs/l10_concept_audit_repair.qmd) asked what a proof rests on. This lesson gives a proof to a function, as one of its arguments, and asks what is left of it when the program runs. Lesson 12 asks why Lean accepts a recursion, and measures a search.
+
+> **Practice:** [Lab 5, first half](l11_lab_bounds_erasure.md) · [Exercises with solutions](l11_exercises_bounds_erasure.qmd)
+
+> **Before, during and after the class.** Before the class, run `git pull` in the clone that you made in lesson 01. The class goes through sections 1 to 3, and then the lab up to its Exercise 1. The rest is for later: **To read later**,
+> the common errors, the frequent question, the lab's Exercises 2 to 4 and the exercise page.
+
+## Why this matters {#why-this-matters}
+
+**A shelf has three products, `[5, 0, 8]`, and a program asks for the units of product 3. Positions are counted from 0, so there is no product 3. Who should find out: the function that is asked, the one who asks, or nobody? And when: while the program runs, or before? Write down your answer, and what each choice costs.**
+
+Keep your note. Section 1 has a function that refuses the question; section 3, the "nobody".
+
+You know one answer already. In [lesson 03](../u01_programs_proofs/l03_concept_lists_options.qmd#c2-option) an answer that may be missing got the type `Option Nat`, and `lookup [5, 0, 8] 3` gives `none`. The function finds out, by looking, while the program runs. It has a cost: whoever receives the answer has to read it, and say what to do with `none`, even when the product is certainly there.
+
+A plain 0 in the place of `none` would be worse. Product 1 is on this shelf, and it has 0 units. Nobody could tell the two answers apart.
+
+There is another way: a function that cannot be asked for product 3.
+
+## 1. Ask for a proof of the bound
+
+### A function that asks for a proof {#c1-ask}
+
+First, a place to run the code of this page. The `git pull` brought the folder `l11_lab_bounds_erasure`, in `u02_correctness_state`, the folder of the new unit. In that folder make a new `Scratch.lean`, with this first line:
+
+```lean
+import Shelves
+```
+
+Run it, as before, with `lake lean Scratch.lean`. The module `Shelves` has `lookup` and `doubles`, from earlier lessons, and a few new things. The first is `pick`:
+
+```{.lean .norun}
+/-- The units of product `i`, given a proof that there is one. -/
+def pick : (xs : List Nat) → (i : Nat) → i < xs.length → Nat
+  | x :: _, 0, _ => x
+  | x :: xs, i + 1, h => pick xs i (bound_next x xs i h)
+```
+
+Read its type from left to right. `pick` takes a list, named `xs`. Then it takes a number, named `i`. Then comes a proposition, `i < xs.length`. In [lesson 04](../u01_programs_proofs/l04_concept_propositions_types.qmd#c2-imp) a proof of `p → q` was a function that takes a proof of `p`. It is the same here: what goes in the third place is a proof.
+
+The number `i` is a **position**, counted from 0. The proposition `i < xs.length` is its **bound**: it says that the position `i` is on the list `xs`. The type gives names to the list and to the number because the bound speaks of both.
+
+The answer is a `Nat`, and not an `Option Nat`. Whoever calls `pick` gives a proof first, and has no `none` to read afterwards.
+
+```lean
+#eval pick [5, 0, 8] 2 (by decide)
+```
+
+~~~text
+8
+~~~
+
+The third argument is `by decide`, which you know from lesson 01. The list and the position are given values, so Lean can compute the bound: the length is 3, and 2 is less than 3. That is a proof, and `pick` answers 8.
+
+### A question that cannot be asked {#c1-refused}
+
+Now ask for product 3, in the same way. This call will fail:
+
+```{.lean .fails}
+#eval pick [5, 0, 8] 3 (by decide)
+```
+
+~~~text
+Tactic `decide` proved that the proposition
+  3 < [5, 0, 8].length
+is false
+~~~
+
+The length is 3, so the bound says that 3 is less than 3. Lean computed it, and it is false. There is no proof to give, so there is no call.
+
+Look at when this happened. Nothing ran: Lean refused the expression while it was checking the file. Compare it with `lookup [5, 0, 8] 3`, which Lean accepts, and which runs and answers `none`. With `lookup` you find out while the program runs. With `pick` you find out before. On this page, "while the program runs" is the time after Lean has checked the file.
+
+### No line for the empty shelf {#c1-cases}
+
+Look again at the definition of `pick`. It has two lines, one for position 0 and one for position `i + 1`, and both are about a list with an element in front. The empty list is in neither. Did somebody forget it?
+
+Take the bound away, and see what Lean says. This definition will fail:
+
+```{.lean .fails}
+def pick_loose : List Nat → Nat → Nat
+  | x :: _, 0 => x
+  | _ :: xs, i + 1 => pick_loose xs i
+```
+
+~~~text
+Missing cases:
+[], _
+~~~
+
+These are the same two lines, without the bound. Lean names the shape that they leave out, as it did in lesson 02: the empty list, with any position. What could you write there? Any number would be made up.
+
+With the bound, Lean does not ask for that line. The bound for `[]` would say that `i` is less than 0, and no number is. Lean sees that by itself. The empty list is an **excluded case**: the bound excludes it, so `pick` needs no answer for it.
+
+### The bound of the rest {#c1-next}
+
+One thing is left in `pick`: `pick xs i (bound_next x xs i h)`, the call in its second line. The recursive call is a call like any other, so it asks for a proof too. That proof must be about the list that the call receives, which is the rest, `xs`.
+
+At hand is `h`, about the whole list: `i + 1 < (x :: xs).length`. The call asks for `i < xs.length`. These are two propositions, and Lean does not take a proof of the first for a proof of the second. The step from one to the other is a theorem of the module:
+
+```{.lean .norun}
+/-- A bound for a list with an element in front gives a bound for the rest. -/
+theorem bound_next (x : Nat) (xs : List Nat) (i : Nat)
+    (h : i + 1 < (x :: xs).length) : i < xs.length := by
+  simp only [List.length_cons] at h
+  omega
+```
+
+You know `simp only` from lesson 09. New here is `at h`: it rewrites the hypothesis `h`, and not the goal, as lesson 07 did with `rw ... at h`. The library's fact `List.length_cons` says that the length of `x :: xs` is `xs.length + 1`. So `h` becomes `i + 1 < xs.length + 1`, and `omega` does the arithmetic.
+
+Other tactics can stand in a call as `(by decide)` does: you will see `(by simp)` and `(by omega)`, where that one step proves what the call asks for.
+
+Now follow `pick [5, 0, 8] 2`. At each call the list loses its first element and the position goes down by 1, and there is a new bound:
+
+| Call | What its bound says |
+|------------------------|----------------------|
+| `pick [5, 0, 8] 2` | $2 < 3$ |
+| `pick [0, 8] 1` | $1 < 2$ |
+| `pick [8] 0` | $0 < 1$ |
+
+The last call is for position 0, so the first line of `pick` answers it, with 8.
+
+::: {.callout-important}
+A recursive call asks for the bound of the **rest**. The bound of the whole list does not serve for it as it stands: prove the new one from the old one.
+:::
+
+[Step 1 of the lab](l11_lab_bounds_erasure.md#step-1-read-the-failure) starts at this point, with a call that Lean refuses.
+
+## 2. A position that brings its proof
+
+### The position and its proof, in one value {#c2-fin}
+
+`pick` takes the position and the proof as two arguments. They can also go together, in one value. A value of type `Fin n` is a number together with a proof that it is less than `n`. We call it a **bounded index**. The module has a second function, which asks for one:
+
+```{.lean .norun}
+/-- The same, for a position that brings its proof. -/
+def pickAt (xs : List Nat) (i : Fin xs.length) : Nat :=
+  pick xs i.1 i.2
+```
+
+One argument, `i : Fin xs.length`, is now in the place of two. A bounded index is built like the pairs of [lesson 04](../u01_programs_proofs/l04_concept_propositions_types.qmd#c3-pair), with the number first and then the proof, `⟨i, h⟩`. It is taken apart in the same way: `i.1` is the number, and `i.2` is the proof. That is what `pickAt` does, to call `pick`.
+
+```lean
+#eval pickAt [5, 0, 8] ⟨2, by decide⟩
+#eval (⟨2, by decide⟩ : Fin 3).1
+```
+
+~~~text
+8
+2
+~~~
+
+The first line asks for product 2 again. The second builds a value of type `Fin 3`, and takes the number out of it.
+
+The two functions give the same answer, for every list and every position on it, and `rfl` proves it:
+
+```lean
+theorem two_forms (xs : List Nat) (i : Nat) (h : i < xs.length) :
+    pickAt xs ⟨i, h⟩ = pick xs i h := rfl
+```
+
+From a number and a hypothesis, `⟨i, h⟩` makes a bounded index. From a bounded index, `i.1` and `i.2` give back the two. What changes is what you carry. If a position goes through several functions, then with a hypothesis each function on the way has one more argument, for the proof. A `Fin` carries the proof inside.
+
+### A bound is about one list {#c2-two-lists}
+
+The warehouse sends as many units again of each product. The new shelf is `doubles xs`, with the same products in the same positions. You have a position on `xs`, and you want to read the new shelf there. This will fail:
+
+```{.lean .fails}
+def moved_as_is (xs : List Nat) (i : Fin xs.length) : Nat :=
+  pickAt (doubles xs) i
+```
+
+~~~text
+Application type mismatch: The argument
+  i
+has type
+  Fin xs.length
+but is expected to have type
+  Fin (doubles xs).length
+in the application
+  pickAt (doubles xs) i
+~~~
+
+The position is right, but its bound speaks of another list. `i` has a proof that it is less than the length of `xs`. What `pickAt` asks for is a number less than the length of `doubles xs`.
+
+You may object that the two lengths are equal. They are, and the module has that fact, `length_doubles`. But it is a fact that somebody proved, by induction, and Lean does not look for it. You have to use it. When both lists are written out, as `[5, 0, 8]` and `[1, 2, 3]`, it is different: Lean computes the two lengths, and if they are equal, one proof can serve for both.
+
+So prove the bound for the new list, from the bound for the old one:
+
+```{.lean .goals}
+theorem bound_doubles (xs : List Nat) (i : Nat) (h : i < xs.length) :
+    i < (doubles xs).length := by
+  rw [length_doubles]
+  exact h
+```
+
+~~~text
+after line 2:
+xs : List Nat
+i : Nat
+h : i < xs.length
+⊢ i < (doubles xs).length
+
+after line 3:
+xs : List Nat
+i : Nat
+h : i < xs.length
+⊢ i < xs.length
+
+after line 4:
+no goals
+~~~
+
+The goal speaks of `(doubles xs).length`. After `rw [length_doubles]` it speaks of `xs.length`, and that is what `h` says.
+
+With this theorem, the position can move to the new shelf, in both forms:
+
+```lean
+def moved (xs : List Nat) (i : Nat) (h : i < xs.length) : Nat :=
+  pick (doubles xs) i (bound_doubles xs i h)
+
+def moved_at (xs : List Nat) (i : Fin xs.length) : Nat :=
+  pickAt (doubles xs) ⟨i.1, bound_doubles xs i.1 i.2⟩
+
+#eval moved [5, 0, 8] 2 (by decide)
+#eval moved_at [5, 0, 8] ⟨2, by decide⟩
+```
+
+~~~text
+16
+16
+~~~
+
+In `moved`, the number is the same `i`, and only the proof is new. In `moved_at`, the bounded index is taken apart, and another one is built: the same number, `i.1`, with a new proof, made from `i.2`. Both give 16 for product 2, twice its 8 units.
+
+This is where the two forms differ. With a hypothesis, one number serves for both shelves, each with its own proof. A `Fin` is shorter to write while only one list is in play.
+
+### A claim about every position on the list {#c2-prove}
+
+What does the type of `pick` promise? Here is another function with the same type. `fun _ i _ => i` takes three arguments and gives back the second, the position itself:
+
+```lean
+def position : (xs : List Nat) → (i : Nat) → i < xs.length → Nat :=
+  fun _ i _ => i
+
+#eval position [5, 0, 8] 2 (by decide)
+```
+
+~~~text
+2
+~~~
+
+The shelf has 8 units of product 2, and `position` answers 2. Lean has nothing against it. The type says who may ask, and not what is answered. For that you need a fact.
+
+Here is one about `pick`: on the doubled shelf, each product has twice its units. The claim is about every position on the list, and the proof is by induction on the list. Look at the statement first. The list `xs` stands before the colon. The position and its bound come after it, with `∀`:
+
+```{.lean .goals}
+theorem pick_doubles (xs : List Nat) :
+    ∀ (i : Nat) (h : i < xs.length),
+      pick (doubles xs) i (bound_doubles xs i h) = 2 * pick xs i h := by
+  induction xs with
+  | nil =>
+    intro i h
+    contradiction
+  | cons x xs ih =>
+    intro i h
+    cases i with
+    | zero => rfl
+    | succ n => exact ih n (bound_next x xs n h)
+```
+
+~~~{.text style="font-size: 0.78em;"}
+after line 2:
+?
+
+after line 3:
+xs : List Nat
+⊢ ∀ (i : Nat) (h : i < xs.length), pick (doubles xs) i ⋯ = 2 * pick xs i h
+
+after line 4:
+xs : List Nat
+⊢ ∀ (i : Nat) (h : i < xs.length), pick (doubles xs) i ⋯ = 2 * pick xs i h
+
+after line 5:
+case nil
+⊢ ∀ (i : Nat) (h : i < [].length), pick (doubles []) i ⋯ = 2 * pick [] i h
+
+after line 6:
+case nil
+i : Nat
+h : i < [].length
+⊢ pick (doubles []) i ⋯ = 2 * pick [] i h
+
+after line 7:
+no goals
+
+after line 8:
+case cons
+x : Nat
+xs : List Nat
+ih : ∀ (i : Nat) (h : i < xs.length), pick (doubles xs) i ⋯ = 2 * pick xs i h
+⊢ ∀ (i : Nat) (h : i < (x :: xs).length), pick (doubles (x :: xs)) i ⋯ = 2 * pick (x :: xs) i h
+
+after line 9:
+case cons
+x : Nat
+xs : List Nat
+ih : ∀ (i : Nat) (h : i < xs.length), pick (doubles xs) i ⋯ = 2 * pick xs i h
+i : Nat
+h : i < (x :: xs).length
+⊢ pick (doubles (x :: xs)) i ⋯ = 2 * pick (x :: xs) i h
+
+after line 10:
+case cons
+x : Nat
+xs : List Nat
+ih : ∀ (i : Nat) (h : i < xs.length), pick (doubles xs) i ⋯ = 2 * pick xs i h
+i : Nat
+h : i < (x :: xs).length
+⊢ pick (doubles (x :: xs)) i ⋯ = 2 * pick (x :: xs) i h
+
+after line 11:
+no goals
+
+after line 12:
+no goals
+~~~
+
+Lines 1 to 3 are the statement, so read the goals from line 4 on. Lean writes `⋯` in the place of a proof that it does not print. Here it stands for the bound on the doubled shelf.
+
+- **Base case.** After `intro i h`, the hypothesis `h` says that `i` is less than the length of `[]`, which is 0. That is a contradiction, and `contradiction` closes the goal. There is no position to say anything about.
+- **Recursive case.** `ih` is the claim for the rest, `xs`, and it speaks of every position on it. The position `i` is 0 or `n + 1`, so take cases on it, with `cases i`.
+- **Position 0.** Both sides compute to twice the first element, and `rfl` closes the goal.
+- **Position `n + 1`.** On the rest of the list this is position `n`. So use `ih` at `n`. It asks for a bound too, for `n` on `xs`, and `bound_next` gives it.
+
+The last step is the reason for the `∀`. If `i` stood before the colon, `ih` would speak of one position only, the same `n + 1`, and the step needs it at `n`.
+
+Does this fact leave out `position`? Yes: at position 1, `position` answers 1 on both shelves, and 1 is not twice 1. But a function that always answers 0 does meet the fact, since 0 is twice 0. In the lab you prove a fact that leaves no such room: that `pick` agrees with `lookup`.
+
+## 3. What is left when the program runs
+
+### The proof does not travel {#c3-erased}
+
+You have given proofs to functions. Does the program carry them about while it runs? You can ask Lean to show you the program that it makes. Take a small function, `front`, which gives the first element of a list that is not empty. The line before it is an option, for this definition only, that has Lean print the program:
+
+```lean
+set_option trace.Compiler.saveMono true in
+def front : (xs : List Nat) → 0 < xs.length → Nat
+  | x :: _, _ => x
+```
+
+~~~text
+[Compiler.saveMono] size: 3
+    def front._redArg x.1 : Nat :=
+      cases x.1 : Nat
+      | List.nil =>
+        ⊥
+      | List.cons head.2 tail.3 =>
+        return head.2
+[Compiler.saveMono] size: 3
+    def front x.1 x.2 : Nat :=
+      cases x.1 : Nat
+      | List.nil =>
+        ⊥
+      | List.cons head.3 tail.4 =>
+        return head.3
+~~~
+
+There are two versions. Read the first, `front._redArg`. It has one argument, `x.1`, the list. The proof is gone. When Lean turns a function into a program, it leaves the proofs out, and we say that a proof is **erased**.
+
+The number in a name such as `x.1` or `head.2` is a label that Lean adds to tell the names apart. It does not take a pair apart, as the `.1` of section 2 does.
+
+The second version keeps a place for the proof, `x.2`, and does not use it. It is there for a function that takes another one, `g`, as an argument. Such a function calls `g` in this form, `g xs ◾`, with a mark, `◾`, in the place of the proof.
+
+Now look at the two cases. For `List.cons`, a list with an element in front, the program returns that element. For `List.nil`, the empty list, there is `⊥`: no instructions. The bound excludes that case, so `front` has no line for it, and the program has none either.
+
+A bounded index loses its proof in the same way:
+
+```lean
+set_option trace.Compiler.saveMono true in
+def three : Fin 3 := ⟨2, by decide⟩
+```
+
+~~~text
+[Compiler.saveMono] size: 1
+    def three : Nat :=
+      let _x.1 := 2;
+      return _x.1
+~~~
+
+In the file, `three` has the type `Fin 3`. In the program it is a `Nat`, its number, 2.
+
+If the proof is not there while the program runs, it cannot change the answer. Lean says so in its own terms, as a theorem. Take two proofs of the same bound, `h1` and `h2`:
+
+```lean
+theorem same_units (xs : List Nat) (i : Nat) (h1 h2 : i < xs.length) :
+    pick xs i h1 = pick xs i h2 := rfl
+```
+
+The answer is the same, by `rfl`. It does not matter how you proved the bound.
+
+### Nobody is looking {#c3-nobody}
+
+The bound that `pick` asks for is checked once, by Lean, before the program runs. `pick` makes no other check. So what happens if that one check is taken away?
+
+In [lesson 10](../u01_programs_proofs/l10_concept_audit_repair.qmd#c3-axiom) an `axiom` put a false statement at hand. Do the same with the bound of product 3. This is a whole file, `Crash.lean`. You need not run it:
+
+```{.lean .norun}
+import Shelves
+
+axiom trust_me : 3 < [5, 0, 8].length
+
+#eval pick [5, 0, 8] 3 trust_me
+```
+
+And this is what the terminal showed. The second command, `echo $?`, prints the code with which the first one ended:
+
+~~~text
+$ lake lean Crash.lean
+$ echo $?
+139
+~~~
+
+There is no number, no `none` and no message. 139 is the code of a program that the system stopped for reading memory that is not its own. `pick` went down the list, one element at a time, and came to `[]`. Like `front`, it has no instructions for that case.
+
+That is what happened here, with Lean 4.37.1 on Linux. Nothing promises it elsewhere. A wrong number would be worse, because nothing would tell you that it is wrong.
+
+::: {.callout-warning}
+`pick` does not check the bound while it runs: Lean checked the proof before. If that proof rests on an axiom that is false, the program can reach the case that has no line, and you cannot rely on what it does then.
+:::
+
+With `sorry` as the proof, `#eval` refuses to run. With this axiom, it ran. `#print axioms`, the audit of lesson 10, would name `trust_me`. And comparator turns away a lab's file that takes its bound from such an axiom.
+
+### When the position comes from outside {#c3-outside}
+
+Somebody types a position. Which proof do you give to `pick`? The number is not known before the program runs, so its bound cannot be proved before. The program has to look, and `if` can keep what it finds:
+
+```lean
+def ask (xs : List Nat) (i : Nat) : Option Nat :=
+  if h : i < xs.length then some (pick xs i h) else none
+
+#eval ask [5, 0, 8] 2
+#eval ask [5, 0, 8] 3
+```
+
+~~~text
+some 8
+none
+~~~
+
+New here is the name `h` after `if`. The program makes the comparison while it runs. In the part after `then`, the comparison came out true, and `h` is a proof of it. That is the bound that `pick` asks for. In the part after `else` there is no such proof, and `ask` answers `none`.
+
+If you put the `set_option` line of `front` before `ask`, you can see both things in the program. The comparison is there, `Nat.decLt`. After it comes `pick._redArg xs i`, the first version of `pick`, with no `h`. You will also see a `◾` after `none` and after `some`. There it is in the place of a type, `Nat`, which the program does not receive either.
+
+`ask` answers `none` for product 3 on this shelf. Does it do so for every list, and for every position off it? A position is off the list when `xs.length ≤ i`:
+
+```lean
+theorem ask_off (xs : List Nat) (i : Nat) (h : xs.length ≤ i) :
+    ask xs i = none := by
+  have h2 : ¬ i < xs.length := by omega
+  simp [ask, h2]
+```
+
+`omega` takes the hypothesis and proves `h2`: the bound is false. `simp` receives the name of the function, `ask`, and that hypothesis. Told that the bound is false, it takes the part after `else`, which is `none`.
+
+From outside, `ask` answers like `lookup`, with an optional value, and it may seem that nothing was gained. The gain is `h`. The comparison is made here, once, and its proof can go along to the functions that follow. If they ask for the bound, they need not compare again.
+
+### Which form to ask for {#c3-choose}
+
+You have three forms for one question. Choose by asking who has to know that the position is on the list, and when:
+
+| Form | Who knows that the position is on the list | Ask for it when |
+|-----------------------------------|---------------------------------|--------------------------------|
+| **Optional answer**, `lookup xs i` | the function finds out, while it runs, and the caller has to read `none` | the position may be off the list |
+| **Bound**, `pick xs i h` | the caller proves it, before | the position is computed or compared, or used on several lists: one number serves for all |
+| **Bounded index**, `pickAt xs i` | whoever built it proved it, before | the position is kept, or handed on, with one list |
+
+Two things are not in the table, because none of the three forms gives them.
+
+None of them says that the number is the right one. `position` asks for the bound, and for product 2 it answers with the wrong number. A fact about the function says what it answers.
+
+And a bound says that there is a product, not that it has units. Product 1 is on the shelf `[5, 0, 8]`, its bound has a proof, and `pick` answers 0.
+
+Go back to your note. With `lookup`, the function finds out, while the program runs, and the caller pays by reading `none`. With `pick`, the one who asks finds out, before, and pays with a proof. With a false axiom, nobody does.
+
+## To read later {#to-read-later}
+
+**Lean's own brackets.** In lesson 03 you read a list of the library with `xs[i]?`, which gives an optional value. Without the question mark, `xs[i]` is the library's `pick`. It asks for the same bound, and it looks for the proof by itself:
+
+```lean
+def units (xs : List Nat) (i : Nat) (h : i < xs.length) : Nat := xs[i]
+
+#eval [5, 0, 8][2]
+#eval units [5, 0, 8] 2 (by decide)
+```
+
+~~~text
+8
+8
+~~~
+
+No proof is written after the brackets. For `[5, 0, 8][2]`, Lean computes the bound. In `units`, it finds `h`, which is at hand and says just that. If it finds no proof, it refuses the expression, with a message that begins "failed to prove index is valid". Take `h` out of `units`, and you will see it.
+
+## Common errors {#common-errors}
+
+**1. To write a plain number where a `Fin` goes.** Product 3 is not on the shelf, and `pickAt` asks for a bounded index. Even so, Lean accepts this:
+
+```lean
+#eval pickAt [5, 0, 8] 3
+```
+
+~~~text
+5
+~~~
+
+*Why:* Lean reads a numeral of type `Fin 3` by going round. After 2 it starts again, so 3 is 0 and 4 is 1. The answer is the units of product 0.
+
+*Correction:* write the position with its proof, `⟨3, by decide⟩`. Then Lean computes the bound of 3 itself, and refuses it.
+
+**2. To write `≤` for the bound.** It looks harmless, but this definition will fail:
+
+```{.lean .fails}
+def pick_le : (xs : List Nat) → (i : Nat) → i ≤ xs.length → Nat
+  | x :: _, 0, _ => x
+  | _ :: xs, i + 1, h =>
+    pick_le xs i (by simp only [List.length_cons] at h; omega)
+```
+
+~~~text
+Missing cases:
+[], _, _
+~~~
+
+*Why:* (In the last line of the definition, `;` separates two steps that are written on one line.) With `≤`, position 0 would be on the empty list, since 0 is at most 0. That case is no longer excluded, and Lean asks for a line for it.
+
+*Correction:* write `<`. Positions are counted from 0, so on a shelf that is not empty the last position is the length minus one.
+
+## A frequent question {#a-frequent-question}
+
+**Is this done to make the program faster?**
+
+That is not the reason here. The reason is that a wrong call is found before the program runs, and that no `none` has to be read afterwards.
+
+It is true that the program of `pick` does a little less than that of `lookup`. It has no answer for the end of the list, and it does not put the number in a `some`. Is the difference worth anything? This course has not measured it, so it does not say.
+
+## Exercises
+
+- The [lab](l11_lab_bounds_erasure.md) is the first half of Lab 5. You read a failure, and you have four tasks: *repair the call* (Exercise 1), *on the shelf and off it* (Exercise 2), *a `Fin`, and a sale* (Exercise 3) and *a classmate's sale* (Exercise 4).
+- In the [exercises with solutions](l11_exercises_bounds_erasure.qmd):
+    - *Ask for a bound* (Exercises 1 and 2), after section 2: which calls give an answer, and the cheapest product.
+    - *One position, two lists* (Exercise 3), after section 2: two shelves in a row.
+    - *While the program runs* (Exercise 4), after section 3: what is left of a proof, and what is still checked.
+    - *Choose a form* (Exercise 5), after section 3: which form do you ask for?
+    - *In another place* (Exercise 6), after section 3: a seat on the ferry.
+
+## Summary
+
+| Concept | When | Call / formula |
+|------------------|--------------------------------------------|----------------------------------|
+| **Bound, a proof as an argument** | says that the position `i` is on the list `xs`; a function can ask for a proof of it as an argument, and without that proof there is no number | `pick xs i h` |
+| **A call that is refused** | the list and the position are given values: Lean computes the bound; on the list, it is proved; off the list, it is false, and Lean refuses the call before anything runs | `by decide` |
+| **Excluded case** | a function that asks for a bound needs no answer for a case that the bound excludes: no position is on `[]`, so `pick` has no line for it, and Lean asks for none | the two lines of `pick` |
+| **The bound of the rest** | a recursive call asks for a bound too, about the rest of the list; it follows from the bound of the whole list, and that takes a proof | `bound_next x xs i h` |
+| **`Fin`, bounded index** | a number together with a proof that it is less than `n`; `i.1` is the number and `i.2` the proof | `⟨i, h⟩ : Fin n` |
+| **A bound is about one list** | to use the same position on another list, prove the bound for that list, also when a fact says that the lengths are equal; a `Fin` is taken apart and built again with the new proof | `bound_doubles xs i h` |
+| **Claim about every valid position** | by induction, stated for every `i` and every `h`, after the list: in the base case `h` is a contradiction; in the recursive case, `cases i`, and `ih` serves for `n + 1` | `pick_doubles` |
+| **Erased** | the program that runs receives the list and the position, and not the proof; a `Fin n` is then its number alone, and two proofs of the same bound give the same answer | `pick._redArg xs i` |
+| **No check while it runs** | Lean checked the proof before; if that proof rests on an axiom that is false, the program can reach the case that has no line, and what it does then is not known | `trust_me` |
+| **`if h : ...`** | makes the comparison while the program runs, and after `then` puts at hand `h`, a proof that the bound holds | `if h : i < xs.length` |
+| **Three forms** | an optional answer when the position may be off the list, a bound when the caller can prove it, a bounded index when the position stays with one list; none says that the function answers with the right number: a fact does | `lookup xs i`, `pick xs i h`, `pickAt xs i` |
+
+## Key points
+
+- A bound such as `i < xs.length` can be an argument of a function. Whoever calls gives a proof of it. For a given list and position, `by decide` computes it: off the list the bound is false, and Lean refuses the call before anything runs.
+- A bound speaks of one list. For another list, prove its bound, also when a fact says that the two lengths are equal: Lean does not look for that fact. A `Fin xs.length` is a position with its proof: to use it on another list, take it apart and build it again.
+- Proofs are erased. The program that runs receives the list and the position, and not the proof, and a `Fin n` is then only its number. Two proofs of the same bound give the same answer.
+- `pick` does not check the bound while it runs: Lean checked the proof before. If the proof rests on an axiom that is false, nothing in the program stops it at the missing case, and you cannot rely on what it does.
+- Use an optional answer, or a test with `if h : ...`, when the position comes from outside; a bound when the caller can prove it; a bounded index when a position stays with one list. None of them says that the answer is the right one: a fact does.
+
+## Where to go deeper
+
+Both are optional: what the lab and the exercises need is on this page.
+
+- **To read about positions and proofs from the start:** *Functional Programming in Lean*, [Interlude: Propositions, Proofs, and Indexing](https://lean-lang.org/functional_programming_in_lean/Interlude___-Propositions___-Proofs___-and-Indexing/).
+- **To look up `Fin`, and what it is in compiled code:** the reference of Lean 4.37.1, [Finite Natural Numbers](https://lean-lang.org/doc/reference/4.37.1/Basic-Types/Finite-Natural-Numbers/).

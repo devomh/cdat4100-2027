@@ -66,3 +66,11 @@ website:
         href: u01_programs_proofs/l10_exercises_audit_repair.qmd
       - text: <span class="nav-lnum">L10 · </span>Lab
         href: u01_programs_proofs/l10_lab_audit_repair.md
+    - section: Unit II — Algorithm Correctness and State (L11)
+      contents:
+      - text: L11 · Bounds, Fin and erasure
+        href: u02_correctness_state/l11_concept_bounds_erasure.qmd
+      - text: <span class="nav-lnum">L11 · </span>Exercises
+        href: u02_correctness_state/l11_exercises_bounds_erasure.qmd
+      - text: <span class="nav-lnum">L11 · </span>Lab
+        href: u02_correctness_state/l11_lab_bounds_erasure.md

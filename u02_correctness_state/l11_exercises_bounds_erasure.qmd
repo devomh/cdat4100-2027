@@ -1,0 +1,528 @@
+---
+title: "A Position and Its Bound, Hypothesis, Fin and Erasure: exercises"
+unit: "II"
+lesson: 11
+type: exercises
+tags: [bounds, Fin, erasure, position, proof as argument]
+difficulty: intermediate
+lean-project: l11_lab_bounds_erasure
+---
+
+# A Position and Its Bound, Hypothesis, Fin and Erasure: exercises
+
+> **Concept page:** [A Position and Its Bound: Hypothesis, Fin and Erasure](l11_concept_bounds_erasure.qmd). Read it first.
+
+Answer each exercise on paper first. Then run your answer: write it in `Scratch.lean`, in the lab's folder,
+`l11_lab_bounds_erasure`, and run `lake lean Scratch.lean` there. The
+[setup of the lab](l11_lab_bounds_erasure.md#get-the-project-and-build-it) says how to get the folder. The file starts with this line, once:
+
+```lean
+import Shelves
+```
+
+The module `Shelves` gives the functions of these exercises. A shelf is a list of units in stock, and positions are counted from 0.
+
+- `lookup xs i` gives an optional answer: `some` units, or `none` when `i` is off the list.
+- `pick xs i h` gives the units themselves, and asks for `h`, a proof of the bound `i < xs.length`.
+- `pickAt xs i` gives the same units, for an `i` of type `Fin xs.length`: a position that brings its proof.
+
+When an exercise asks for a proof, write it in steps, with the tactics of lessons 05 to 09.
+
+## Ask for a bound
+
+#### Exercise 1 (Basic)
+
+**Which calls give an answer?**
+
+Here are five calls:
+
+```{.lean .norun}
+#eval pick [7, 4] 1 (by decide)          -- (1)
+#eval pick [7, 4] 2 (by decide)          -- (2)
+#eval lookup [7, 4] 2                    -- (3)
+#eval pickAt [7, 4] ⟨0, by decide⟩       -- (4)
+#eval pick [] 0 (by decide)              -- (5)
+```
+
+**(a)** Predict what each one gives, or that Lean refuses it.
+
+**(b)** For each one that is refused, which false proposition does Lean name, and what does it say in numbers?
+
+**(c)** Is there a position that Lean would take in (2)? And in (5)?
+
+::: {.solucion}
+**Answer:** (1) 4, (2) refused, (3) `none`, (4) 7, (5) refused.
+
+**(a)** These three run:
+
+```lean
+#eval pick [7, 4] 1 (by decide)
+#eval lookup [7, 4] 2
+#eval pickAt [7, 4] ⟨0, by decide⟩
+```
+
+~~~text
+4
+none
+7
+~~~
+
+In (1), position 1 is the second product, since positions are counted from 0. Its units are 4. The 1 in the call is a position, and not an answer. In (4), position 0 is the first product, with 7 units.
+
+In (3), position 2 is off the list. `lookup` has an answer for that, `none`. `pick` has no such answer, so (2) does not give `none`. The next two calls will fail:
+
+```{.lean .fails}
+#eval pick [7, 4] 2 (by decide)
+#eval pick [] 0 (by decide)
+```
+
+~~~text
+Tactic `decide` proved that the proposition
+  2 < [7, 4].length
+is false
+
+Tactic `decide` proved that the proposition
+  0 < [].length
+is false
+~~~
+
+**(b)** Lean puts the values in the bound and computes it.
+
+- In (2), the bound is `2 < [7, 4].length`. The list has 2 elements, so it says $2 < 2$.
+- In (5), the bound is `0 < [].length`. The empty list has 0 elements, so it says $0 < 0$.
+
+**(c)** In (2), Lean would take 0 and 1, the positions on `[7, 4]`. In (5) there is none: a position would have to be less than 0, and no number is. So no bound about the empty list is true. [Section 1 of the concept page](l11_concept_bounds_erasure.qmd#c1-refused) has another question that cannot be asked.
+:::
+
+#### Exercise 2 (Intermediate)
+
+**The cheapest product**
+
+`cheapest` gives the lowest price of an order. For an empty order, lesson 03 gave `none`. Now the function asks for a hypothesis, and its answer is a plain number.
+
+**(a)** Which proposition excludes the empty order and no other? Write the type of `cheapest`.
+
+**(b)** Write the function, with one line for `[x]` and one for `x :: y :: ys`. The library's `min a b` is the smaller of two numbers. In the recursive call, try first the hypothesis at hand, and call this first attempt `cheapest_h`. What does Lean say?
+
+**(c)** `by simp` proves what is asked for. Finish the function, and run it on `[12, 5, 9]`.
+
+**(d)** Why is there no line for `[]`?
+
+::: {.solucion}
+**Answer:** the hypothesis is `0 < xs.length`, and the cheapest price of `[12, 5, 9]` is 5.
+
+**(a)** The proposition is `0 < xs.length`. It is false for `[]`, where it says $0 < 0$, and true for an order with a price in it. The type is
+
+```{.lean .norun}
+(xs : List Nat) → 0 < xs.length → Nat
+```
+
+`xs ≠ []` excludes the same order, so it is a right answer too. The rest of this solution uses the length.
+
+**(b)** This first attempt will fail:
+
+```{.lean .fails}
+def cheapest_h : (xs : List Nat) → 0 < xs.length → Nat
+  | [x], _ => x
+  | x :: y :: ys, h => min x (cheapest_h (y :: ys) h)
+```
+
+~~~text
+Application type mismatch: The argument
+  h
+has type
+  0 < (x :: y :: ys).length
+but is expected to have type
+  0 < (y :: ys).length
+in the application
+  cheapest_h (y :: ys) h
+~~~
+
+The hypothesis `h` is about the whole order, `x :: y :: ys`. The recursive call is about `y :: ys`, the rest, so it asks for a proof about that list. It is the same demand as in [section 1 of the concept page](l11_concept_bounds_erasure.qmd#c1-next), where the call needs the bound of the rest.
+
+**(c)** The rest has an element in front, `y`. `simp` proves that such a list has a length above 0:
+
+```lean
+def cheapest : (xs : List Nat) → 0 < xs.length → Nat
+  | [x], _ => x
+  | x :: y :: ys, _ => min x (cheapest (y :: ys) (by simp))
+
+#eval cheapest [12, 5, 9] (by decide)
+```
+
+~~~text
+5
+~~~
+
+This proof does not use the hypothesis of the second line, so an `_` takes its place.
+
+**(d)** For `[]`, the hypothesis would be `0 < 0`, and nobody can give a proof of that. It is an excluded case, and Lean does not ask for its line.
+
+A line `| [], _ => 0` is a mistake, although Lean accepts it. It writes an answer for a case that the hypothesis excludes, and 0 looks like a price.
+:::
+
+## One position, two lists
+
+#### Exercise 3 (Advanced)
+
+**Two shelves in a row**
+
+The shelf `xs ++ ys` has the products of `xs` and then those of `ys`.
+
+**(a)** Prove `left_bound`: if `i < xs.length`, then `i < (xs ++ ys).length`. Use `List.length_append`.
+
+**(b)** Is the converse true? If not, give values.
+
+**(c)** Write `on_joined (xs ys : List Nat) (i : Fin xs.length) : Nat`, the units of that product on the joined shelf, with `pickAt`. Why is `pickAt (xs ++ ys) i` refused?
+
+**(d)** State `pick_left`: `pick` gives the same units on `xs ++ ys` as on `xs`, for every position on `xs`. Which of the two lists do you take apart, and why? Prove it.
+
+::: {.solucion}
+**Answer:** the converse is false, `on_joined` builds the `Fin` again for the joined shelf, and the induction of `pick_left` takes only `xs` apart.
+
+**(a)** The fact `List.length_append` says that the length of `xs ++ ys` is the sum of the two lengths:
+
+```lean
+theorem left_bound (xs ys : List Nat) (i : Nat) (h : i < xs.length) :
+    i < (xs ++ ys).length := by
+  simp only [List.length_append]
+  omega
+```
+
+After `simp only`, the goal is `i < xs.length + ys.length`. `omega` closes it with `h`, since adding a length does not make the right side smaller.
+
+**(b)** No. Take `[5]`, `[0, 8]` and position 2. The joined shelf has 3 products, and $2 < 3$. The first shelf has one, and $2 < 1$ is false. Product 2 of the joined shelf comes from `ys`.
+
+**(c)** `i` has type `Fin xs.length`, and `pickAt (xs ++ ys)` asks for a `Fin (xs ++ ys).length`. The number inside is the same one, but its proof is about `xs`. So take the `Fin` apart, and build another with a proof about the joined shelf:
+
+```lean
+def on_joined (xs ys : List Nat) (i : Fin xs.length) : Nat :=
+  pickAt (xs ++ ys) ⟨i.1, left_bound xs ys i.1 i.2⟩
+
+#eval on_joined [5] [0, 8] ⟨0, by decide⟩
+```
+
+~~~text
+5
+~~~
+
+`i.1` is the number and `i.2` is its proof, which `left_bound` turns into the proof that is needed. Position 0 of `[5]` is position 0 of `[5, 0, 8]`, with 5 units.
+
+**(d)** Take only `xs` apart. `pick` goes along the list from the front, and the position is on `xs`, so it stops before it reaches `ys`. The bound `h` is about `xs` too.
+
+```{.lean .goals}
+theorem pick_left (xs ys : List Nat) :
+    ∀ (i : Nat) (h : i < xs.length),
+      pick (xs ++ ys) i (left_bound xs ys i h) = pick xs i h := by
+  induction xs with
+  | nil =>
+    intro i h
+    contradiction
+  | cons x xs ih =>
+    intro i h
+    cases i with
+    | zero => rfl
+    | succ n => exact ih n (bound_next x xs n h)
+```
+
+~~~{.text style="font-size: 0.78em;"}
+after line 2:
+?
+
+after line 3:
+xs ys : List Nat
+⊢ ∀ (i : Nat) (h : i < xs.length), pick (xs ++ ys) i ⋯ = pick xs i h
+
+after line 4:
+xs ys : List Nat
+⊢ ∀ (i : Nat) (h : i < xs.length), pick (xs ++ ys) i ⋯ = pick xs i h
+
+after line 5:
+case nil
+ys : List Nat
+⊢ ∀ (i : Nat) (h : i < [].length), pick ([] ++ ys) i ⋯ = pick [] i h
+
+after line 6:
+case nil
+ys : List Nat
+i : Nat
+h : i < [].length
+⊢ pick ([] ++ ys) i ⋯ = pick [] i h
+
+after line 7:
+no goals
+
+after line 8:
+case cons
+ys : List Nat
+x : Nat
+xs : List Nat
+ih : ∀ (i : Nat) (h : i < xs.length), pick (xs ++ ys) i ⋯ = pick xs i h
+⊢ ∀ (i : Nat) (h : i < (x :: xs).length), pick (x :: xs ++ ys) i ⋯ = pick (x :: xs) i h
+
+after line 9:
+case cons
+ys : List Nat
+x : Nat
+xs : List Nat
+ih : ∀ (i : Nat) (h : i < xs.length), pick (xs ++ ys) i ⋯ = pick xs i h
+i : Nat
+h : i < (x :: xs).length
+⊢ pick (x :: xs ++ ys) i ⋯ = pick (x :: xs) i h
+
+after line 10:
+case cons
+ys : List Nat
+x : Nat
+xs : List Nat
+ih : ∀ (i : Nat) (h : i < xs.length), pick (xs ++ ys) i ⋯ = pick xs i h
+i : Nat
+h : i < (x :: xs).length
+⊢ pick (x :: xs ++ ys) i ⋯ = pick (x :: xs) i h
+
+after line 11:
+no goals
+
+after line 12:
+no goals
+~~~
+
+Lines 1 to 3 are the statement, so read the goals from line 4 on. Lean writes `⋯` for a proof that it does not print. Here it stands for `left_bound xs ys i h`.
+
+- **The empty shelf** (lines 5 to 7). `h` says `i < [].length`, that is, `i` is less than 0. No number is, so `contradiction` closes the goal.
+- **A shelf with `x` in front** (line 8). The induction hypothesis `ih` is the claim for `xs`, for every position on it. The list `ys` is the same one in `ih` and in the goal.
+- **Position 0** (line 11). Both sides compute to `x`, so `rfl` closes the goal.
+- **Position `n + 1`** (line 12). Both sides go on to position `n` of the rest. That is what `ih n` says, once it is given the bound of the rest, `bound_next x xs n h`.
+:::
+
+::: {.error-comun}
+**Incorrect:** in (d), `i` and `h` are written before the colon, `(i : Nat) (h : i < xs.length) :`, and the rest of the proof stays as it was, with no `intro`.
+
+In the case `n + 1`, `ih` then speaks of the position `n + 1` only. It asks for a proof of `n + 1 < xs.length`, and the bound of the rest gives `n < xs.length`. Lean refuses the last step.
+
+**Correct:** put them after the colon, `∀ (i : Nat) (h : i < xs.length), ...`. Then `ih` holds for every position, and you choose `n`. [Section 2 of the concept page](l11_concept_bounds_erasure.qmd#c2-prove) does the same.
+:::
+
+## While the program runs
+
+#### Exercise 4 (Intermediate)
+
+**What is left of the proof**
+
+**(a)** True or false? Give a reason.
+
+**(1)** While it runs, `pick` compares `i` with the length of the list.
+
+**(2)** Another proof of the same bound can change what `pick xs i` gives.
+
+**(3)** While the program runs, the value `⟨2, by decide⟩` of type `Fin 3` is the number 2.
+
+**(4)** While it runs, `ask`, from [section 3 of the concept page](l11_concept_bounds_erasure.qmd#c3-outside), compares `i` with the length of the list.
+
+**(5)** If the proof of the bound rests on an axiom that is true, the call gives the units of that product.
+
+**(b)** Here the proof of the bound is an axiom:
+
+```{.lean .norun}
+axiom has_two : 1 < [7, 4].length
+
+def second_units : Nat := pick [7, 4] 1 has_two
+
+#eval second_units
+#print axioms second_units
+```
+
+What does the `#eval` give, and what does the audit list?
+
+Now the axiom says `2 < [7, 4].length`, and the call asks for product 2. Do not run it. What does Lean say of the definition? What can you expect of the `#eval`? What does the audit show?
+
+::: {.solucion}
+**Answer:** (1) false, (2) false, (3) true, (4) true, (5) true.
+
+**(a)** The reasons:
+
+**(1)** False. The proof was the check, and Lean made it before the program ran. While it runs, `pick` looks only at whether the position is 0, to choose the line.
+
+**(2)** False. The proof is erased, so the program does not receive it. In Lean too, `rfl` proves that the two calls are equal.
+
+**(3)** True. A `Fin 3` is a number with a proof. The proof is left out, and the number stays.
+
+**(4)** True. That is the work of its `if`. The position comes from outside, and nobody has proved anything about it yet.
+
+**(5)** True. The program does not see where the proof came from. What counts is that the bound is true, and then the product is on the shelf. An audit with an axiom in it is not clean, but that alone does not make the answer wrong.
+
+**(b)** This is the version with the true axiom:
+
+```lean
+axiom has_two : 1 < [7, 4].length
+
+def second_units : Nat := pick [7, 4] 1 has_two
+
+#eval second_units
+#print axioms second_units
+```
+
+~~~text
+4
+'second_units' depends on axioms: [has_two, propext, Classical.choice, Quot.sound]
+~~~
+
+Product 1 is on the shelf, and it has 4 units. The audit lists `has_two`. The other three are the standard names.
+
+With the false axiom, $2 < 2$:
+
+- **The definition:** Lean gives no error and no warning. The axiom has the type that `pick` asks for.
+- **The `#eval`:** you can rely on nothing. There is no product 2, and `pick` does not look for the end of the list.
+- **The audit:** it lists the axiom, as before. It does not say whether the axiom is true. You have to read the statement and compute it: $1 < 2$ is true, and $2 < 2$ is not.
+:::
+
+## Choose a form
+
+#### Exercise 5 (Advanced)
+
+**Which form do you ask for?**
+
+**(a)** For each use, choose: an optional answer, a bound or a bounded index. Give the reason: who knows that the position is on the list, and when?
+
+**(1)** A customer types the number of a product.
+
+**(2)** A function computes the position of the middle product of a shelf that is not empty.
+
+**(3)** A person marks products on one shelf that does not change, and several functions read the list of marks.
+
+**(4)** A function receives two shelves of the same length, before and after a delivery, and a product already known to be on the first. It gives the units of that product on both.
+
+**(b)** A colleague wrote (2):
+
+```{.lean .norun}
+def middle (xs : List Nat) (h : 0 < xs.length) : Nat :=
+  pick xs (xs.length - 1) (by omega)
+
+#eval middle [5, 0, 8] (by decide)
+```
+
+The colleague says: "Lean accepts it, so it gives the middle product." What does it give for `[5, 0, 8]`? What did Lean check? Correct it: of an even number of products, the middle one is the second of the two in the middle. Does the proof have to change?
+
+::: {.solucion}
+**Answer:** (1) an optional answer, (2) a bound, (3) a bounded index, (4) a bound.
+
+**(a)** The reasons:
+
+**(1)** Before the program runs, nobody knows the number, so nobody can prove its bound. The program has to look, and the reply can be `none`.
+
+**(2)** The function that computes the position is the one that calls `pick`. Its author can prove the bound while writing it: `omega` proves it from `0 < xs.length`.
+
+**(3)** The marks are a `List (Fin xs.length)`. The person who marks gives the proof once, and each mark brings it to every function that reads the list. This works because all the marks are about one shelf.
+
+**(4)** The caller knows the bound for the first shelf, before the call. One number serves for both shelves, with a proof for each. The second proof comes from the first and the equal lengths. With a `Fin` of the first shelf, you would take it apart and build another for the second.
+
+**(b)** It gives 8, the last product and not the middle one:
+
+```lean
+def middle (xs : List Nat) (h : 0 < xs.length) : Nat :=
+  pick xs (xs.length - 1) (by omega)
+
+#eval middle [5, 0, 8] (by decide)
+```
+
+~~~text
+8
+~~~
+
+Lean checked that the position `xs.length - 1` is on the shelf. It is: it is the last one. Nobody told Lean that the answer had to be the middle product, so Lean did not check that.
+
+The middle position is `xs.length / 2`, where `/` rounds down. Of 3 products it is position 1, and of 4 it is position 2, the second of the two in the middle:
+
+```lean
+def middle_right (xs : List Nat) (h : 0 < xs.length) : Nat :=
+  pick xs (xs.length / 2) (by omega)
+
+#eval middle_right [5, 0, 8] (by decide)
+```
+
+~~~text
+0
+~~~
+
+The middle product of `[5, 0, 8]` has 0 units. The proof does not change: `by omega` serves for both. So the proof does not say which of the two functions gives the middle one.
+:::
+
+::: {.error-comun}
+**Incorrect:** "The proof of the bound passes, so the answer is right."
+
+The bound says that there is a product at that position. It does not say that it is the product you want.
+
+**Correct:** test the function on a shelf where a wrong position shows, such as `[5, 0, 8]`, or state what the answer has to be and prove that. On a shelf of one or two products, `middle` and `middle_right` give the same units, and that test would show nothing.
+:::
+
+## In another place
+
+#### Exercise 6 (Advanced)
+
+**A seat on the ferry**
+
+The ferry to Vieques numbers its seats from 0. An office stamps your pass if the boat has the seat that you ask for. The gate keeps the stamped part. On board you have the number only, and nobody checks.
+
+**(a)** What is like the bound, the proof, the call, the erasure?
+
+**(b)** Your pass is for the large boat, with 200 seats, and today the small one comes, with 120. You have seat 40, and a friend has seat 130. Do the two stamps serve? What has to be done for each?
+
+**(c)** By mistake the office stamps each number up to 120 for the small boat. Which seat goes wrong? Who finds out, and when?
+
+**(d)** Others come with no pass and ask "is there a seat 130?". Which form is that?
+
+**(e)** A seat with a stamped pass is broken. Did the office fail?
+
+::: {.solucion}
+**Answer:** neither stamp serves on the small boat, the seat that goes wrong is 120, the question with no pass asks for an optional answer, and the office did not fail.
+
+**(a)** Term by term:
+
+- The bound: the boat has a seat with that number.
+- The proof: the stamp.
+- The call: you sit down.
+- The erasure: the gate keeps the stamp, and only the number goes on board.
+
+**(b)** Neither one serves, because a stamp is about one boat. Seat 40 can get a new stamp, since 40 is less than 120. Seat 130 cannot: the small boat has no such seat, so your friend needs another number.
+
+"40 is small, so its stamp serves" is a mistake. The number serves, and the stamp does not. In the same way, a `Fin` of one shelf is not a `Fin` of a shorter one, even when its number is on both.
+
+**(c)** Seat 120. The boat has 120 seats and they are numbered from 0, so the last one is 119. The passenger finds out, on board. Before that nobody does: the pass has a stamp, and the gate only keeps it. This is the false axiom of [Exercise 4](#exercise-4-intermediate).
+
+**(d)** An optional answer. Nobody has shown that the seat exists, and the reply can be "no".
+
+**(e)** No. The stamp says that there is a seat, and not what it is like. In the same way, a bound says that a product is on the shelf, and not how many units it has.
+:::
+
+## Special cases and common errors
+
+The [common errors of the concept page](l11_concept_bounds_erasure.qmd#common-errors) are not repeated here.
+
+::: {.error-comun}
+**Incorrect:** `by decide` for a bound about a list that is not given. This will fail:
+
+```{.lean .fails}
+def third (xs : List Nat) (h : 2 < xs.length) : Nat :=
+  pick xs 2 (by decide)
+```
+
+~~~text
+Expected type must not contain free variables
+  2 < xs.length
+
+Hint: Use the `+revert` option to automatically clean up and revert free variables
+~~~
+
+`by decide` has Lean compute the bound, and here there is nothing to compute: `xs` can be any list. Lean calls it a "free variable". The hint does not help here: `by decide` would then have to compute a claim about every list, and Lean refuses that too.
+
+**Correct:** the proof is the hypothesis. Write `h`:
+
+```lean
+def third_units (xs : List Nat) (h : 2 < xs.length) : Nat :=
+  pick xs 2 h
+```
+
+The caller, who has the list, gives the proof. There `by decide` can serve again.
+:::
+
+**A special case: the smallest bounded indices.** `Fin 1` has one value, 0 with its proof. `Fin 0` has none, since no number is less than 0: there is nothing to give to `pickAt []`.
