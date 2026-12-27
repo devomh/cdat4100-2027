@@ -1,0 +1,11 @@
+name = "l16"
+defaultTargets = ["Counters", "Contract", "Work"]
+
+[[lean_lib]]
+name = "Counters"
+
+[[lean_lib]]
+name = "Contract"
+
+[[lean_lib]]
+name = "Work"

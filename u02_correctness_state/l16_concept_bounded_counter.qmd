@@ -1,0 +1,481 @@
+---
+title: "A Bounded Counter: a State, Its Updates, and What a Rejection Says"
+unit: "II"
+lesson: 16
+type: concept
+tags: [Lean 4, state, structure, inductive type, transition function, Option, split, omega, model]
+difficulty: intermediate
+duration: "45 mins"
+lean-project: l16_lab_bounded_counter
+---
+
+## Learning objectives
+
+By the end of this lesson you will be able to:
+
+- **Model** a system that changes: (a) write its state as a structure or an inductive type, and its updates as an inductive type; (b) write its transition function, with a condition on each update; (c) follow the state through several updates, a rejected one included. *(Apply)*
+- **State** what an update has to do, as facts about every state: (a) when it is accepted, with the next state; (b) when it is rejected. *(Apply)*
+- **Prove** such facts: (a) from the definition, one branch at a time; (b) from a fact already proved, at given values, or for every update, by cases. *(Apply)*
+- **Judge** a model: (a) of a transition function, say which statements it meets, with a state where one fails; (b) of a set of statements, say what is missing, with a wrong function that meets it; (c) of a theorem, say what it proves of the model and what about the real system is assumed. *(Evaluate)*
+
+> **Where this sits:** [Lesson 15](l15_concept_sort_correctness.qmd) finished the sort: one theorem, for every list. This lesson leaves lists for a counter that changes, one update at a time. Lesson 17 goes on with the same counter, through several updates.
+
+> **Practice:** [Lab 7, first part](l16_lab_bounded_counter.md) · [Exercises with solutions](l16_exercises_bounded_counter.qmd)
+
+> **Before, during and after the class.** Before the class, run `git pull` in the clone that you made in lesson 01. The class goes through sections 1 to 4, and then the lab up to its Exercise 2. The rest is for later: section 5, the common errors, the frequent question, the lab's Exercise 3 and the exercise page.
+
+## Why this matters {#why-this-matters}
+
+**A room may hold 5 people. A program at its door keeps the count, and it says 2. Now it hears that 3 people have just left. Before you read on, write down every answer that such a program could give. Which would you want? Then say it for every count and every group: one sentence for a group that can leave, and one for a group that cannot.**
+
+Keep your answer. Section 3 answers.
+
+A sort takes a list and answers, and it has an answer for every list. The program at the door differs in two ways. It has to remember something, the count, and the count changes. And it can get a request that cannot be met: 3 people cannot leave a room with 2 inside. Sometimes the program has to say no.
+
+So two things are new today. What is remembered and what can happen are written as two types. And the specification says what the answer has to be when a request cannot be met.
+
+## 1. A state, and what can happen to it
+
+### What has to be remembered {#c1-state}
+
+Today's Lean runs in the lab's folder, `l16_lab_bounded_counter`, which is in `u02_correctness_state` of your clone. Make a new file there, `Scratch.lean`, and run it with `lake lean Scratch.lean` after each block that you add. Its first line brings in the module `Counters.lean`:
+
+```lean
+import Counters
+```
+
+What must the program know to decide if a group may come in? How many people are inside, and how many may be. That is the **state**: what has to be remembered between one update and the next. A **structure** puts its values together and gives each one a name. The module has this one:
+
+```{.lean .norun}
+structure Counter where
+  count : Nat
+  cap : Nat
+  deriving Repr, DecidableEq
+```
+
+A `Counter` has two **fields**, `count` and `cap`, both of type `Nat`. The last line asks Lean to write two things for you: how to print a counter (`Repr`), and how to decide if two counters are equal (`DecidableEq`), which `decide` needs.
+
+Do not copy the type into your file: the import brings it. Make a counter, with 3 inside and cap 5:
+
+```lean
+def room : Counter := ⟨3, 5⟩
+
+#eval room
+
+theorem same : room = { count := 3, cap := 5 } := rfl
+
+#eval room.count
+```
+
+~~~text
+{ count := 3, cap := 5 }
+3
+~~~
+
+`⟨3, 5⟩` has the values in the order of the fields. The brackets are those of a pair ([lesson 04](../u01_programs_proofs/l04_concept_propositions_types.qmd#c3-pair)) and of a bounded index ([lesson 11](l11_concept_bounds_erasure.qmd#c2-fin)). Lean prints the names too. The theorem `same` says that the two ways to write it are one counter. `room.count` reads a field.
+
+### What can happen {#c1-updates}
+
+An **update** is one thing that happens at the door: a group of `n` comes in, or a group of `n` goes out. An **inductive type** lists the ways to make its values. The module has this one too:
+
+```{.lean .norun}
+inductive Update where
+  | enter (n : Nat)
+  | leave (n : Nat)
+```
+
+An update is one of these two things, and nothing else. You know a type like this: a list is `[]` or `x :: xs`, and nothing else ([lesson 02](../u01_programs_proofs/l02_concept_lean_project.qmd#c3-shapes)). A function by cases on a list answers for each shape. A function by cases on an update does the same, and Lean refuses one that leaves a case out.
+
+```lean
+#check Update.enter 2
+```
+
+~~~text
+Update.enter 2 : Update
+~~~
+
+`Update.enter` with a number is an update. Where Lean knows that an update is wanted, `.enter 2` is enough.
+
+A state can be an inductive type too, when it is one of a few things. A lamp is on or off, with no number to remember:
+
+```lean
+inductive Lamp where
+  | on
+  | off
+```
+
+## 2. One update at a time
+
+### A function from the state before to the answer {#c2-step}
+
+A **transition function** takes the state before and an update, and gives an answer. Ours is `step`. The answer is an optional value ([lesson 03](../u01_programs_proofs/l03_concept_lists_options.qmd#c2-option)). When the update is **accepted**, the answer is `some` of the next state. When it is **rejected**, the answer is `none`. In your `Scratch.lean`:
+
+```lean
+def step (c : Counter) : Update → Option Counter
+  | .enter n =>
+    if c.count + n ≤ c.cap then some ⟨c.count + n, c.cap⟩ else none
+  | .leave n =>
+    if n ≤ c.count then some ⟨c.count - n, c.cap⟩ else none
+```
+
+There is one case for each update, and each has its **condition**, which is what its `if` asks:
+
+- A group comes in if the count with the group is at most the cap.
+- A group goes out if it is at most the count.
+
+The next state is a new counter: the count changes, and the cap is copied. Now try two groups at `room`, which has 3 inside and cap 5:
+
+```lean
+#eval step room (.enter 2)
+
+#eval step room (.enter 3)
+
+#eval room
+```
+
+~~~text
+some { count := 5, cap := 5 }
+none
+{ count := 3, cap := 5 }
+~~~
+
+A group of 2 is accepted, and the room is full: $3 + 2 = 5$, and the condition says "at most". A group of 3 is rejected, since $3 + 3 = 6$ is more than 5.
+
+The last line asks for `room` again, and it is what it was. In many languages, a method changes the counter in place. Here `step` gives a new counter, and the old one is still there. Such a function is **pure**: its answer depends on the counter and the update, and on nothing else, and it changes nothing.
+
+### Every move of a small counter {#c2-moves}
+
+`step` answers for one update. To follow a counter through several, start each update from the state that you have. After an acceptance, that is the new state. After a rejection, it is the one before.
+
+A room with cap 2 is small enough to draw:
+
+```{mermaid}
+%%| label: fig-moves
+%%| fig-cap: "The updates of 1 and 2 people in a room with cap 2. One with no arrow from a state is rejected there, as \"enter 1\" from 2 inside."
+%%| fig-alt: "A flow chart, left to right, with three boxes: 0 inside, 1 inside and 2 inside. Arrows with the words enter 1 go from 0 to 1 and from 1 to 2, and one with enter 2 goes from 0 to 2. Arrows with leave 1 go from 1 to 0 and from 2 to 1, and one with leave 2 goes from 2 to 0."
+flowchart LR
+  A["0 inside"]
+  B["1 inside"]
+  C["2 inside"]
+  A -->|"enter 1"| B
+  A -->|"enter 2"| C
+  B -->|"enter 1"| C
+  B -->|"leave 1"| A
+  C -->|"leave 1"| B
+  C -->|"leave 2"| A
+```
+
+Each box of @fig-moves is a state, and each arrow an accepted update. From "1 inside", a group of 1 can come in or go out. A group of 2 can do neither, so no arrow with a 2 starts there.
+
+Now the room with cap 5, through four updates:
+
+| Before | Update | Answer | After |
+|-----------|-------------|-------------------------|-----------|
+| 3 inside | `.enter 2` | accepted, `some ⟨5, 5⟩` | 5 inside |
+| 5 inside | `.enter 1` | rejected, `none` | still 5 inside |
+| 5 inside | `.leave 4` | accepted, `some ⟨1, 5⟩` | 1 inside |
+| 1 inside | `.enter 1` | accepted, `some ⟨2, 5⟩` | 2 inside |
+
+Read the second row again. The answer `none` holds no counter, so whoever calls `step` keeps the old one. Lesson 17 writes that caller.
+
+## 3. What a rejection says
+
+### Three answers to a group that cannot leave {#c3-answers}
+
+Back to the question at the start: 2 inside, and 3 leave. Here are two more functions, for two other answers. `loose` has no condition on `leave`. `stay` answers a rejection with the counter as it was. In your `Scratch.lean`:
+
+```lean
+def loose (c : Counter) : Update → Option Counter
+  | .enter n => step c (.enter n)
+  | .leave n => some ⟨c.count - n, c.cap⟩
+
+def stay (c : Counter) : Update → Option Counter
+  | .enter n =>
+    if c.count + n ≤ c.cap then some ⟨c.count + n, c.cap⟩ else some c
+  | .leave n =>
+    if n ≤ c.count then some ⟨c.count - n, c.cap⟩ else some c
+
+#eval loose ⟨2, 5⟩ (.leave 3)
+
+#eval stay ⟨2, 5⟩ (.leave 3)
+
+#eval step ⟨2, 5⟩ (.leave 3)
+```
+
+~~~text
+some { count := 0, cap := 5 }
+some { count := 2, cap := 5 }
+none
+~~~
+
+| The function | Its answer | What the caller learns |
+|------------|------------|------------------------------------------|
+| `loose` | 0 inside | Nothing: there is no sign that something was wrong. In `Nat` a subtraction stops at 0, so $2 - 3$ is 0. |
+| `stay` | 2 inside | The count is kept, but a group of 0 gets the same answer. Nobody learns of the rejection. |
+| `step` | `none` | The update was rejected. The caller has to look, since an optional value does not fit where a counter goes ([lesson 03](../u01_programs_proofs/l03_concept_lists_options.qmd#c2-use)). |
+
+: {tbl-colwidths="[17,15,68]"}
+
+A room can be empty, so the 0 of `loose` looks right.
+
+Would "the count is never below 0" find the error? No. It is true of all three functions, since `Nat` has nothing below 0. It is not what you wanted to say.
+
+### Two sentences for each update {#c3-statements}
+
+What you wanted takes two sentences. Say when the update is accepted, and what comes next. Then say when it is rejected. There are two updates, so the specification of `step` has four statements, each for every counter `c` and every number `n`:
+
+| In words | The hypothesis | The statement |
+|--------------|--------------------|--------------------------------------------|
+| A group that can leave is taken off the count. | `n ≤ c.count` | `step c (.leave n) = some ⟨c.count - n, c.cap⟩` |
+| A group larger than the count is rejected. | `c.count < n` | `step c (.leave n) = none` |
+| A group that fits is added. | `c.count + n ≤ c.cap` | `step c (.enter n) = some ⟨c.count + n, c.cap⟩` |
+| A group that does not fit is rejected. | `c.cap < c.count + n` | `step c (.enter n) = none` |
+
+Their names, in the same order, are `leave_accepted`, `leave_rejected`, `enter_accepted` and `enter_rejected`.
+
+The two hypotheses of an update leave no case out: a number is at most another, or it is more. And `some ⟨..., c.cap⟩` says one thing more, that the cap stays.
+
+::: {.callout-important title="The second sentence finds the error"}
+`loose` and `stay` meet the first statement: a group that can leave is taken off the count. Both fail the second, at `⟨2, 5⟩` and 3, where the answer should be `none`.
+:::
+
+## 4. The statements, proved
+
+### One branch at a time {#c4-proofs}
+
+The two statements about `leave` are proved here, and the two about `enter` in the lab. For the first, one line is enough. In your `Scratch.lean`:
+
+```lean
+theorem leave_accepted (c : Counter) (n : Nat) (h : n ≤ c.count) :
+    step c (.leave n) = some ⟨c.count - n, c.cap⟩ := by
+  simp [step, h]
+```
+
+`simp` does not use your functions or your hypotheses by itself ([lesson 09](../u01_programs_proofs/l09_concept_simp_omega.qmd#c1-names)), so it gets both. `step` puts the `if` in the goal, and `h` says that its condition holds.
+
+For the rejection, go one branch at a time, and read the goals:
+
+```{.lean .goals}
+theorem leave_rejected (c : Counter) (n : Nat) (h : c.count < n) :
+    step c (.leave n) = none := by
+  simp only [step]
+  split
+  · omega
+  · rfl
+```
+
+~~~text
+after line 2:
+c : Counter
+n : Nat
+h : c.count < n
+⊢ step c (Update.leave n) = none
+
+after line 3:
+c : Counter
+n : Nat
+h : c.count < n
+⊢ (if n ≤ c.count then some { count := c.count - n, cap := c.cap } else none) = none
+
+after line 4:
+case isTrue
+c : Counter
+n : Nat
+h : c.count < n
+h✝ : n ≤ c.count
+⊢ some { count := c.count - n, cap := c.cap } = none
+
+case isFalse
+c : Counter
+n : Nat
+h : c.count < n
+h✝ : ¬n ≤ c.count
+⊢ none = none
+
+after line 5:
+no goals
+
+after line 6:
+no goals
+~~~
+
+- **`simp only [step]`** puts the line for `.leave n` in the place of the call. (`unfold step` would leave the whole `match` in the goal, though the update is known. In [lesson 08](../u01_programs_proofs/l08_concept_append_induction.qmd#a-frequent-question), `unfold firstN` gave the answer of the case: `firstN` calls itself, and `step` does not.)
+- **`split`** leaves a goal for each branch of the `if` ([lesson 13](l13_concept_insertion_sort.qmd#c4-split)).
+- **The first branch.** The goal says that `some` of a counter is `none`, and it never is. But look at what is at hand. `h✝` says that `n` is at most the count, and `h` says that it is more. The two contradict each other, so this case cannot happen. `omega` finds that among the hypotheses, and needs no arithmetic in the goal.
+- **The second branch.** Both sides are `none`, and `rfl` closes it.
+
+::: {.callout-tip title="A branch that the hypothesis excludes"}
+When a branch asks for something impossible, look at the hypotheses before the goal. If two facts about the numbers contradict each other, `omega` closes the goal, whatever it says.
+:::
+
+`simp [step, h]` proves this statement too. The long way shows why it is true.
+
+### A statement, used {#c4-uses}
+
+A proved statement asks for a proof about the numbers, and gives the answer of `step`. You do not have to open the definition again:
+
+```lean
+theorem not_three : step ⟨2, 5⟩ (.leave 3) = none :=
+  leave_rejected ⟨2, 5⟩ 3 (by decide)
+
+theorem empty_room (c : Counter) (h : c.count = 0) :
+    step c (.leave 1) = none :=
+  leave_rejected c 1 (by omega)
+```
+
+`not_three` is the question of the start. The statement is used at `⟨2, 5⟩` and 3, and it asks for a proof that 2 is less than 3. The numbers are given, so `decide` computes it, as in [lesson 15](l15_concept_sort_correctness.qmd#c1-hypothesis).
+
+`empty_room` is about every counter with nobody inside. `leave_rejected c 1` asks for a proof that the count is less than 1. Here `c` is not given, and what is known of it is `h`: `omega` proves it from there.
+
+## 5. What the statements leave open
+
+The class ends with section 4. This section is to read later: what half of the statements would let through, one fact about every update, and what a proof about `step` says of a real door.
+
+### Half of the specification {#c5-halves}
+
+Suppose that somebody writes only the statements about rejection. One more function, `shut`, rejects everything. In your `Scratch.lean`:
+
+```lean
+def shut (_ : Counter) (_ : Update) : Option Counter := none
+
+theorem shut_rejects (c : Counter) (n : Nat) : shut c (.leave n) = none := rfl
+
+theorem shut_fails : ¬ shut ⟨2, 5⟩ (.leave 1) = some ⟨1, 5⟩ := by decide
+
+theorem loose_accepts (c : Counter) (n : Nat) :
+    loose c (.leave n) = some ⟨c.count - n, c.cap⟩ := rfl
+
+theorem loose_fails : ¬ loose ⟨2, 5⟩ (.leave 3) = none := by decide
+```
+
+`shut` always answers `none`, as a function of [lesson 03](../u01_programs_proofs/l03_concept_lists_options.qmd#c3-zero) did. It meets `leave_rejected`, and does not even need the hypothesis. It fails `leave_accepted` at `⟨2, 5⟩` and 1: that person can leave, and `shut` says no.
+
+`loose` never rejects a `leave`. It meets `leave_accepted`, again with no need of the hypothesis, and fails `leave_rejected`.
+
+| The function | `leave_accepted` | `leave_rejected` |
+|--------------|------------------|------------------|
+| `shut` | no | yes |
+| `loose` | yes | no |
+| `stay` | yes | no |
+| `step` | yes | yes |
+
+Now take both updates. The statements about rejection alone are met by a function that rejects everything, `shut`. Those about acceptance alone are met by one that never rejects, `stay`.
+
+Together, the four statements leave room for one answer to each counter and update. Whatever the number, it meets one of the two hypotheses of its update, and that statement then names the answer. It was so with the two statements about a sort ([lesson 15](l15_concept_sort_correctness.qmd#c4-one)).
+
+### A fact about every update {#c5-every}
+
+Each of the four statements is about one kind of update. Some facts are about all of them: whatever the update, the answer is `none`, or a counter with the same cap. In your `Scratch.lean`:
+
+```lean
+theorem same_cap (c : Counter) (u : Update) :
+    step c u = none ∨ ∃ k, step c u = some ⟨k, c.cap⟩ := by
+  cases u with
+  | enter n =>
+    by_cases h : c.count + n ≤ c.cap
+    · right
+      exists c.count + n
+      simp [step, h]
+    · left
+      simp [step, h]
+  | leave n =>
+    by_cases h : n ≤ c.count
+    · right
+      exists c.count - n
+      simp [step, h]
+    · left
+      simp [step, h]
+```
+
+The statement has `u`, any update, so `step` cannot choose its line yet. **`cases u with`** leaves one goal for each way to make an update, `enter n` and `leave n`, with the number `n` at hand. It did the same for the two shapes of a list ([lesson 08](../u01_programs_proofs/l08_concept_append_induction.qmd#c1-list)). After the bar goes the name alone, with no dot: `| enter n =>`, where `step` has `| .enter n =>`.
+
+In each goal, `by_cases` asks if the condition holds ([lesson 15](l15_concept_sort_correctness.qmd#c5-cases)):
+
+- **If it holds,** prove the right side. It says that there is a `k`, so give one, the new count ([lesson 07](../u01_programs_proofs/l07_concept_witness_rewrite.qmd#c2-witness)).
+- **If it does not,** prove the left side.
+
+Each time, `simp [step, h]` computes the answer of `step`. Lesson 17 needs facts of this kind.
+
+### The model and the room {#c5-model}
+
+`step` is a **model** of the room's door. It keeps what the question needs, two numbers and two updates, and leaves the rest out, such as names and times. What you prove is about `step`. That the real door does the same is an assumption.
+
+Here are four sentences. Which are proved?
+
+| The sentence | Verdict | Why |
+|-------------------------------|----------|--------------------------------------|
+| At 3 inside, cap 5, `step` rejects a group of 3 that comes in. | proved | `rfl` proves it: Lean computes the answer, `none`, which section 2 printed. |
+| The program at the door computes `step`. | assumed | It is another program. |
+| The count is the number of people inside. | assumed | A side door breaks it: people pass, and the counter does not hear of them. |
+| No counter is over its cap. | false | `⟨6, 5⟩` is a counter. The type asks for two numbers, and no more. |
+
+The last one is false even in the model. Each theorem about `step` on this page is about one update. Which counters several updates can reach is a question for lesson 17.
+
+::: {.callout-important title="Say the assumptions beside the theorem"}
+No proof about `step` makes the two assumptions true, and none checks them. In [lesson 10](../u01_programs_proofs/l10_concept_audit_repair.qmd#c3-statement), a clean audit did not say whether the statement was the one that you asked for. Here the statement may be the right one, and the door may still do something else. When you report the theorem, say what you assume of the door.
+:::
+
+## Common errors {#common-errors}
+
+**An update that the function does not answer.** You write a door that only lets people in, and you leave out the line for `leave`, since nobody leaves. This block will fail:
+
+```{.lean .fails}
+def oneWay (c : Counter) : Update → Option Counter
+  | .enter n =>
+    if c.count + n ≤ c.cap then some ⟨c.count + n, c.cap⟩ else none
+```
+
+~~~text
+Missing cases:
+(Update.leave _)
+~~~
+
+*Why:* the type says that a `leave` can happen, so the function has to answer it. Lean names the case that is missing, as it named a shape of list in [lesson 02](../u01_programs_proofs/l02_concept_lean_project.qmd#c4-missing).
+
+*Correction:* write its line. An update that is never possible is rejected: `| .leave _ => none`.
+
+## A frequent question {#a-frequent-question}
+
+**Could the type leave out a counter over its cap?** Yes, with a third field: a proof that the count is at most the cap.
+
+`Fin n` did that in [lesson 11](l11_concept_bounds_erasure.qmd#c2-fin): a number, together with a proof about it. With such a field, 6 inside with cap 5 could not be written. The price is that each counter that `step` answers would have to bring its proof too.
+
+This course keeps the two numbers alone, and proves a fact about `step` instead, in lesson 17. Neither choice replaces the statements about rejection. If a counter is not over its cap, `stay` never answers with one that is, and it still hides every rejection.
+
+## Exercises
+
+- The [lab](l16_lab_bounded_counter.md) is the first part of Lab 7. You read a failure, and you have three tasks: *a condition for the door* (Exercise 1), *the rejection, and the verdict* (Exercise 2) and *the room is full* (Exercise 3).
+- In the [exercises with solutions](l16_exercises_bounded_counter.qmd):
+    - *Follow a model, write a model* (Exercises 1 and 2), after section 2: follow the counter, and write the model of a lift.
+    - *From a sentence to a statement* (Exercise 3), after section 4: statements about another model, and their proofs.
+    - *Use what is proved* (Exercises 4 and 5), after section 5: two updates, one after the other, and a fact that needs both cases.
+    - *Judge a model* (Exercises 6 and 7), after section 5: two other doors, and a door that is locked.
+
+## Summary
+
+| Concept | When | Call / formula |
+|------------------|------------------------------------------|------------------------------------|
+| **State, structure** | the state is what has to be remembered between one update and the next; a `structure` puts its values together under names, its fields | `⟨3, 5⟩`, `c.count`, `c.cap` |
+| **Update, inductive type** | an `inductive` type lists the ways to make its values, and there is nothing else; a function by cases on it has to answer for each | `.enter n`, `.leave n` |
+| **Transition function** | takes the state before and an update, and gives an answer; it is pure: it changes nothing, and the counter `c` is still there after the call | `step c u` |
+| **Accepted, rejected** | each update has a condition: when it holds, the answer is `some d`, with `d` the next state; when it does not, the answer is `none` | `some d`, `none` |
+| **Two statements for each update** | for every state: if the condition holds, the answer is `some` of the state wanted; if it does not, the answer is `none` | `leave_accepted`, `leave_rejected` |
+| **A branch that the hypothesis excludes** | `simp only [step]` puts the line of the update in the goal, and `split` leaves a goal for each branch; in the one that `h` excludes, `h` and the condition contradict each other, and `omega` closes the goal, whatever it says | `simp only [step]`, `split`, `omega` |
+| **Cases on an update** | for a fact about every update: one goal for each way to make one, with the number that it carries at hand | `cases u with` |
+| **Half of the specification** | a function that never rejects can meet the statements about acceptance, and one that always answers `none` meets those about rejection; all of them together leave room for one answer to each counter and update | `stay`, `shut` |
+| **Model** | a theorem about `step` is proved for every counter and update of the model; that the door does what the model says is an assumption, and no proof about `step` checks it | `step` |
+
+## Key points
+
+- A model of a system that changes has a state, its updates and a transition function. `step c u` takes the state before and an update, and answers `some` of the next state, or `none`. It changes nothing: after a rejection, the state is still the one before.
+- Each update has two statements, for every state. If its condition holds, the answer is `some` of the state wanted; if it does not, the answer is `none`. A subtraction that stops at 0 hides a group that could not leave: only the statement about rejection finds it.
+- To prove one of them, `simp only [step]`, then `split`. In the branch that the hypothesis excludes, two facts about the numbers contradict each other, and `omega` closes the goal. The other branch is `rfl`.
+- Half of the statements is not enough. A function that always answers `none` meets those about rejection, and one that never rejects can meet those about acceptance. The four together leave room for one answer to each counter and update.
+- A theorem about `step` is about the model. That the door's program does what `step` does, and that the count is the number of people in the room, are assumptions: say them beside the theorem.
+
+## Where to go deeper
+
+Both are optional: what the lab and the exercises need is on this page.
+
+- **To read more on structures and their fields:** *Functional Programming in Lean*, section 1.4, [Structures](https://lean-lang.org/functional_programming_in_lean/Getting-to-Know-Lean/Structures/).
+- **To read more on inductive types and functions by cases:** *Functional Programming in Lean*, section 1.5, [Datatypes and Patterns](https://lean-lang.org/functional_programming_in_lean/Getting-to-Know-Lean/Datatypes-and-Patterns/).

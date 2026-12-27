@@ -1,0 +1,523 @@
+---
+title: "A Bounded Counter: exercises"
+unit: "II"
+lesson: 16
+type: exercises
+tags: [state, transition-function, option, specification]
+difficulty: intermediate
+lean-project: l16_lab_bounded_counter
+---
+
+# A Bounded Counter: exercises
+
+> **Concept page:** [A Bounded Counter: a State, Its Updates, and What a Rejection Says](l16_concept_bounded_counter.qmd). Read it first.
+
+Answer each exercise on paper first. Then run your answer in your `Scratch.lean`, in the lab's folder,
+`l16_lab_bounded_counter`, with `lake lean Scratch.lean`.
+[Section 1 of the concept page](l16_concept_bounded_counter.qmd#c1-state) says how to make the file. It starts with this line:
+
+```lean
+import Counters
+```
+
+`Counters.lean` has the two types, `Counter` and `Update`. Under the `import` line go the transition function and the two statements about `leave`, which the exercises use. This is the page's own copy. The file needs these four blocks once: if you followed the concept page, your `Scratch.lean` has them already. The transition function:
+
+```lean
+def step (c : Counter) : Update → Option Counter
+  | .enter n =>
+    if c.count + n ≤ c.cap then some ⟨c.count + n, c.cap⟩ else none
+  | .leave n =>
+    if n ≤ c.count then some ⟨c.count - n, c.cap⟩ else none
+```
+
+When a group can leave, and what the next state is:
+
+```lean
+theorem leave_accepted (c : Counter) (n : Nat) (h : n ≤ c.count) :
+    step c (.leave n) = some ⟨c.count - n, c.cap⟩ := by
+  simp [step, h]
+```
+
+When a group cannot leave:
+
+```lean
+theorem leave_rejected (c : Counter) (n : Nat) (h : c.count < n) :
+    step c (.leave n) = none := by
+  simp only [step]
+  split
+  · omega
+  · rfl
+```
+
+When an exercise asks for a proof, use the tactics of lessons 05 to 15; for a fact about given values, `by decide`.
+
+## Follow a model, write a model
+
+#### Exercise 1 (Basic)
+
+**Follow the counter.** A room has 3 people inside and cap 8: `⟨3, 8⟩`. For each update in (a) and (b), give the answer of `step`, and the state that the next update starts from.
+
+**(a)** Enter 4, enter 3, leave 2.
+
+**(b)** Enter 4, leave 2, enter 3.
+
+**(c)** The updates of (a) and (b) are the same three. Is the count at the end the same? Why?
+
+**(d)** Back at `⟨3, 8⟩`: what is the largest group that is accepted? What is the answer to a group one larger?
+
+**(e)** After all these calls, what is `⟨3, 8⟩`?
+
+::: {.solucion}
+**Answer:** (a) `some` of 7 inside; `none`, so still 7; `some` of 5: 5 at the end. (b) 7, 5 and 8 inside: 8 at the end. (c) No: the group of 3 is rejected in (a) and accepted in (b). (d) A group of 5; a group of 6 gets `none`. (e) The same counter.
+
+**(a)** Each update starts from the state that the one before it left:
+
+| State before | Update | What the condition asks | Answer | Next state |
+|------------|----------|----------------------|----------------|------------|
+| `⟨3, 8⟩` | enter 4 | is $3 + 4$ at most 8? yes | `some` of 7 inside | `⟨7, 8⟩` |
+| `⟨7, 8⟩` | enter 3 | is $7 + 3$ at most 8? no | `none` | `⟨7, 8⟩` |
+| `⟨7, 8⟩` | leave 2 | is 2 at most 7? yes | `some` of 5 inside | `⟨5, 8⟩` |
+
+The answer `none` holds no counter: the group stays outside, and the next update starts from the state that was there before.
+
+**(b)** The first row is the same. Then the two other updates change places:
+
+| State before | Update | What the condition asks | Answer | Next state |
+|------------|----------|----------------------|----------------|------------|
+| `⟨3, 8⟩` | enter 4 | is $3 + 4$ at most 8? yes | `some` of 7 inside | `⟨7, 8⟩` |
+| `⟨7, 8⟩` | leave 2 | is 2 at most 7? yes | `some` of 5 inside | `⟨5, 8⟩` |
+| `⟨5, 8⟩` | enter 3 | is $5 + 3$ at most 8? yes | `some` of 8 inside | `⟨8, 8⟩` |
+
+**(c)** The group of 3 finds 7 people inside in (a), and it does not fit. In (b) it finds 5, because the group of 2 has already left, and it fits. An answer depends on the state before, not on the update alone.
+
+**(d)** A group of `n` is accepted when $3 + n$ is at most 8. The largest is 5, which fills the room. With 6 there would be 9 inside, so the answer is `none`.
+
+**(e)** `⟨3, 8⟩` is still 3 inside, cap 8. `step` changes nothing: it takes a counter and gives an answer.
+
+In Lean, the calls of (a), the last call of (b), and the two of (d):
+
+```lean
+#eval step ⟨3, 8⟩ (.enter 4)
+
+#eval step ⟨7, 8⟩ (.enter 3)
+
+#eval step ⟨7, 8⟩ (.leave 2)
+
+#eval step ⟨5, 8⟩ (.enter 3)
+
+#eval step ⟨3, 8⟩ (.enter 5)
+
+#eval step ⟨3, 8⟩ (.enter 6)
+```
+
+~~~text
+some { count := 7, cap := 8 }
+none
+some { count := 5, cap := 8 }
+some { count := 8, cap := 8 }
+some { count := 8, cap := 8 }
+none
+~~~
+
+Two common errors:
+
+- To count the rejected group. In (a) that gives 10 inside after the second update, and 8 at the end.
+- To reject the group that fills the room. The condition asks for "at most", and 8 is at most 8.
+:::
+
+#### Exercise 2 (Intermediate)
+
+**Write a model of a lift.** A lift serves the floors from 0 to a top floor. It can go up one floor, go down one floor, or be called to floor `n`. A move that would leave the building is rejected.
+
+**(a)** Write the state, a structure `Lift` with the fields `floor` and `top`, and the moves, a type `Move` with `up`, `down` and `call n`.
+
+**(b)** Write `move : Lift → Move → Option Lift`, with a condition for each move.
+
+**(c)** With top 4, predict and then run: up from 3, up from 4, down from 0, a call to 4 and a call to 5, both from 0.
+
+**(d)** A colleague leaves out the condition on `down`. What does his function answer to "down from 0"? Why is it easy to miss?
+
+::: {.solucion}
+**Answer:** (b) The conditions: for `up`, the floor is less than the top; for `down`, 0 is less than the floor; for `call n`, `n` is at most the top. (c) Floor 4; `none`; `none`; floor 4; `none`. (d) `some` of floor 0: a floor that exists, and the rejection is lost.
+
+**(a), (b) and (c)** In Lean:
+
+```lean
+structure Lift where
+  floor : Nat
+  top : Nat
+  deriving Repr, DecidableEq
+
+inductive Move where
+  | up
+  | down
+  | call (n : Nat)
+
+def move (l : Lift) : Move → Option Lift
+  | .up => if l.floor < l.top then some ⟨l.floor + 1, l.top⟩ else none
+  | .down => if 0 < l.floor then some ⟨l.floor - 1, l.top⟩ else none
+  | .call n => if n ≤ l.top then some ⟨n, l.top⟩ else none
+
+#eval move ⟨3, 4⟩ .up
+
+#eval move ⟨4, 4⟩ .up
+
+#eval move ⟨0, 4⟩ .down
+
+#eval move ⟨0, 4⟩ (.call 4)
+
+#eval move ⟨0, 4⟩ (.call 5)
+```
+
+~~~text
+some { floor := 4, top := 4 }
+none
+none
+some { floor := 4, top := 4 }
+none
+~~~
+
+The state has the top floor too, as the counter has its cap: the conditions of `up` and `call n` need it. Only `call` carries a number, since `up` and `down` always move one floor.
+
+**(d)** Without the condition, `down` answers `some ⟨l.floor - 1, l.top⟩` at every lift. At floor 0 the subtraction stops at 0, so the answer is `some` of floor 0. Nothing in it looks wrong: the lift is at a floor of the building. What is lost is the rejection, since whoever called is told that the move was accepted.
+
+A common error is "at most" in the condition of `up`. At the top floor, 4 is at most 4, so the lift would go to floor 5 and leave the building.
+:::
+
+## From a sentence to a statement
+
+#### Exercise 3 (Intermediate)
+
+**From a sentence to a statement.** This exercise is about the lift of [Exercise 2](#exercise-2-intermediate), with the `move` of its solution.
+
+**(a)** State each sentence in Lean, for every lift `l`:
+
+1. At the top floor, `up` is rejected. Call it `at_top`.
+2. A call to a floor that exists takes the lift there. Call it `call_there`.
+3. A call to a floor above the top is rejected. Call it `no_floor`.
+
+**(b)** Prove the three. Prove the third one by branches.
+
+**(c)** For the first sentence, a colleague writes `move l .up = none → l.floor = l.top`. What does it say, in words? Name a function that lets the lift leave the building and meets it.
+
+::: {.solucion}
+**Answer:** (a) The hypotheses are `l.floor = l.top` for the first, `n ≤ l.top` for the second and `l.top < n` for the third. (b) Below. (c) "If `up` is rejected, the lift is at the top": the sentence the other way round. A function whose `up` always answers `some ⟨l.floor + 1, l.top⟩` meets it.
+
+**(a) and (b)** The hypothesis is when the sentence speaks, and the conclusion is what `move` answers then:
+
+```lean
+theorem at_top (l : Lift) (h : l.floor = l.top) : move l .up = none := by
+  simp [move, h]
+
+theorem call_there (l : Lift) (n : Nat) (h : n ≤ l.top) :
+    move l (.call n) = some ⟨n, l.top⟩ := by
+  simp [move, h]
+
+theorem no_floor (l : Lift) (n : Nat) (h : l.top < n) :
+    move l (.call n) = none := by
+  simp only [move]
+  split
+  · omega
+  · rfl
+```
+
+- In `at_top` the hypothesis is an equality. `simp` writes `l.top` in place of `l.floor`, so the condition of `up` becomes `l.top < l.top`, which is false.
+- In `call_there`, `h` is the condition of `call n`.
+- In `no_floor`, `split` leaves two goals. In the first, the condition `n ≤ l.top` is at hand, and it contradicts `h`: `omega` closes it. In the second, the goal is `none = none`.
+
+**(c)** The colleague exchanged the hypothesis and the conclusion. His statement says something only of a lift whose `up` is rejected. A function whose `up` always answers `some ⟨l.floor + 1, l.top⟩` never rejects `up`, so it meets the statement, and from the top floor it takes the lift one floor above it.
+
+The statement is false of the right `move` too, so it cannot be proved. Take `⟨5, 4⟩`, a lift above its top: `up` is rejected, since 5 is not less than 4, and 5 is not 4.
+:::
+
+## Use what is proved
+
+#### Exercise 4 (Intermediate)
+
+**Out and in again.**
+
+**(a)** A group with one person more than the count is rejected when it wants to leave. Prove it in one line, from `leave_rejected`, for every counter `c`: `step c (.leave (c.count + 1)) = none`. Call it `one_too_many`.
+
+**(b)** A group of `n` leaves and comes back, and the counter is the one before. Prove this statement:
+
+```{.lean .norun}
+theorem out_and_in (c : Counter) (n : Nat) (h1 : n ≤ c.count)
+    (h2 : c.count ≤ c.cap) :
+    step ⟨c.count - n, c.cap⟩ (.enter n) = some c
+```
+
+A first step: what is `c.count - n + n`?
+
+**(c)** Show with numbers that neither hypothesis can be left out. Try 2 inside, cap 5, a group of 3; and 6 inside, cap 5, a group of 1.
+
+::: {.solucion}
+**Answer:** (a) `leave_rejected c (c.count + 1) (by omega)`. (b) It is `c.count`, by `h1`; then `simp` closes the goal with that, the definition and `h2`. (c) Without `h1`, the answer is `some { count := 3, cap := 5 }`, one person more than before. Without `h2`, it is `none`.
+
+**(a) and (b)** In Lean:
+
+```lean
+theorem one_too_many (c : Counter) : step c (.leave (c.count + 1)) = none :=
+  leave_rejected c (c.count + 1) (by omega)
+
+theorem out_and_in (c : Counter) (n : Nat) (h1 : n ≤ c.count)
+    (h2 : c.count ≤ c.cap) :
+    step ⟨c.count - n, c.cap⟩ (.enter n) = some c := by
+  have h : c.count - n + n = c.count := by omega
+  simp [step, h, h2]
+```
+
+In `one_too_many`, `leave_rejected` asks for a proof of `c.count < c.count + 1`, and `omega` gives it.
+
+In `out_and_in`, the state `⟨c.count - n, c.cap⟩` is the one that `leave_accepted` gives. The condition of `enter` asks whether `c.count - n + n` is at most the cap. By `h` that number is `c.count`, and `h2` says that it is at most the cap. So the answer is `some` of a counter with the count and the cap of `c`, which is `c`.
+
+**(c)** The two calls, each from the state `⟨c.count - n, c.cap⟩`:
+
+```lean
+#eval step ⟨2 - 3, 5⟩ (.enter 3)
+
+#eval step ⟨6 - 1, 5⟩ (.enter 1)
+```
+
+~~~text
+some { count := 3, cap := 5 }
+none
+~~~
+
+- Without `h1`: $2 - 3$ is 0 for natural numbers, so the group of 3 finds an empty room, and there are 3 inside where there were 2.
+- Without `h2`: the counter `⟨6, 5⟩` was over its cap. One person leaves, and 5 are inside; the way back is closed, since 6 is more than the cap.
+
+A common error in (b) is to take `c.count - n + n` for `c.count` with no hypothesis. The first call shows numbers for which it is not.
+:::
+
+#### Exercise 5 (Intermediate)
+
+**A group larger than the room.**
+
+**(a)** Write `people : Update → Nat`, the size of the group, for either update.
+
+**(b)** Prove, for every counter `c` and every update `u`: if the counter is not over its cap, `h : c.count ≤ c.cap`, and the group is larger than the cap, `hu : c.cap < people u`, then `step c u = none`. Call it `too_many`. In each case, write `simp only [people] at hu` first: what does `hu` say after it?
+
+**(c)** In which of the two cases is `h` used? Give a counter and an update where the claim fails without it.
+
+::: {.solucion}
+**Answer:** (b) `hu` says `c.cap < n`. (c) In `leave`. Without `h` the claim fails at `⟨6, 5⟩` and `.leave 6`, where the answer is `some { count := 0, cap := 5 }`.
+
+**(a) and (b)** In Lean:
+
+```lean
+def people : Update → Nat
+  | .enter n => n
+  | .leave n => n
+
+theorem too_many (c : Counter) (u : Update) (h : c.count ≤ c.cap)
+    (hu : c.cap < people u) : step c u = none := by
+  cases u with
+  | enter n =>
+    simp only [people] at hu
+    simp only [step]
+    split
+    · omega
+    · rfl
+  | leave n =>
+    simp only [people] at hu
+    exact leave_rejected c n (by omega)
+```
+
+`cases u with` leaves one goal for each way to make an update. In each one `people` has a line to take, and `hu` becomes a fact about `n`.
+
+**(c)** In `enter`, the group alone is more than the cap, so with the people inside it is too: `hu` is enough. In `leave`, `leave_rejected` asks for `c.count < n`. By `h` the count is at most the cap, and by `hu` the cap is less than `n`: both are needed.
+
+Without `h`, take a counter over its cap, and a group that is larger than the cap but not larger than the count:
+
+```lean
+#eval step ⟨6, 5⟩ (.leave 6)
+```
+
+~~~text
+some { count := 0, cap := 5 }
+~~~
+
+A common error is to expect `simp only [step]` to choose a line with no `cases`. While `u` is unknown, `step c u` has no line to take, and the goal keeps both lines.
+:::
+
+## Judge a model
+
+#### Exercise 6 (Advanced)
+
+**Two other doors.** Two colleagues write a transition function for the same room:
+
+```{.lean .norun}
+def strict (c : Counter) : Update → Option Counter
+  | .enter n =>
+    if c.count + n < c.cap then some ⟨c.count + n, c.cap⟩ else none
+  | .leave n => step c (.leave n)
+
+def wider (c : Counter) : Update → Option Counter
+  | .enter n =>
+    if c.count + n ≤ c.cap then some ⟨c.count + n, c.cap⟩
+    else some ⟨c.count + n, c.count + n⟩
+  | .leave n => step c (.leave n)
+```
+
+**(a)** Which of the four statements (`leave_accepted`, `leave_rejected`, `enter_accepted`, `enter_rejected`) does each one fail? For each of those, give a counter and a group, and prove the negation there.
+
+**(b)** Which statements about `enter` does `strict` meet? Prove each one, for every counter.
+
+**(c)** "From a counter that is not over its cap, no answer is over its cap." [Exercise 3 of the lab](l16_lab_bounded_counter.md#exercise-3-the-room-is-full) judges this claim for a door called `fill`. Here a colleague proposes it as the whole specification. Do `strict` and `wider` meet it? What does it leave out?
+
+**(d)** `same_cap`, in [section 5 of the concept page](l16_concept_bounded_counter.qmd#c5-every), says that an answer of `step` is `none` or has the same cap. Is that true of `wider`?
+
+::: {.solucion}
+**Answer:** (a) `strict` fails only `enter_accepted`, for example at `⟨3, 5⟩` with a group of 2. `wider` fails only `enter_rejected`, for example at `⟨4, 6⟩` with a group of 3. (b) `enter_rejected`. (c) Both meet it. It leaves out when a group is accepted, when it is rejected, that the cap stays, and which count comes next. (d) No.
+
+**(a) and (b)** In Lean:
+
+```lean
+def strict (c : Counter) : Update → Option Counter
+  | .enter n =>
+    if c.count + n < c.cap then some ⟨c.count + n, c.cap⟩ else none
+  | .leave n => step c (.leave n)
+
+def wider (c : Counter) : Update → Option Counter
+  | .enter n =>
+    if c.count + n ≤ c.cap then some ⟨c.count + n, c.cap⟩
+    else some ⟨c.count + n, c.count + n⟩
+  | .leave n => step c (.leave n)
+
+theorem strict_fails : ¬ strict ⟨3, 5⟩ (.enter 2) = some ⟨5, 5⟩ := by decide
+
+theorem wider_fails : ¬ wider ⟨4, 6⟩ (.enter 3) = none := by decide
+
+theorem strict_rejects (c : Counter) (n : Nat) (h : c.cap < c.count + n) :
+    strict c (.enter n) = none := by
+  simp only [strict]
+  split
+  · omega
+  · rfl
+```
+
+- **The two statements about `leave`:** both functions hand `.leave n` to `step`, so both meet them.
+- **`strict` and `enter_accepted`:** $3 + 2$ is at most 5, so the group of 2 has to be accepted. It fills the room, and `strict` rejects it, since 5 is not less than 5.
+- **`strict` and `enter_rejected`:** it meets this one, by `strict_rejects`. In the first branch, `h` and the condition contradict each other; in the second, the goal is `none = none`.
+- **`wider` and `enter_accepted`:** when the group fits, `wider` answers what `step` answers, so it meets this one.
+- **`wider` and `enter_rejected`:** $4 + 3$ is more than 6, so the group of 3 has to be rejected. `wider` lets it in and raises the cap:
+
+```lean
+#eval wider ⟨4, 6⟩ (.enter 3)
+```
+
+~~~text
+some { count := 7, cap := 7 }
+~~~
+
+**(c)** `strict` accepts a group that enters only when the new count is less than the cap. To a group that enters, `wider` answers with a count that is at most the old cap, or with a cap equal to the count. When a group leaves, the count does not go up and the cap stays. So neither one gives an answer over its cap from a counter that is not over its cap.
+
+As a whole specification the sentence is weak. A function that always answers `some ⟨0, c.cap⟩` meets it: whoever comes or goes, the room is empty afterwards.
+
+**(d)** At `⟨4, 6⟩` with a group of 3, the answer of `wider` is not `none`, and its cap is 7, not 6.
+
+A common error is "`wider` keeps the count at most the cap, so it is right". The cap that the count is compared with is another one: the room still has 6 places.
+:::
+
+#### Exercise 7 (Advanced)
+
+**A door that is locked.** A door is opened, closed or locked. In words: "a closed door can be pushed open or locked; an opened door can be pulled closed; a locked door can be unlocked, and is then closed".
+
+**(a)** Write the types `Door` and `Act` (with `push`, `pull`, `lock` and `unlock`) and the function `act : Door → Act → Option Door`. Its last line, `| _, _ => ____`, is for the pairs that the words do not mention. End `Door` with the line `deriving Repr, DecidableEq`, as `Counter` ends: `#eval` and `decide` need it. Why does an inductive type fit `Door` better than a structure?
+
+**(b)** What goes in the blank, and why? Then state what `act` answers when somebody locks an opened door, and prove it.
+
+**(c)** State and prove: from a locked door, no act gives an opened one.
+
+**(d)** A colleague's last line is `| d, _ => some d`. Does his `act` meet (c)? Does it meet your statement of (b)?
+
+**(e)** From (c) a report concludes: "nobody can open the locked door of room 12". Does that follow? What is proved, and what is assumed?
+
+::: {.solucion}
+**Answer:** (a) The state is one of three things, with nothing else to remember. (b) `none`; `act .opened .lock = none`, by `rfl`. (c) `not_opened`, by cases on the act. (d) It meets (c), and not (b): it answers `some .opened`. (e) No. What is proved is about one act, in the model.
+
+**(a), (b) and (c)** In Lean:
+
+```lean
+inductive Door where
+  | opened
+  | closed
+  | locked
+  deriving Repr, DecidableEq
+
+inductive Act where
+  | push
+  | pull
+  | lock
+  | unlock
+
+def act : Door → Act → Option Door
+  | .closed, .push => some .opened
+  | .closed, .lock => some .locked
+  | .opened, .pull => some .closed
+  | .locked, .unlock => some .closed
+  | _, _ => none
+
+theorem no_lock : act .opened .lock = none := rfl
+
+theorem not_opened (a : Act) : ¬ act .locked a = some .opened := by
+  cases a with
+  | push => decide
+  | pull => decide
+  | lock => decide
+  | unlock => decide
+
+#eval act .locked .unlock
+
+#eval act .closed .push
+```
+
+~~~text
+some (Door.closed)
+some (Door.opened)
+~~~
+
+**(a)** A structure is for a state with several values at once, as a count and a cap. A door has no number to keep: it is opened, closed or locked, and an inductive type lists exactly those three.
+
+**(b)** An act that the words do not mention is rejected, and with `none` the caller learns of it. The answer `some .opened` to `act .opened .lock` is a common error: it says that the act was accepted, when the door is still open.
+
+**(c)** In each of the four cases the door and the act are given values, so `decide` computes the answer and compares it with `some .opened`.
+
+**(d)** From `.locked`, his `act` answers `some .locked` to `push`, `pull` and `lock`, and `some .closed` to `unlock`. None of the four is `some .opened`, so he can prove (c). But his answer to `act .opened .lock` is `some .opened`, and your statement asks for `none`. The statement of (c) alone does not say which acts are rejected.
+
+**(e)** It does not follow, even if the real door does what `act` does. `not_opened` is about one act. The last two lines of the block show two: `unlock` gives `.closed`, and then `push` gives `.opened`. Several acts in a row are lesson 17's subject.
+
+- **Proved:** in the model, no single act takes `.locked` to `.opened`.
+- **Assumed:** that the real door does what `act` does, and that nothing else can happen to it. A broken lock is not in the model.
+:::
+
+## Special cases and common errors
+
+::: {.error-comun}
+**Incorrect:** an update with its number, as an argument, with no parentheses. This will fail:
+
+```{.lean .fails}
+#eval step ⟨3, 5⟩ .leave 1
+```
+
+~~~text
+Application type mismatch: The argument
+  Update.leave
+has type
+  Nat → Update
+but is expected to have type
+  Update
+in the application
+  step { count := 3, cap := 5 } Update.leave
+~~~
+
+Lean takes `.leave` alone as the second argument of `step`, and `.leave` still waits for a number: its type is `Nat → Update`, and `step` asks for an `Update`.
+
+**Correct:** put the update and its number in parentheses, `step ⟨3, 5⟩ (.leave 1)`.
+:::
+
+Three special cases:
+
+- A group of 0 is accepted at every counter that is not over its cap, and the answer is the same counter, in `some`.
+- `.leave` of the whole count is accepted, and it leaves 0 inside.
+- An empty room with cap 0 accepts no group but one of 0.

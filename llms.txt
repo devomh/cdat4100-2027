@@ -37,7 +37,7 @@
 - [L10 · Exercises](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l10_exercises_audit_repair.md)
 - [L10 · Lab](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l10_lab_audit_repair.md)
 
-## Unit II — Algorithm Correctness and State (L11–L15)
+## Unit II — Algorithm Correctness and State (L11–L16)
 
 - [L11 · Bounds, Fin and erasure](https://devomh.github.io/cdat4100-2027/u02_correctness_state/l11_concept_bounds_erasure.md)
 - [L11 · Exercises](https://devomh.github.io/cdat4100-2027/u02_correctness_state/l11_exercises_bounds_erasure.md)
@@ -54,3 +54,6 @@
 - [L15 · Insertion sort is correct](https://devomh.github.io/cdat4100-2027/u02_correctness_state/l15_concept_sort_correctness.md)
 - [L15 · Exercises](https://devomh.github.io/cdat4100-2027/u02_correctness_state/l15_exercises_sort_correctness.md)
 - [L15 · Lab](https://devomh.github.io/cdat4100-2027/u02_correctness_state/l15_lab_sort_correctness.md)
+- [L16 · A bounded counter](https://devomh.github.io/cdat4100-2027/u02_correctness_state/l16_concept_bounded_counter.md)
+- [L16 · Exercises](https://devomh.github.io/cdat4100-2027/u02_correctness_state/l16_exercises_bounded_counter.md)
+- [L16 · Lab](https://devomh.github.io/cdat4100-2027/u02_correctness_state/l16_lab_bounded_counter.md)
