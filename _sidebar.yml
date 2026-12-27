@@ -66,7 +66,7 @@ website:
         href: u01_programs_proofs/l10_exercises_audit_repair.qmd
       - text: <span class="nav-lnum">L10 · </span>Lab
         href: u01_programs_proofs/l10_lab_audit_repair.md
-    - section: Unit II — Algorithm Correctness and State (L11–L16)
+    - section: Unit II — Algorithm Correctness and State (L11–L17)
       contents:
       - text: L11 · Bounds, Fin and erasure
         href: u02_correctness_state/l11_concept_bounds_erasure.qmd
@@ -104,3 +104,9 @@ website:
         href: u02_correctness_state/l16_exercises_bounded_counter.qmd
       - text: <span class="nav-lnum">L16 · </span>Lab
         href: u02_correctness_state/l16_lab_bounded_counter.md
+      - text: L17 · An invariant of the counter
+        href: u02_correctness_state/l17_concept_counter_invariant.qmd
+      - text: <span class="nav-lnum">L17 · </span>Exercises
+        href: u02_correctness_state/l17_exercises_counter_invariant.qmd
+      - text: <span class="nav-lnum">L17 · </span>Lab
+        href: u02_correctness_state/l17_lab_counter_invariant.md

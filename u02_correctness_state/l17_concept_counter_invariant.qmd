@@ -1,0 +1,675 @@
+---
+title: "An Invariant of the Counter: from One Update to Every Run"
+unit: "II"
+lesson: 17
+type: concept
+tags: [Lean 4, state, transition function, run, invariant, induction, omega, model]
+difficulty: intermediate
+duration: "45 mins"
+lean-project: l17_lab_counter_invariant
+---
+
+## Learning objectives
+
+By the end of this lesson you will be able to:
+
+- **Follow** a state through a sequence of updates: (a) write the function that gives the state after one update and the one that goes through a list; (b) trace a run, its rejected updates included. *(Apply)*
+- **Prove** that a property holds after every run: (a) prove that one step keeps it; (b) go from one step to every list of updates by induction, with the claim for every starting state; (c) use the theorem at a given start. *(Apply)*
+- **Find** why such a proof stops: (a) in the proof about one step, read in the goal that is left a state and an update that lose the property; (b) in the induction, tell a hypothesis about one state from one about every state. *(Analyze)*
+- **Judge** a claim about every run: (a) when one step does not keep it, replace it with a stronger property that one step keeps; (b) say what an invariant leaves open, with a wrong function that keeps it. *(Evaluate)*
+
+> **Where this sits:** [Lesson 16](l16_concept_bounded_counter.qmd) described what one update does to a counter. This lesson takes the same counter through a whole list of updates. Lesson 18 looks at hypotheses that nobody can meet.
+
+> **Practice:** [Lab 7, second part](l17_lab_counter_invariant.md) · [Exercises with solutions](l17_exercises_counter_invariant.qmd)
+
+> **Before, during and after the class.** Before the class, run `git pull` in the clone that you made in lesson 01. The class goes through sections 1 to 4, and then the lab up to its Exercise 2. The rest is for later: section 5, the common errors, the frequent question, the lab's Exercise 3 and the exercise page.
+
+## Why this matters {#why-this-matters}
+
+**A room with cap 5 opens empty. All day groups come and go, and some are turned away. At closing time somebody asks: "was the room ever over its cap?" You have the program of the door, and no record of the day. You can try a day, or a thousand days. Before you read on: what would you have to know about one single update to answer for every day that there can be?**
+
+Keep your answer. Sections 2 to 4 answer.
+
+The theorems of lesson 16 are about one update: what the door answers to this group, now. The question at closing time is about a whole day, and nobody wrote down which one. So it is about every list of updates that there can be.
+
+A test answers for the days that you try. There are as many days as lists of updates, and no number of tests goes through them all. Lesson 08 had the same trouble with a claim about every list, and [induction](../u01_programs_proofs/l08_concept_append_induction.qmd#c3-induction) answered it.
+
+## 1. A day at the door
+
+### What the caller does with the answer {#c1-next}
+
+Today's Lean runs in the lab's folder, `l17_lab_counter_invariant`, which is in `u02_correctness_state` of your clone. Make a new file there, `Scratch.lean`, and run it with `lake lean Scratch.lean` after each block that you add. Its first line brings in the module `Counters.lean`:
+
+```lean
+import Counters
+```
+
+The module has the counter, its updates and `step`, as lesson 16 left them. Do not copy them into your file, since the import brings them:
+
+```{.lean .norun}
+structure Counter where
+  count : Nat
+  cap : Nat
+  deriving Repr, DecidableEq
+
+inductive Update where
+  | enter (n : Nat)
+  | leave (n : Nat)
+
+def step (c : Counter) : Update → Option Counter
+  | .enter n =>
+    if c.count + n ≤ c.cap then some ⟨c.count + n, c.cap⟩ else none
+  | .leave n =>
+    if n ≤ c.count then some ⟨c.count - n, c.cap⟩ else none
+```
+
+The answer of `step` is an optional value: `some` of a new counter, or `none`. Whoever calls `step` has to end up with a counter, whatever the answer. After an accepted update, that is the new counter. After a rejected one, it is the counter that was there, since nothing happened. This function writes that caller:
+
+```lean
+def next (f : Counter → Update → Option Counter) (c : Counter) (u : Update) :
+    Counter :=
+  match f c u with
+  | some d => d
+  | none => c
+```
+
+It reads the optional value with `match`, a line for each way that the answer can be ([lesson 03](../u01_programs_proofs/l03_concept_lists_options.qmd#c2-match)). Its first argument, `f`, is the transition function to use, as `differences` took the functions to compare in [lesson 02](../u01_programs_proofs/l02_concept_lean_project.qmd#c5-reach). Here it is `step`; in section 5 it is another door. So **`next step c u` is the state after the update `u`**.
+
+```lean
+#eval next step ⟨3, 5⟩ (.enter 2)
+
+#eval next step ⟨5, 5⟩ (.enter 1)
+```
+
+~~~text
+{ count := 5, cap := 5 }
+{ count := 5, cap := 5 }
+~~~
+
+The two results are the same counter, for two reasons. In the first call, 2 people come into a room with 3 inside, and the count goes up to 5. In the second, the room is full: a group of 1 is turned away, and the counter is still the one before.
+
+### A list of updates {#c1-run}
+
+A day is a list of updates, the first one first. Each update starts from the state that the one before left. To go through the list is a **run**, and the counter that it begins with is its **start**:
+
+```lean
+def run (f : Counter → Update → Option Counter) (c : Counter) :
+    List Update → Counter
+  | [] => c
+  | u :: us => run f (next f c u) us
+```
+
+The function is recursive on the list, one line for each shape:
+
+- **With no update,** nothing happens. The answer is the counter itself.
+- **With `u :: us`,** take the update `u`, and go on with the rest, `us`.
+
+Look at what the recursive call receives. The list is shorter, so the calls end. The counter changes too: it is `next f c u`, which may be another one than `c`. Section 4 comes back to this.
+
+Here is a day of three updates:
+
+```lean
+#eval run step ⟨3, 5⟩ [.enter 2, .enter 1, .leave 4]
+```
+
+~~~text
+{ count := 1, cap := 5 }
+~~~
+
+To see how it gets there, trace the call, with the whole expression on each line ([lesson 02](../u01_programs_proofs/l02_concept_lean_project.qmd#c3-trace)):
+
+| Step | Expression | Why |
+|--|-------------|--------|
+| 1 | `run step ⟨3, 5⟩ [.enter 2, .enter 1, .leave 4]` | the call |
+| 2 | `run step ⟨5, 5⟩ [.enter 1, .leave 4]` | $3 + 2 \le 5$: the 2 people come in |
+| 3 | `run step ⟨5, 5⟩ [.leave 4]` | $5 + 1 \le 5$ is false: the group of 1 is turned away |
+| 4 | `run step ⟨1, 5⟩ []` | $4 \le 5$: the 4 people leave, and $5 - 4 = 1$ |
+| 5 | `⟨1, 5⟩` | no update is left |
+
+In step 3 the list lost its first update and the counter stayed as it was. The rejected update is over, and the day goes on.
+
+## 2. A property to keep
+
+### The property {#c2-within}
+
+The question at closing time is about a property of counters: the count is at most the cap. Give it a name:
+
+```lean
+def within (c : Counter) : Prop := c.count ≤ c.cap
+
+theorem three_of_five : within ⟨3, 5⟩ := by simp [within]
+
+theorem six_of_five : ¬ within ⟨6, 5⟩ := by simp [within]
+```
+
+**`within c` says that the counter `c` is within its cap.** It is a proposition for each counter, as `P : Nat → Prop` gave one for each number in [lesson 07](../u01_programs_proofs/l07_concept_witness_rewrite.qmd#c1-property).
+
+The counter `⟨3, 5⟩` has the property. The counter `⟨6, 5⟩`, with 6 inside and cap 5, is over its cap: it has not. In both proofs, `simp [within]` puts the definition in the goal and computes.
+
+Now the hook's question can be said exactly. From a start that is within its cap, is `run step c us` within its cap, for every list `us`?
+
+### Three things to know {#c2-three}
+
+Follow the day of section 1, and ask of each counter if it is within its cap:
+
+```{mermaid}
+%%| label: fig-day
+%%| fig-cap: "The day of section 1. The start has the property, and each arrow keeps it."
+%%| fig-alt: "A flow chart, left to right, with four boxes joined by three arrows. The boxes: 3 inside, cap 5; then 5 inside, cap 5; then 5 inside, cap 5 again; then 1 inside, cap 5. Each box has a second line, within its cap. The arrows: enter 2, accepted; then enter 1, rejected; then leave 4, accepted."
+flowchart LR
+  A["3 inside, cap 5<br>within its cap"]
+  B["5 inside, cap 5<br>within its cap"]
+  C["5 inside, cap 5<br>within its cap"]
+  D["1 inside, cap 5<br>within its cap"]
+  A -->|"enter 2, accepted"| B
+  B -->|"enter 1, rejected"| C
+  C -->|"leave 4, accepted"| D
+```
+
+The first counter has the property. Each arrow takes a counter that has it to one that has it. So the last one has it, and three arrows or three hundred make no difference. The argument has three parts:
+
+1. The start has the property.
+2. One step keeps it.
+3. So every run ends with it.
+
+This is an induction on the list of updates: the first part is for the empty list, and the second adds one update ([lesson 08](../u01_programs_proofs/l08_concept_append_induction.qmd#c3-both)).
+
+::: {.callout-note title="Invariant"}
+An **invariant** is a property of states that one step keeps: whatever the state `c` and the update `u`, if `c` has the property, so has the state after `u`.
+:::
+
+"One step" means more than the three arrows of the figure. It is any update, at any counter that has the property. That is what you have to know about one single update, and section 3 proves it.
+
+## 3. One step
+
+### Each update, accepted or rejected {#c3-step}
+
+The theorem about one step says: if `c` is within its cap, so is the counter after `u`. There are two kinds of update, and each one is accepted or rejected. That makes four cases:
+
+| The case | The next counter | What closes the goal |
+|---------|-----------|-------------------------|
+| `enter`, accepted | `n` more | `hn`, the condition itself: the new count is at most the cap |
+| `enter`, rejected | `c` | `h` |
+| `leave`, accepted | `n` fewer | `omega`, from `h`: fewer people are still at most the cap |
+| `leave`, rejected | `c` | `h` |
+
+The steps are those of `same_cap` in [lesson 16](l16_concept_bounded_counter.qmd#c5-every): `cases` on the update, and `by_cases` on its condition. Here is the proof, with the goals after each line:
+
+```{.lean .goals}
+theorem next_within (c : Counter) (u : Update) (h : within c) :
+    within (next step c u) := by
+  cases u with
+  | enter n =>
+    by_cases hn : c.count + n ≤ c.cap
+    · simp [next, step, hn]
+      exact hn
+    · simp [next, step, hn]
+      exact h
+  | leave n =>
+    by_cases hn : n ≤ c.count
+    · simp [next, step, hn]
+      simp only [within] at h
+      simp only [within]
+      omega
+    · simp [next, step, hn]
+      exact h
+```
+
+~~~text
+after line 2:
+c : Counter
+u : Update
+h : within c
+⊢ within (next step c u)
+
+after line 3:
+c : Counter
+u : Update
+h : within c
+⊢ within (next step c u)
+
+after line 4:
+case enter
+c : Counter
+h : within c
+n : Nat
+⊢ within (next step c (Update.enter n))
+
+after line 5:
+case pos
+c : Counter
+h : within c
+n : Nat
+hn : c.count + n ≤ c.cap
+⊢ within (next step c (Update.enter n))
+
+case neg
+c : Counter
+h : within c
+n : Nat
+hn : ¬c.count + n ≤ c.cap
+⊢ within (next step c (Update.enter n))
+
+after line 6:
+case pos
+c : Counter
+h : within c
+n : Nat
+hn : c.count + n ≤ c.cap
+⊢ within { count := c.count + n, cap := c.cap }
+
+after line 7:
+no goals
+
+after line 8:
+case neg
+c : Counter
+h : within c
+n : Nat
+hn : ¬c.count + n ≤ c.cap
+⊢ within c
+
+after line 9:
+no goals
+
+after line 10:
+case leave
+c : Counter
+h : within c
+n : Nat
+⊢ within (next step c (Update.leave n))
+
+after line 11:
+case pos
+c : Counter
+h : within c
+n : Nat
+hn : n ≤ c.count
+⊢ within (next step c (Update.leave n))
+
+case neg
+c : Counter
+h : within c
+n : Nat
+hn : ¬n ≤ c.count
+⊢ within (next step c (Update.leave n))
+
+after line 12:
+case pos
+c : Counter
+h : within c
+n : Nat
+hn : n ≤ c.count
+⊢ within { count := c.count - n, cap := c.cap }
+
+after line 13:
+case pos
+c : Counter
+h : c.count ≤ c.cap
+n : Nat
+hn : n ≤ c.count
+⊢ within { count := c.count - n, cap := c.cap }
+
+after line 14:
+case pos
+c : Counter
+h : c.count ≤ c.cap
+n : Nat
+hn : n ≤ c.count
+⊢ c.count - n ≤ c.cap
+
+after line 15:
+no goals
+
+after line 16:
+case neg
+c : Counter
+h : within c
+n : Nat
+hn : ¬n ≤ c.count
+⊢ within c
+
+after line 17:
+no goals
+~~~
+
+In each of the four cases, `simp [next, step, hn]` computes the next counter. Compare the goals that it leaves:
+
+- **After lines 8 and 16,** the update was rejected, and the goal is `within c`. The counter is the one before, so `h` closes the goal. This is the same for both updates.
+- **After line 6,** the group came in. `within` of the new counter is by definition `c.count + n ≤ c.cap`. That is what `hn` says, so Lean takes `hn`.
+- **After line 12,** the group left. The goal follows from `h`, but `omega` does not open definitions. So lines 13 and 14 write `within` out, in `h` and in the goal, and then `omega` sees two facts about numbers.
+
+A rejected update never needs more than `h`. An accepted one gives a new counter, and its goal can follow from the condition, as in line 7; from `h`, as in line 15; or from the two together. It can also follow from the new counter alone, when that counter has the property whatever `c` was. Here one fact is enough in each case. Section 5 has a case that needs the two together, and the exercise page has one that follows from the new counter alone.
+
+### A property that one step loses {#c3-lost}
+
+Try the same proof with another property: somebody is inside. The two rejections close as before, with `h`. In `enter`, accepted, `hn` says nothing about this property, but the goal follows from `h`: the count does not go down, so somebody is still inside. The steps of lines 13 to 15 close it, with `busy` in the place of `within`. One case does not close, `leave` accepted. Here is that case as a theorem of its own. This block will fail:
+
+```{.lean .fails}
+def busy (c : Counter) : Prop := 0 < c.count
+
+theorem busy_stays (c : Counter) (n : Nat) (h : busy c) (hn : n ≤ c.count) :
+    busy (next step c (.leave n)) := by
+  simp [next, step, hn]
+  simp only [busy] at h
+  simp only [busy]
+```
+
+~~~text
+unsolved goals
+c : Counter
+n : Nat
+h : 0 < c.count
+hn : n ≤ c.count
+⊢ 0 < c.count - n
+~~~
+
+Read what is left as a question about numbers:
+
+- `h`: somebody is inside.
+- `hn`: the group can leave.
+- The goal: somebody is still inside.
+
+Can the first two be true and the goal false? Yes, when the whole room leaves: 2 inside, and a group of 2. No step closes such a goal ([lesson 14](l14_concept_permutation_proof.qmd#c5-wrong-ins)). It is not a gap in the proof, since the statement is false. Its values give a counter and an update, and Lean checks them:
+
+```lean
+theorem busy_lost : busy ⟨2, 5⟩ ∧ ¬ busy (next step ⟨2, 5⟩ (.leave 2)) := by
+  simp [busy, next, step]
+```
+
+The first half says that `⟨2, 5⟩` has the property. The second says that the counter after `.leave 2` has not. So this update **loses** the property, and `busy` is no invariant of this door.
+
+::: {.callout-tip title="When the proof about one step stops"}
+Look for values that make the goal false with everything at hand true. If there are some, they are a state that has the property and an update that loses it. Then ask which one is wrong for the purpose: the property, as here, or the door.
+:::
+
+An empty room is no fault of the door, so here the property has to go.
+
+## 4. Every run
+
+### From one step to every list {#c4-every}
+
+Now put the steps together. The claim about every run is proved by induction on the list, `us`:
+
+```{.lean .goals}
+theorem run_within (us : List Update) :
+    ∀ c, within c → within (run step c us) := by
+  induction us with
+  | nil =>
+    intro c h
+    exact h
+  | cons u us ih =>
+    intro c h
+    simp only [run]
+    exact ih (next step c u) (next_within c u h)
+```
+
+~~~text
+after line 2:
+us : List Update
+⊢ ∀ (c : Counter), within c → within (run step c us)
+
+after line 3:
+us : List Update
+⊢ ∀ (c : Counter), within c → within (run step c us)
+
+after line 4:
+case nil
+⊢ ∀ (c : Counter), within c → within (run step c [])
+
+after line 5:
+case nil
+c : Counter
+h : within c
+⊢ within (run step c [])
+
+after line 6:
+no goals
+
+after line 7:
+case cons
+u : Update
+us : List Update
+ih : ∀ (c : Counter), within c → within (run step c us)
+⊢ ∀ (c : Counter), within c → within (run step c (u :: us))
+
+after line 8:
+case cons
+u : Update
+us : List Update
+ih : ∀ (c : Counter), within c → within (run step c us)
+c : Counter
+h : within c
+⊢ within (run step c (u :: us))
+
+after line 9:
+case cons
+u : Update
+us : List Update
+ih : ∀ (c : Counter), within c → within (run step c us)
+c : Counter
+h : within c
+⊢ within (run step (next step c u) us)
+
+after line 10:
+no goals
+~~~
+
+**The base case.** With no update, `run step c []` is `c`. The goal is `within c`, and `h` says it.
+
+**The recursive case.** The list is `u :: us`. In line 9, `simp only [run]` shows what the run does: it takes `u`, and the rest of the run starts from `next step c u`. Two facts are at hand:
+
+- `ih` is the claim for the rest, `us`, and it is about every counter. Use it at `next step c u`. It then asks for a proof that this counter is within its cap.
+- The theorem about one step gives that proof: `next_within c u h`.
+
+So one step takes the property to the next counter, and `ih` takes it through the rest of the list. That is line 10.
+
+Look for `enter` and `leave` in this proof: neither is there. All that it knows of the door is `next_within`.
+
+The hook asks about the whole day, and not only about its end. But each moment of the day is the end of a list, the day's or a shorter one, and the theorem is about every list. So this answers the hook, but for the start.
+
+### Why the claim is about every counter {#c4-order}
+
+In both cases of the proof, `intro c h` comes after `induction`. It looks as if it could go first, once, for the two of them. This block will fail:
+
+```{.lean .fails}
+theorem intro_first (us : List Update) :
+    ∀ c, within c → within (run step c us) := by
+  intro c h
+  induction us with
+  | nil => exact h
+  | cons u us ih =>
+    simp only [run]
+    exact ih
+```
+
+~~~text
+Type mismatch
+  ih
+has type
+  within (run step c us)
+but is expected to have type
+  within (run step (next step c u) us)
+~~~
+
+The two claims in the message differ in one place, the counter. With `intro c h` first, the counter is fixed before the induction starts, and `ih` speaks of that counter alone.
+
+The goal is the same in both orders, `within (run step (next step c u) us)`. What `ih` says is different:
+
+| `intro c h` goes | What `ih` says |
+|------------------------|----------------------------------------------------|
+| first | `within (run step c us)` |
+| after `induction` | `∀ c, within c → within (run step c us)` |
+
+Take `⟨3, 5⟩` with `.enter 2`. The `ih` of the first row is about a day that starts with 3 inside. This day goes on with 5 inside, and that `ih` says nothing about it. The `ih` of the second row is about every counter, so it may be used at `⟨5, 5⟩` too.
+
+The proof stops in the same way when `c` and `h` stand before the colon of the theorem: `c` is fixed, and `ih` speaks of it alone. This is why the statement of `run_within` has `∀ c` after the colon.
+
+::: {.callout-important title="The order"}
+`induction us` first, and `intro c h` after it, in each case. The rest of the run starts from `next step c u`, which need not be `c`, so `ih` has to be about every counter.
+:::
+
+This failure is not the one of section 3. There the statement was false. Here the statement is true, the same one as `run_within`, and it is the proof that has to change. [Lesson 11](l11_concept_bounds_erasure.qmd#c2-prove) met this with the position `i`, which also changes from call to call.
+
+### The start {#c4-start}
+
+`run_within` does not say that a run ends within its cap. It says so **if its start is within its cap**, and it asks for the proof, as `ins_ordered` asked for a proof that its list was in order ([lesson 15](l15_concept_sort_correctness.qmd#c1-hypothesis)).
+
+```lean
+theorem from_empty (k : Nat) (us : List Update) : within (run step ⟨0, k⟩ us) :=
+  run_within us ⟨0, k⟩ (by simp [within])
+
+#eval run step ⟨6, 5⟩ [.enter 1, .leave 0]
+```
+
+~~~text
+{ count := 6, cap := 5 }
+~~~
+
+**From an empty room.** `run_within` receives the list, the start, and a proof about the start. An empty room is within its cap, whatever the cap `k`, and `simp [within]` proves it. So after every run from there it is within its cap too. With `k` equal to 5, that is the hook's answer: in the model, the room was never over its cap. What you had to know about one single update is that it keeps the property.
+
+**From a counter over its cap.** The run starts with 6 inside and cap 5. A group of 1 is rejected, a group of 0 leaves, and the count is still 6. No theorem is broken. `run_within` asks for a proof of `within ⟨6, 5⟩`, and there is none to give: `six_of_five` proved that. From such a start, the theorem says nothing.
+
+## 5. What an invariant can and cannot say
+
+The class ends with section 4. This section is to read later: a true claim that one step does not keep, and a wrong door that keeps every property.
+
+### True after every run, and lost by one step {#c5-stronger}
+
+Here is another claim about the room: a room that opens empty with cap 5 never has more than 5 inside. As a property of counters, it is `low`. In your `Scratch.lean`:
+
+```lean
+def low (c : Counter) : Prop := c.count ≤ 5
+
+theorem low_lost : low ⟨3, 8⟩ ∧ ¬ low (next step ⟨3, 8⟩ (.enter 4)) := by
+  simp [low, next, step]
+```
+
+One step loses it. In a room with cap 8 and 3 inside, a group of 4 comes in, and then there are 7. So `low` is no invariant.
+
+But no run from `⟨0, 5⟩` gets to cap 8! Neither `enter` nor `leave` changes the cap, so it is 5 all day. The claim about the room is true, and still the proof about one step cannot be done. That proof speaks of every counter that has the property, and `low` lets `⟨3, 8⟩` in. Say what keeps it out: the cap is 5.
+
+The lab's counter has a third update, `resize`, which does change the cap. [Exercise 2 of the lab](l17_lab_counter_invariant.md#exercise-2-every-run-and-the-verdict) asks the same question of that model.
+
+First, a theorem to use again. The induction of section 4 never used what `within` says. It used only that one step keeps it. So it holds for any property `P` ([lesson 07](../u01_programs_proofs/l07_concept_witness_rewrite.qmd#c1-property)) that one step keeps, and `hP` says that one step keeps `P`:
+
+```lean
+theorem run_keeps (P : Counter → Prop) (hP : ∀ c u, P c → P (next step c u))
+    (us : List Update) : ∀ c, P c → P (run step c us) := by
+  induction us with
+  | nil =>
+    intro c h
+    exact h
+  | cons u us ih =>
+    intro c h
+    simp only [run]
+    exact ih (next step c u) (hP c u h)
+```
+
+Compare it with `run_within`: `P` is where `within` was, and `hP` where `next_within` was. The rest of the proof is the same.
+
+Now the property that says more. `five c` is a pair: the cap is 5, and `low c`:
+
+```lean
+def five (c : Counter) : Prop := c.cap = 5 ∧ low c
+
+theorem next_five (c : Counter) (u : Update) (h : five c) :
+    five (next step c u) := by
+  simp only [five, low] at h
+  cases u with
+  | enter n =>
+    by_cases hn : c.count + n ≤ c.cap
+    · simp [five, low, next, step, hn]
+      omega
+    · simp [five, low, next, step, hn]
+      exact h
+  | leave n =>
+    by_cases hn : n ≤ c.count
+    · simp [five, low, next, step, hn]
+      omega
+    · simp [five, low, next, step, hn]
+      exact h
+
+theorem never_six (us : List Update) : low (run step ⟨0, 5⟩ us) :=
+  (run_keeps five next_five us ⟨0, 5⟩ (by simp [five, low])).2
+```
+
+- **One step keeps `five`,** by the same four cases. The first line of the proof writes `h` out once, for the four of them, as two facts about numbers. When the update is accepted, the goal is a pair too, and `omega` proves both parts. When a group is let in, `omega` needs two facts together: `hn`, the new count is at most the cap, and `h`, the cap is 5.
+- **Every run keeps it,** by `run_keeps`, with `next_five` as the proof about one step.
+- **The start has it:** in `⟨0, 5⟩` the cap is 5, and 0 is at most 5.
+- **`never_six` takes `low` out.** The run ends with a counter that has `five`, a pair of facts, and `.2` is the second one ([lesson 04](../u01_programs_proofs/l04_concept_propositions_types.qmd#c3-parts)).
+
+A property is **stronger** than another when it gives the other. `five` gives `low`, and fewer counters have it: `⟨3, 8⟩` has `low` and has not `five`. It looks odd to prove more in order to prove less. But the stronger property is also what you know about the counter before the step, and `low` alone did not say enough about it.
+
+### What the invariant leaves open {#c5-open}
+
+`within` is an invariant of `step`. Does that make `step` a good door? Try it with `shut`, the door of [lesson 16](l16_concept_bounded_counter.qmd#c5-halves) that rejects everything:
+
+```lean
+def shut (_ : Counter) (_ : Update) : Option Counter := none
+
+theorem shut_within (c : Counter) (u : Update) (h : within c) :
+    within (next shut c u) := h
+```
+
+The state never changes, so the counter after the update is `c`, and `h` is the whole proof. Nothing in it is about `within`: in the same way, `shut` keeps every property. And nobody ever comes in.
+
+An invariant says where a run from a good start never gets. It does not say that the count is right. "Is a group that fits let in, and counted?" is a question for the four statements of [lesson 16](l16_concept_bounded_counter.qmd#c3-statements). Those fix each answer of `step`, so they give the invariant too. The invariant does not give them, as `shut` shows.
+
+And all of it is about the model ([lesson 16](l16_concept_bounded_counter.qmd#c5-model)). If people come in through a side door, that is in no list of updates, and no theorem of this page speaks of it.
+
+## Common errors {#common-errors}
+
+**The counter left out.** After an update `u`, you write `run_within us (next_within c u h)` to use the theorem about every run. Lean answers with a type mismatch: it expected a `Counter`, and it got a proof. In a recursive case, the same slip is `ih (next_within c u h)`.
+
+*Why:* `run_within us` is a claim about every counter, as `ih` is. Its next argument is the counter. The proof that this counter is within its cap comes after it.
+
+*Correction:* give both, first the counter and then the proof about it:
+
+`run_within us (next step c u) (next_within c u h)`
+
+In the recursive case: `ih (next step c u) (next_within c u h)`.
+
+## A frequent question {#a-frequent-question}
+
+**Does the theorem say anything about the middle of the day?** Yes. Each moment of the day is the end of a shorter list, and the theorem is about every list.
+
+Take the day of section 1. `run step ⟨3, 5⟩ [.enter 2, .enter 1]` is the counter after the first two of its three updates, and `run_within` speaks of that list too. [Exercise 3 of the exercise page](l17_exercises_counter_invariant.qmd#exercise-3-intermediate) cuts a day in two.
+
+## Exercises
+
+- The [lab](l17_lab_counter_invariant.md) is the second part of Lab 7, and its end. The counter gets a third update. You read a failure, and you have three tasks: *the case of the new update* (Exercise 1), *every run, and the verdict* (Exercise 2) and *two classmates* (Exercise 3, after section 5).
+- In the [exercises with solutions](l17_exercises_counter_invariant.qmd):
+    - *Follow a run* (Exercise 1), after section 1: the counter after each update.
+    - *One step* (Exercise 2), parts (a) to (c) after section 4 and part (d) after section 5: is a property kept or lost, and from which start does it hold?
+    - *An induction that stops* (Exercise 3), after section 4: a day cut in two.
+    - *Judge a claim* (Exercises 4 and 5), after section 5: two other doors, and a box office that sells seats.
+
+## Summary
+
+| Concept | When | Call / formula |
+|------------------|-------------------------------------------------|---------------------------|
+| **The state after an update** | `d` when `step c u` is `some d`, and `c` itself when the update is rejected | `next step c u` |
+| **Run** | the state after the updates of the list `us`, the first one first; the recursive call starts from `next step c u`, so the counter may be another one from call to call | `run step c us` |
+| **Invariant** | a property of states that one step keeps: whatever the state `c` and the update `u`, if `c` has the property, so has the state after `u` | `within` |
+| **One step keeps it** | `cases` on the update and `by_cases` on its condition; accepted: the property of the new state follows from the condition, from `h`, from the two together, or from the new state alone, when it has the property whatever the one before was; rejected: the state is the one before, and `h` says that it has the property | `next_within c u h` |
+| **A step that loses the property** | when a goal of that proof can be false with everything at hand true, its values give a state that has the property and an update that loses it; then the property or the transition function has to change | `busy_lost` |
+| **From one step to every run** | if one step keeps a property, every run keeps it, by induction on the list: with no update the state is the start; with `u :: us`, one step gives the property to the next state, and `ih` takes it through the rest | `run_within`, `run_keeps` |
+| **For every starting state** | the claim is stated for every counter, and `intro c h` goes after `induction`: the rest of the run starts from `next step c u`, which need not be `c`, so `ih` has to be about every counter | `induction us with`, then `intro c h` |
+| **The start** | the theorem about every run asks for a proof that the start has the property; from a start that has not, it says nothing | `from_empty` |
+| **Stronger property** | a property can hold after every run from a given start and not be an invariant; find a stronger one that the start has and that one step keeps, and take the first one from it | `five` gives `low` |
+| **What an invariant leaves open** | it says which states a run never reaches from a good start, and not that each answer is the right one: a door that rejects everything keeps every property | `shut` |
+
+## Key points
+
+- `next step c u` is the state after an update; after a rejected one, it is the state before. `run step c us` goes through a list, the first update first, each one from the state that the one before left.
+- An invariant is a property that one step keeps. The proof has a goal for each update, accepted and rejected. When it is rejected, the state has not changed, and `h` closes the goal; when it is accepted, the goal is about the new counter, and it follows from the condition, from `h`, from the two together, or from the new counter alone, when it has the property whatever `c` was.
+- From one step to every run: induction on the list, with the claim for every starting counter. Write `induction us` first and `intro c h` after it, in each case: the rest of the run starts from `next step c u`, which need not be `c`.
+- A claim can be true after every run from a start, and still be lost by one step from a state that no run from there reaches. Prove a stronger property that one step keeps, and take the claim from it.
+- An invariant is not the whole specification. A door that rejects everything keeps every property: the statements about each update are still needed.
+
+## Where to go deeper
+
+This is optional: what the lab and the exercises need is on this page.
+
+- **To see another induction that needs a claim about every starting value:** *Functional Programming in Lean*, section 8.2, [Proving Equivalence](https://lean-lang.org/functional_programming_in_lean/Programming___-Proving___-and-Performance/Proving-Equivalence/), its part "A Second Attempt".

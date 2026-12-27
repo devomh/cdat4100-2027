@@ -1,0 +1,473 @@
+---
+title: "An Invariant of the Counter: exercises"
+unit: "II"
+lesson: 17
+type: exercises
+tags: [invariant, state, induction, run]
+difficulty: intermediate
+lean-project: l17_lab_counter_invariant
+---
+
+# An Invariant of the Counter: exercises
+
+> **Concept page:** [An Invariant of the Counter: from One Update to Every Run](l17_concept_counter_invariant.qmd). Read it first.
+
+Answer each exercise on paper first. Then run your answer in your `Scratch.lean`, in the lab's folder,
+`l17_lab_counter_invariant`, with `lake lean Scratch.lean`. Many exercises have parts: answer a part before you read the next.
+The proofs use the tactics of lessons 05 to 15.
+
+[Section 1 of the concept page](l17_concept_counter_invariant.qmd#c1-next) says how to make the file. Seven blocks go in it, once. If you followed the concept page, your `Scratch.lean` has them already. The first line brings the counter and `step`, from lesson 16:
+
+```lean
+import Counters
+```
+
+The state after an update, accepted or rejected:
+
+```lean
+def next (f : Counter → Update → Option Counter) (c : Counter) (u : Update) :
+    Counter :=
+  match f c u with
+  | some d => d
+  | none => c
+```
+
+The state after a list of updates, the first one first:
+
+```lean
+def run (f : Counter → Update → Option Counter) (c : Counter) :
+    List Update → Counter
+  | [] => c
+  | u :: us => run f (next f c u) us
+```
+
+The property, with a counter that has it and one that has not:
+
+```lean
+def within (c : Counter) : Prop := c.count ≤ c.cap
+
+theorem three_of_five : within ⟨3, 5⟩ := by simp [within]
+
+theorem six_of_five : ¬ within ⟨6, 5⟩ := by simp [within]
+```
+
+The theorem about one step:
+
+```lean
+theorem next_within (c : Counter) (u : Update) (h : within c) :
+    within (next step c u) := by
+  cases u with
+  | enter n =>
+    by_cases hn : c.count + n ≤ c.cap
+    · simp [next, step, hn]
+      exact hn
+    · simp [next, step, hn]
+      exact h
+  | leave n =>
+    by_cases hn : n ≤ c.count
+    · simp [next, step, hn]
+      simp only [within] at h
+      simp only [within]
+      omega
+    · simp [next, step, hn]
+      exact h
+```
+
+The theorem about every run:
+
+```lean
+theorem run_within (us : List Update) :
+    ∀ c, within c → within (run step c us) := by
+  induction us with
+  | nil =>
+    intro c h
+    exact h
+  | cons u us ih =>
+    intro c h
+    simp only [run]
+    exact ih (next step c u) (next_within c u h)
+```
+
+And the same theorem for any property that one step keeps, from [section 5 of the concept page](l17_concept_counter_invariant.qmd#c5-stronger). Exercise 2 uses it, in part (d):
+
+```lean
+theorem run_keeps (P : Counter → Prop) (hP : ∀ c u, P c → P (next step c u))
+    (us : List Update) : ∀ c, P c → P (run step c us) := by
+  induction us with
+  | nil =>
+    intro c h
+    exact h
+  | cons u us ih =>
+    intro c h
+    simp only [run]
+    exact ih (next step c u) (hP c u h)
+```
+
+## Follow a run
+
+#### Exercise 1 (Basic)
+
+**Follow the run.** A room has 2 inside and cap 6. For each list, give the counter after each update, and say which updates are rejected.
+
+**(a)** `[.enter 3, .enter 2, .leave 4, .enter 5]`
+
+**(b)** The same four updates in the opposite order: `[.enter 5, .leave 4, .enter 2, .enter 3]`. Is the end the same? Why?
+
+**(c)** What is `run step c []`?
+
+::: {.solucion}
+**Answer:** The cap is 6 all the time, so the counts are enough. (a) 5; 5, rejected; 1; 6. (b) 2, rejected; 2, rejected; 4; 4, rejected. The end is not the same: whether a group fits depends on the count that it finds. (c) `c`.
+
+**(a)** Each update starts from the count that the one before it left:
+
+| Update | Count before | The condition | Count after |
+|---|---|---|---|
+| `.enter 3` | 2 | $2 + 3 \le 6$, true | 5 |
+| `.enter 2` | 5 | $5 + 2 \le 6$, false: rejected | 5 |
+| `.leave 4` | 5 | $4 \le 5$, true | 1 |
+| `.enter 5` | 1 | $1 + 5 \le 6$, true | 6 |
+
+**(b)** The same updates find other counts:
+
+| Update | Count before | The condition | Count after |
+|---|---|---|---|
+| `.enter 5` | 2 | $2 + 5 \le 6$, false: rejected | 2 |
+| `.leave 4` | 2 | $4 \le 2$, false: rejected | 2 |
+| `.enter 2` | 2 | $2 + 2 \le 6$, true | 4 |
+| `.enter 3` | 4 | $4 + 3 \le 6$, false: rejected | 4 |
+
+The group of 5 finds 1 inside in (a), and it fits. In (b) it finds 2 inside, and it does not.
+
+Lean gives the two ends:
+
+```lean
+#eval run step ⟨2, 6⟩ [.enter 3, .enter 2, .leave 4, .enter 5]
+
+#eval run step ⟨2, 6⟩ [.enter 5, .leave 4, .enter 2, .enter 3]
+```
+
+~~~text
+{ count := 6, cap := 6 }
+{ count := 4, cap := 6 }
+~~~
+
+**(c)** With no update, the state after the run is the start. This is the first case of `run`.
+
+Two mistakes to look for in your answer:
+
+- **A rejected group that is counted.** In (a), that gives 7 inside after the second update, over the cap. After a rejection the counter stays as it was.
+- **The list read from its end.** That answers (b) in place of (a). `run` starts with the first update of the list.
+:::
+
+## One step
+
+#### Exercise 2 (Intermediate)
+
+**Kept or lost?** Here are two properties of the room's counter:
+
+- `roomy`: the count is less than the cap;
+- `nearly`: the count is at most one more than the cap.
+
+One step keeps one of them and loses the other.
+
+**(a)** For the one that is lost, give a counter and an update, and prove it, in the form of `busy_lost`, from [section 3 of the concept page](l17_concept_counter_invariant.qmd#c3-lost).
+
+**(b)** Try to prove that one step keeps the property that is lost. Which of the four goals cannot be closed? Write what is at hand there, and the goal. For which groups is it false?
+
+**(c)** Prove that one step keeps the other property. In which goals does the proof use `h`?
+
+**(d)** Find a start about which `run_within` says nothing and (c) does. State what (c) gives for every run from there, as `from_there`, and prove it in one line, from `run_keeps`.
+
+::: {.solucion}
+**Answer:** (a) `roomy` is lost, for example at `⟨2, 6⟩` with `.enter 4`. (b) The goal of `enter`, accepted. It is false for a group that fills the room exactly. (c) `nearly` is kept. The proof uses `h` in three goals: the two rejections, and `leave`, accepted. (d) `⟨6, 5⟩`, over its cap by one.
+
+In Lean:
+
+```lean
+def roomy (c : Counter) : Prop := c.count < c.cap
+def nearly (c : Counter) : Prop := c.count ≤ c.cap + 1
+
+theorem roomy_lost : roomy ⟨2, 6⟩ ∧ ¬ roomy (next step ⟨2, 6⟩ (.enter 4)) := by
+  simp [roomy, next, step]
+
+theorem next_nearly (c : Counter) (u : Update) (h : nearly c) :
+    nearly (next step c u) := by
+  simp only [nearly] at h
+  cases u with
+  | enter n =>
+    by_cases hn : c.count + n ≤ c.cap
+    · simp [nearly, next, step, hn]
+      omega
+    · simp [nearly, next, step, hn]
+      exact h
+  | leave n =>
+    by_cases hn : n ≤ c.count
+    · simp [nearly, next, step, hn]
+      omega
+    · simp [nearly, next, step, hn]
+      exact h
+
+theorem from_there (us : List Update) : nearly (run step ⟨6, 5⟩ us) :=
+  run_keeps nearly next_nearly us ⟨6, 5⟩ (by simp [nearly])
+```
+
+**(a)** 2 is less than 6. After a group of 4 there are 6 inside, and 6 is not less than 6.
+
+**(b)** In the goal of `enter`, accepted, two facts are at hand:
+
+- `c.count < c.cap`, the property before the update;
+- `c.count + n ≤ c.cap`, the condition, true in this goal.
+
+The goal is `c.count + n < c.cap`. When the group fills the room exactly, `c.count + n` is the cap: both facts can be true, and the goal is false. So no tactic closes it, and the values in (a) are such a case.
+
+**(c)** In the four goals, `h` is `c.count ≤ c.cap + 1`: the proof begins with `simp only [nearly] at h`, before `cases`.
+
+- **`enter`, accepted.** The condition says that the new count is at most the cap. That is enough, without `h`.
+- **`leave`, accepted.** The count goes down. The condition says nothing about the cap, so the proof needs `h`: a count that was at most one over the cap still is.
+- **The two rejections.** The counter is the same, so the goal is `h`.
+
+**(d)** `run_within` asks for a proof of `within ⟨6, 5⟩`, and 6 is more than 5. But 6 is at most one more than 5, so `nearly` holds at this start. After every list of updates from there, the count is at most one more than the cap.
+
+`nearly` is weaker than `within`: a counter within its cap has it, and `⟨6, 5⟩` has it too. A weaker property needs its own proof for one step, and it serves more starts.
+
+**A mistake to look for:** `roomy` judged with one update that keeps it. From `⟨2, 6⟩`, `.leave 1` gives 1 inside with cap 6, and `roomy` still holds. That says nothing about the other updates. "One step keeps it" speaks of every counter that has the property, and of every update.
+:::
+
+## An induction that stops
+
+#### Exercise 3 (Intermediate)
+
+**The day cut in two.** A day of updates `us`, and then `vs`, is the day `us ++ vs` ([lesson 08, section 2](../u01_programs_proofs/l08_concept_append_induction.qmd#c2-append)). The claim, for every counter `c`: `run step c (us ++ vs) = run step (run step c us) vs`.
+
+**(a)** A colleague's proof stops. This block will fail:
+
+```{.lean .fails}
+theorem halves_first (us vs : List Update) :
+    ∀ c, run step c (us ++ vs) = run step (run step c us) vs := by
+  intro c
+  induction us with
+  | nil => rfl
+  | cons u us ih => exact ih
+```
+
+~~~text
+Type mismatch
+  ih
+has type
+  run step c (us ++ vs) = run step (run step c us) vs
+but is expected to have type
+  run step c (u :: us ++ vs) = run step (run step c (u :: us)) vs
+~~~
+
+What is `ih` about, and what is the goal about? He concludes that the claim is false. Does the message show that?
+
+**(b)** Settle it: prove the claim, as `halves`, or give a counter and two lists for which it is false.
+
+**(c)** At noon, after the updates `us`, the room is within its cap. Nobody knows how the day began. Prove `closing`: if `within (run step c us)`, then `within (run step c (us ++ vs))`.
+
+::: {.solucion}
+**Answer:** (a) `ih` is about a day that starts from `c`. After the first update, the day of the goal goes on from `next step c u`, which need not be `c`. The message does not show that the claim is false. (b) It is true: `halves`, with `intro c` after `induction`. (c) `rw [halves]`, and then `run_within` for `vs`, from the counter at noon.
+
+**(a)** `intro c` came before `induction`, so `c` was fixed when the induction began, and `ih` has this one counter. The list of the goal is `u :: us`. Its run makes the update `u` first, and then follows `us` from `next step c u`. When a group of 1 is let in, that counter is not `c`, and `ih` says nothing about it.
+
+A refused proof says nothing about the claim. The claim could be true, and the proof badly begun. To show that it is false, he would need a counter and two lists that break it.
+
+**(b) and (c)** In Lean:
+
+```lean
+theorem halves (us vs : List Update) :
+    ∀ c, run step c (us ++ vs) = run step (run step c us) vs := by
+  induction us with
+  | nil =>
+    intro c
+    rfl
+  | cons u us ih =>
+    intro c
+    exact ih (next step c u)
+
+theorem closing (us vs : List Update) (c : Counter)
+    (h : within (run step c us)) : within (run step c (us ++ vs)) := by
+  rw [halves]
+  exact run_within vs (run step c us) h
+```
+
+- **`halves`, the empty list.** Both sides are the run of `vs` from `c`.
+- **`halves`, one more update.** Now `ih` begins with `∀ c`, so it can be used at `next step c u`. This is the reason of [section 4 of the concept page](l17_concept_counter_invariant.qmd#c4-order), here for an equality, with no property of the counter. There is no `simp only [run]` here: `exact` computes both sides when it compares them.
+- **`closing`.** After `rw [halves]` the goal is `within (run step (run step c us) vs)`: a run of `vs` that starts at noon. `run_within` asks for a proof that its start has the property, and `h` is that proof.
+
+**A mistake to look for:** in (c), `run_within us c`. It asks for a proof of `within c`, about the morning, and nobody has one. The counter at noon, `run step c us`, is a start like any other.
+:::
+
+## Judge a claim
+
+#### Exercise 4 (Advanced)
+
+**Two doors and one invariant.** Two transition functions for the same room:
+
+```{.lean .norun}
+def flush (c : Counter) : Update → Option Counter
+  | .enter n =>
+    if c.count + n ≤ c.cap then some ⟨c.count + n, c.cap⟩ else none
+  | .leave n => if n ≤ c.count then some ⟨0, c.cap⟩ else none
+
+def jump (c : Counter) : Update → Option Counter
+  | .enter n => if c.count < c.cap then some ⟨c.count + n, c.cap⟩ else none
+  | .leave n =>
+    if n ≤ c.count then some ⟨c.count - n, c.cap⟩ else none
+```
+
+**(a)** For each one: does one step keep `within`? Prove it, or give a counter and an update that lose it, and prove that.
+
+**(b)** Take each door for which you proved it. Does it meet the four statements of [lesson 16, section 3](l16_concept_bounded_counter.qmd#c3-statements) (`leave_accepted`, `leave_rejected`, `enter_accepted`, `enter_rejected`)? If it fails one, prove the negation of that statement at values of your choice.
+
+::: {.solucion}
+**Answer:** (a) `flush` keeps it. `jump` loses it, for example at `⟨4, 5⟩` with `.enter 3`. (b) No: `flush` fails `leave_accepted`, for example at `⟨3, 5⟩` with a group of 1.
+
+In Lean:
+
+```lean
+def flush (c : Counter) : Update → Option Counter
+  | .enter n =>
+    if c.count + n ≤ c.cap then some ⟨c.count + n, c.cap⟩ else none
+  | .leave n => if n ≤ c.count then some ⟨0, c.cap⟩ else none
+
+def jump (c : Counter) : Update → Option Counter
+  | .enter n => if c.count < c.cap then some ⟨c.count + n, c.cap⟩ else none
+  | .leave n =>
+    if n ≤ c.count then some ⟨c.count - n, c.cap⟩ else none
+
+theorem flush_within (c : Counter) (u : Update) (h : within c) :
+    within (next flush c u) := by
+  cases u with
+  | enter n => exact next_within c (.enter n) h
+  | leave n =>
+    by_cases hn : n ≤ c.count
+    · simp [next, flush, hn, within]
+    · simp [next, flush, hn]
+      exact h
+
+theorem jump_lost : within ⟨4, 5⟩ ∧ ¬ within (next jump ⟨4, 5⟩ (.enter 3)) := by
+  simp [within, next, jump]
+
+theorem flush_wrong : ¬ flush ⟨3, 5⟩ (.leave 1) = some ⟨2, 5⟩ := by decide
+```
+
+**(a)** Case by case:
+
+- **`flush`, `enter`.** Its line for `enter` is the line of `step`, so `next_within` closes this case.
+- **`flush`, `leave`.** When the group leaves, the new count is 0, and 0 is at most any cap: this goal needs no `h`. When it is rejected, the counter is the same, and the goal is `h`.
+- **`jump`.** Its condition for `enter` is `c.count < c.cap`: it asks for room for one person, and then lets the whole group in. With 4 inside and cap 5 there is room for one, and a group of 3 makes 7.
+
+**(b)** `leave_accepted` says that, after a group of `n` leaves, the count is `c.count - n`. In `flush` the count goes to 0, whatever the size of the group. With 3 inside, when 1 leaves, the count should be 2, and `flush` says 0. It meets the other three statements.
+
+So `within` is an invariant of `flush`, and `flush` is still a wrong counter. The invariant says that the count never goes over the cap from a good start. It does not say that each update did what it had to. [Section 5 of the concept page](l17_concept_counter_invariant.qmd#c5-open) has another door of this kind.
+
+**A mistake to look for:** `jump` judged with groups of 1. For a group of 1 its condition is the right one, and it answers what `step` answers. Try a room that is not full, and a group larger than the room that is left.
+:::
+
+#### Exercise 5 (Advanced)
+
+**Seats sold, order by order.** A box office keeps three numbers: the seats sold, the seats left, and the seats of the theatre.
+
+```{.lean .norun}
+structure Tickets where
+  sold : Nat
+  left : Nat
+  seats : Nat
+```
+
+An order is a number of seats. An order larger than the seats left is rejected. The manager wants this: "from nothing sold and all the `k` seats left, no list of orders ends with more seats sold than the theatre has".
+
+**(a)** Write `book t n`, the tickets after an order of `n`, and `season t ns`, the tickets after a list of orders.
+
+**(b)** As a property, `enough`: `t.sold ≤ t.seats`. Look at 5 sold, 3 left, 5 seats, and an order of 1. What does it show about the manager's claim, and what does it not show?
+
+**(c)** How are the three numbers related at the manager's start, and after each order from there? Write that as a property, `good`. Prove that one order keeps it, and that every list of orders does.
+
+**(d)** Decide the manager's claim: prove it, as `never_oversold`, or give a list of orders that breaks it. Then: which of `good` and `enough` is stronger, and why?
+
+::: {.solucion}
+**Answer:** (a) Below. (b) It shows that one step loses `enough`. It does not show that the claim is false. (c) Sold and left are, together, the seats of the theatre: `t.sold + t.left = t.seats`. (d) The claim is true. `good` is stronger than `enough`.
+
+In Lean:
+
+```lean
+structure Tickets where
+  sold : Nat
+  left : Nat
+  seats : Nat
+
+def book (t : Tickets) (n : Nat) : Tickets :=
+  if n ≤ t.left then ⟨t.sold + n, t.left - n, t.seats⟩ else t
+
+def season (t : Tickets) : List Nat → Tickets
+  | [] => t
+  | n :: ns => season (book t n) ns
+
+def enough (t : Tickets) : Prop := t.sold ≤ t.seats
+
+theorem enough_lost : enough ⟨5, 3, 5⟩ ∧ ¬ enough (book ⟨5, 3, 5⟩ 1) := by
+  simp [enough, book]
+
+def good (t : Tickets) : Prop := t.sold + t.left = t.seats
+
+theorem book_good (t : Tickets) (n : Nat) (h : good t) : good (book t n) := by
+  by_cases hn : n ≤ t.left
+  · simp [book, hn]
+    simp only [good] at h
+    simp only [good]
+    omega
+  · simp [book, hn]
+    exact h
+
+theorem season_good (ns : List Nat) : ∀ t, good t → good (season t ns) := by
+  induction ns with
+  | nil =>
+    intro t h
+    exact h
+  | cons n ns ih =>
+    intro t h
+    simp only [season]
+    exact ih (book t n) (book_good t n h)
+
+theorem never_oversold (k : Nat) (ns : List Nat) :
+    enough (season ⟨0, k, k⟩ ns) := by
+  have h := season_good ns ⟨0, k, k⟩ (by simp [good])
+  simp only [good] at h
+  simp only [enough]
+  omega
+```
+
+**(a)** `book` gives the tickets themselves, with no `Option`: after a rejected order they are `t`, as before. So it does the work of `step` and `next` together. `season` has the form of `run`.
+
+**(b)** There are 3 seats left, so the order of 1 is accepted, and 6 are sold in a theatre of 5. This is `enough_lost`. A proof that one order keeps `enough` is therefore impossible.
+
+The manager speaks only of runs from `⟨0, k, k⟩`. The numbers 5, 3 and 5 do not add up: 5 sold and 3 left are 8 seats, and the theatre has 5. No run from the manager's start gets there.
+
+**(c)** At the start, 0 sold and `k` left are `k` seats. An accepted order moves `n` seats from left to sold, so the sum stays. A rejected order changes nothing.
+
+- **`book_good`, accepted.** The goal is `t.sold + n + (t.left - n) = t.seats`. The proof needs the condition `hn` here: if `n` were more than `t.left`, the subtraction would stop at 0, and the sum would grow.
+- **`season_good`.** The form is that of `run_within`: `intro t h` comes after `induction`, so `ih` is about every start, and it is used at `book t n`.
+
+**(d)** `season_good` asks for a proof that the start has the property, and `⟨0, k, k⟩` has it. So the tickets at the end have `good`. If sold and left add up to the seats, then sold is not more than the seats, and that is `enough`.
+
+This last step also shows that `good` is stronger: every `t` with `good` has `enough`. The other way round it fails: `⟨5, 3, 5⟩` has `enough` and not `good`.
+
+**A mistake to look for:** the claim given up as false after (b). One step loses `enough`, but from a state that no run from the start reaches. Look for a stronger property that one step keeps, as in [section 5 of the concept page](l17_concept_counter_invariant.qmd#c5-stronger).
+:::
+
+## Special cases and common errors
+
+::: {.error-comun}
+**Incorrect:** "the room is never over its cap", said of a run from `⟨6, 5⟩`.
+
+`run_within` asks for a proof that the start has the property. Here that is `within ⟨6, 5⟩`, which is false, so the theorem gives nothing about this run. The room is over its cap before the first update.
+
+**Correct:** say it of a start that has the property, such as `⟨3, 5⟩`. For a start that you do not know, put `within c` among the hypotheses.
+:::
+
+Three special cases, in which the state after the run is the start:
+
+- after the empty list;
+- after a list with every update rejected;
+- after a group that is let in and then goes out.
