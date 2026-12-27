@@ -29,6 +29,7 @@ format:
       - assets/lean.css             # this course only: a block meant to fail, a block with its goals
     syntax-definitions:
       - assets/lean4.xml            # this course only: pandoc ships no Lean highlighter (decision 0093)
+      - assets/dafny.xml            # this course only: nor a Dafny one (decision 0099)
     mermaid:
       theme: neutral
     toc: true

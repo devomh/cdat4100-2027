@@ -1,0 +1,481 @@
+---
+title: "Preconditions and Postconditions in Dafny: exercises"
+unit: "III"
+lesson: 21
+type: exercises
+tags: [Dafny, precondition, postcondition, verification condition, caller]
+difficulty: intermediate
+---
+
+# Preconditions and Postconditions in Dafny: exercises
+
+> **Concept page:** [Preconditions and Postconditions in Dafny, and a Condition That Could Not Be Proved](l21_concept_dafny_conditions.qmd). Read it first.
+
+Answer each exercise on paper first. Then write the file in your `dafny21`, the folder that you made in [section 1 of the concept page](l21_concept_dafny_conditions.qmd#c1-install), and run `dafny verify` on it. Answer a part before you read the next.
+
+## Clauses to write
+
+#### Exercise 1 (Basic)
+
+This method gives the change of a sale. It has no clause yet:
+
+```{.dafny .norun}
+method Change(paid: nat, price: nat) returns (c: nat)
+{
+  return paid - price;
+}
+```
+
+**(a)** Dafny could not prove that the result is a `nat`. For which calls is it not one?
+
+**(b)** Write the precondition.
+
+**(c)** Write one postcondition that fixes the change and has no subtraction.
+
+**(d)** Add a method that calls `Change` with 20 and 15, and asserts what the change is. What happens with 15 and 20?
+
+::: {.solucion}
+**Answer:** (a) The calls whose price is more than what was paid. (b) `requires price <= paid`. (c) `ensures c + price == paid`. (d) `assert c == 5;` is proved. With 15 and 20, the precondition of the call could not be proved.
+
+**(a)** A `nat` is 0 or more. With 15 paid and a price of 20, the body gives `15 - 20`, which is -5. When the price is at most what was paid, the difference is 0 or more, and it is a `nat`.
+
+**(b)** The precondition keeps out the calls of (a), and no others: `price <= paid`. When both numbers are the same, the change is 0, and the call is a good one.
+
+**(c)** The change and the price together are what was paid: `c + price == paid`. For given `paid` and `price`, only one `c` meets it.
+
+**(d)** The whole file, which verifies:
+
+```{.dafny filename="change.dfy"}
+method Change(paid: nat, price: nat) returns (c: nat)
+  requires price <= paid
+  ensures c + price == paid
+{
+  return paid - price;
+}
+
+method Caller()
+{
+  var c := Change(20, 15);
+  assert c == 5;
+}
+```
+
+Dafny proves two things in `Caller`:
+
+- **At the call,** the precondition, with the numbers of the call in it: `15 <= 20`.
+- **At the `assert`,** that `c == 5` follows from the postcondition, which is at hand after the call: `c + 15 == 20`.
+
+With 15 and 20, the first one is `20 <= 15`, which is false. So Dafny could not prove the precondition of the call, and it names that line of `Caller`. [Section 2 of the concept page](l21_concept_dafny_conditions.qmd#c2-caller) says what a caller must prove and what it may count on.
+
+**A mistake to look for:** `requires c >= 0`. A precondition speaks of the arguments of a call. The result `c` does not exist yet when the method is called.
+:::
+
+## What the caller knows
+
+#### Exercise 2 (Basic)
+
+`Ticket` gives the price of a ticket for a person of a given age. You see its first three lines, and not its body:
+
+```{.dafny .norun}
+method Ticket(age: nat) returns (p: nat)
+  ensures p <= 10
+  ensures age < 12 ==> p <= 5
+```
+
+A caller writes an `assert` after each call. Which of these can Dafny prove?
+
+After `var p := Ticket(8);`
+
+**(a)** `p <= 5`
+
+**(b)** `p == 5`
+
+**(c)** `p != 7`
+
+After `var p := Ticket(30);`
+
+**(d)** `p > 5`
+
+After `var p := Ticket(30); var q := Ticket(30);`
+
+**(e)** `p == q`
+
+**(f)** You now see the body: the price is 5 under 12 years, and 10 for the others. Does any answer change, and why?
+
+**(g)** Which clauses would you add so that all five are proved?
+
+::: {.solucion}
+**Answer:** (a) Yes. (b) No. (c) Yes. (d) No. (e) No. (f) None changes. (g) `ensures age < 12 ==> p == 5` and `ensures age >= 12 ==> p == 10`.
+
+The caller has the first line at hand, with its types, and the clauses. To say no, find a price that meets the clauses and makes the `assert` false.
+
+**(a)** 8 is less than 12, so the second clause gives `p <= 5`. Proved.
+
+**(b)** A price of 4 meets both clauses, and it is not 5. Not proved.
+
+**(c)** `p` is at most 5, so it is not 7. Proved.
+
+**(d)** 30 is not less than 12, so the second clause says nothing of `p`. The first one allows any price up to 10, and 3 is one. Not proved.
+
+**(e)** Each result is some number up to 10. No clause says that the two are the same: they could be 3 and 10. Not proved. In Lean, `f 30 = f 30` holds for any function `f`. A method is not a function. Of each call, Dafny knows only the method's first line, with its types, and its clauses.
+
+**(f)** The body gives 5 for 8 years and 10 for 30, so (b), (d) and (e) hold when the program runs. Dafny does not look at the body to verify a caller, and none of the answers changes. In this file `A` to `E` are the five parts. It will fail, at `B`, `D` and `E`:
+
+```{.dafny .fails filename="ticket.dfy"}
+method Ticket(age: nat) returns (p: nat)
+  ensures p <= 10
+  ensures age < 12 ==> p <= 5
+{
+  if age < 12 { return 5; }
+  return 10;
+}
+
+method A() { var p := Ticket(8); assert p <= 5; }
+method B() { var p := Ticket(8); assert p == 5; }
+method C() { var p := Ticket(8); assert p != 7; }
+method D() { var p := Ticket(30); assert p > 5; }
+method E() { var p := Ticket(30); var q := Ticket(30); assert p == q; }
+```
+
+~~~text
+ticket.dfy(10,33): Error: assertion might not hold
+   |
+10 | method B() { var p := Ticket(8); assert p == 5; }
+   |                                  ^^^^^^
+
+ticket.dfy(12,34): Error: assertion might not hold
+   |
+12 | method D() { var p := Ticket(30); assert p > 5; }
+   |                                   ^^^^^^
+
+ticket.dfy(13,55): Error: assertion might not hold
+   |
+13 | method E() { var p := Ticket(30); var q := Ticket(30); assert p == q; }
+   |                                                        ^^^^^^
+
+Dafny program verifier finished with 3 verified, 3 errors
+~~~
+
+**(g)** The clauses must say what the body does: `age < 12 ==> p == 5` and `age >= 12 ==> p == 10`. With them the first two are unnecessary, because both follow. This file verifies:
+
+```{.dafny filename="ticket2.dfy"}
+method Ticket(age: nat) returns (p: nat)
+  ensures age < 12 ==> p == 5
+  ensures age >= 12 ==> p == 10
+{
+  if age < 12 { return 5; }
+  return 10;
+}
+
+method A() { var p := Ticket(8); assert p <= 5; }
+method B() { var p := Ticket(8); assert p == 5; }
+method C() { var p := Ticket(8); assert p != 7; }
+method D() { var p := Ticket(30); assert p > 5; }
+method E() { var p := Ticket(30); var q := Ticket(30); assert p == q; }
+```
+
+**A mistake to look for:** to say that (b), (d) or (e) is proved "because the body does it". What a caller may count on is in the clauses ([section 2 of the concept page](l21_concept_dafny_conditions.qmd#c2-caller)).
+:::
+
+## A number for "none"
+
+#### Exercise 3 (Intermediate)
+
+The target is 4 and the list is `[4, 2, 4]`.
+
+**(a)** A search in Dafny could answer 0, 2, -1, 3 or -2. Which answer of lesson 20 does each one translate?
+
+**(b)** Which clause of [section 3 of the concept page](l21_concept_dafny_conditions.qmd#c3-clauses) does each one break, if any? In lesson 20, which clauses did `some 3` break?
+
+**(c)** Somebody writes the range clause as `r < |s|`. Write a body with one line that then meets the four clauses, for every target and every list.
+
+**(d)** Now you want the *last* occurrence, in a list of two elements. Which clause of `First2` changes, and how? Write `Last2` and verify it.
+
+::: {.solucion}
+**Answer:** (a) `some 0`, `some 2`, `none`, `some 3`, and none of them. (b) 0 breaks none; 2 breaks `earliest`; -1 breaks `missing`; 3 breaks the range clause and `earliest`; -2 breaks the range clause. `some 3` broke `hit` and `earliest`. (c) `return -2;`. (d) `earliest`: no position after `r` holds the target.
+
+**(a) and (b)** together:
+
+| Answer | It translates | It breaks |
+|---|---|---|
+| `0` | `some 0` | no clause |
+| `2` | `some 2` | `earliest` |
+| `-1` | `none` | `missing` |
+| `3` | `some 3` | the range clause and `earliest` |
+| `-2` | no answer of lesson 20 | the range clause |
+
+- **2:** position 2 holds 4, and position 0, before it, holds 4 too.
+- **-1:** it says that the target is absent, and position 0 holds it.
+- **3:** the list has positions 0, 1 and 2, so 3 is out of the range. Position 0 comes before 3 and holds 4, so `earliest` is broken too. `hit` cannot be asked, since `s[3]` has no value. That is why the range clause goes first.
+- **-2:** it is less than -1. It breaks no other clause: `hit` and `earliest` begin "if `r` is not negative", and `missing` begins "if `r` is -1".
+
+In lesson 20, `some 3` broke `hit` and `earliest`. There the question of `hit` had an answer: off the list, `lookup` gives `none`, which is not `some 4`.
+
+**(c)** With `r < |s|` alone, nothing keeps out the numbers below -1. The body `return -2;` meets that clause, since -2 is less than any length, and the other three say nothing of -2. So the four clauses hold for every target and every list, and the method never searches.
+
+**(d)** The new clause has `forall j :: r < j < |s| ==> s[j] != t`. `earliest` spoke of the positions before `r`, and this clause speaks of the positions after it. The other three stay as they are. This file verifies:
+
+```{.dafny filename="last2.dfy"}
+method Last2(t: nat, s: seq<nat>) returns (r: int)
+  requires |s| == 2
+  ensures -1 <= r < |s|
+  ensures r >= 0 ==> s[r] == t
+  ensures r >= 0 ==> forall j :: r < j < |s| ==> s[j] != t
+  ensures r == -1 ==> forall j :: 0 <= j < |s| ==> s[j] != t
+{
+  if s[1] == t { return 1; }
+  if s[0] == t { return 0; }
+  return -1;
+}
+```
+
+Its body is the one of [section 4 of the concept page](l21_concept_dafny_conditions.qmd#c4-fails), which asks about `s[1]` first. It breaks a clause of `First2`, and it is right for `Last2`.
+
+**A mistake to look for:** to take -2 for `none`. The translation gives -1 for `none`, and no other number.
+:::
+
+## Conditions that could not be proved
+
+#### Exercise 4 (Intermediate)
+
+`Clamp` brings the number `x` into the range from `lo` to `hi`. This file fails, with two errors:
+
+```{.dafny .fails filename="clamp.dfy"}
+method Clamp(x: int, lo: int, hi: int) returns (y: int)
+  ensures lo <= y <= hi
+{
+  if x < lo { return lo; }
+  if x > hi { return hi; }
+  return x;
+}
+```
+
+~~~text
+clamp.dfy(4,14): Error: a postcondition could not be proved on this return path
+  |
+4 |   if x < lo { return lo; }
+  |               ^^^^^^^^^^
+
+clamp.dfy(2,18): Related location: this is the postcondition that could not be proved
+  |
+2 |   ensures lo <= y <= hi
+  |                   ^^
+
+clamp.dfy(5,14): Error: a postcondition could not be proved on this return path
+  |
+5 |   if x > hi { return hi; }
+  |               ^^^^^^^^^^
+
+clamp.dfy(2,13): Related location: this is the postcondition that could not be proved
+  |
+2 |   ensures lo <= y <= hi
+  |              ^^
+
+Dafny program verifier finished with 0 verified, 2 errors
+~~~
+
+**(a)** For each error, write the place, what is at hand there, and which half of `lo <= y <= hi` must follow. Look at the marks `^^`.
+
+**(b)** Find values for each one. What is at fault?
+
+**(c)** Repair it.
+
+**(d)** Now a body that is only `return lo;` verifies too. Add a clause that it breaks and yours meets.
+
+::: {.solucion}
+**Answer:** (a) At `return lo;`, `y <= hi` must follow; at `return hi;`, `lo <= y` must follow. Both say `lo <= hi`. (b) `lo = 5` and `hi = 3`, with `x = 0` and with `x = 9`: the clauses are at fault.\
+So (c) `requires lo <= hi`. (d) `ensures lo <= x <= hi ==> y == x`.
+
+**(a)** Each error is one verification condition.
+
+- **First error.** The place is `return lo;`, on line 4. At hand: `x < lo`, from the `if`, and `y == lo`, from the `return`. The marks are under the second `<=`, so `y <= hi` must follow. Since `y` is `lo`, that is `lo <= hi`.
+- **Second error.** The place is `return hi;`, on line 5. At hand: `x >= lo`, because the first `if` was not taken, `x > hi` and `y == hi`. The marks are under the first `<=`, so `lo <= y` must follow. Since `y` is `hi`, that is `lo <= hi` again.
+
+Nothing at hand says how `lo` and `hi` compare.
+
+**(b)** Take `lo = 5` and `hi = 3`.
+
+- With `x = 0`, the path is the first one, and `y` is 5. `5 <= 3` is false.
+- With `x = 9`, the path is the second one, and `y` is 3. `5 <= 3` is false.
+
+No number is at least 5 and at most 3, so no body could meet the postcondition for these values. The clauses are at fault: they take a call that cannot be answered.
+
+**(c)** The method takes only the calls with `lo <= hi`. The body stays as it is.
+
+**(d)** With the precondition, `lo` is a number in the range, so `return lo;` meets the postcondition. But it moves a number that was already in the range: for `x = 3`, `lo = 0` and `hi = 5` it answers 0. The new clause says that such a number stays. This file verifies, and with the body `return lo;` the new clause could not be proved:
+
+```{.dafny filename="clamp2.dfy"}
+method Clamp(x: int, lo: int, hi: int) returns (y: int)
+  requires lo <= hi
+  ensures lo <= y <= hi
+  ensures lo <= x <= hi ==> y == x
+{
+  if x < lo { return lo; }
+  if x > hi { return hi; }
+  return x;
+}
+```
+
+**A mistake to look for:** to change the body so that it exchanges `lo` and `hi` when they are in the wrong order. The clause still says `lo <= y <= hi`, and for 5 and 3 it fails with that body too.
+:::
+
+#### Exercise 5 (Intermediate)
+
+This file has two methods, and each one has one error:
+
+```{.dafny .fails filename="middle.dfy"}
+method Middle(a: nat, b: nat) returns (m: nat)
+  requires a <= b
+  ensures a <= m <= b
+{
+  return (a + b) / 2 + 1;
+}
+
+method Root()
+{
+  assert exists n: nat :: n * n == 49;
+}
+```
+
+~~~text
+middle.dfy(5,2): Error: a postcondition could not be proved on this return path
+  |
+5 |   return (a + b) / 2 + 1;
+  |   ^^^^^^^^^^^^^^^^^^^^^^^
+
+middle.dfy(3,17): Related location: this is the postcondition that could not be proved
+  |
+3 |   ensures a <= m <= b
+  |                  ^^
+
+middle.dfy(10,2): Error: assertion might not hold
+   |
+10 |   assert exists n: nat :: n * n == 49;
+   |   ^^^^^^
+
+Dafny program verifier finished with 0 verified, 2 errors
+~~~
+
+In (a), (b), (c), (e) and (f) somebody draws a conclusion. Does it follow? If not, what does?
+
+**(a)** "`Middle` gives 6 for 3 and 8, and 6 is between them. So the program is right, and Dafny needs a hint."
+
+**(b)** "For 3 and 3 `Middle` gives 4. So the program and its clauses do not fit."
+
+**(c)** "Dafny could not prove the `assert` of `Root`. So no number has the square 49."
+
+**(d)** Repair both methods, and verify.
+
+**(e)** "Now it has 0 errors, so `Middle` gives the number halfway between the two."
+
+**(f)** "With a second precondition, `requires a > b`, the first body verifies. So the `+ 1` was right."
+
+::: {.solucion}
+**Answer:** (a) It does not follow. (b) It follows. (c) It does not follow. (d) `return (a + b) / 2;` and the hint `assert 7 * 7 == 49;`. (e) It does not follow. (f) It does not follow.
+
+**(a)** One good call is not every call. What follows: for 3 and 8 the clause holds.
+
+**(b)** 3 and 3 meet the precondition, since `3 <= 3`. The answer is 4, and `4 <= 3` is false. These values break the postcondition, so no hint can help. The clause says what was asked, so the body is what changes.
+
+**(c)** 7 has the square 49. What follows is that Dafny did not find a witness: "could not be proved" is not "false". Here a hint is missing, as in [section 4 of the concept page](l21_concept_dafny_conditions.qmd#c4-hint).
+
+**(d)** The body loses the `+ 1`. The hint goes on the line before the `assert`, and it gives the witness. This file verifies:
+
+```{.dafny filename="middle2.dfy"}
+method Middle(a: nat, b: nat) returns (m: nat)
+  requires a <= b
+  ensures a <= m <= b
+{
+  return (a + b) / 2;
+}
+
+method Root()
+{
+  assert 7 * 7 == 49;
+  assert exists n: nat :: n * n == 49;
+}
+```
+
+**(e)** The clauses say that `m` is between `a` and `b`, the two included. The body `return a;` meets them too, and for 3 and 8 it gives 3. What follows: the answer is never less than `a` or more than `b`.
+
+**(f)** No call meets both `a <= b` and `a > b`. So there was no call to prove anything about, and with those two preconditions the method verifies whatever its postcondition says ([section 4 of the concept page](l21_concept_dafny_conditions.qmd#c4-zero)). The `+ 1` is as wrong as before: 3 and 3 still give 4.
+
+**A mistake to look for:** to accept (c), and read "could not be proved" as "false". Look for values first: in (b) they show that a condition is false, and in (c) the number 7 shows that one is true.
+:::
+
+## Another specification
+
+#### Exercise 6 (Advanced)
+
+Jug A has `a` litres. Jug B has `b` litres, and room for `cap` litres in all. You pour A into B until A is empty or B is full. This method gives what each jug has at the end:
+
+```{.dafny .norun}
+method Pour(a: nat, b: nat, cap: nat) returns (a2: nat, b2: nat)
+```
+
+A method can have two results: `return 1, 2;` gives both.
+
+**(a)** Write a precondition and three postconditions, in words and then in Dafny.
+
+**(b)** For each postcondition, write a body with one line that breaks it and meets the other two.
+
+**(c)** Write the right body, and verify. Then say in words: do the clauses leave room for one answer?
+
+**(d)** Take the precondition out and verify again. What does your method answer for 0, 5 and 3? Why keep the precondition?
+
+::: {.solucion}
+**Answer:** (a) `requires b <= cap`; `ensures a2 + b2 == a + b`, `ensures b2 <= cap`\
+and `ensures a2 == 0 || b2 == cap`. The bodies of (b):\
+`return 0, 0;`, `return 0, a + b;` and `return a, b;`. (c) Yes, for one. (d) It still verifies, and it answers 2 and 3. The precondition says which calls make sense.
+
+**(a)** The precondition: B does not begin with more than it can hold. The postconditions:
+
+1. No water is lost: `a2 + b2 == a + b`.
+2. B does not hold more than its room: `b2 <= cap`.
+3. At the end A is empty or B is full: `a2 == 0 || b2 == cap`.
+
+**(b)** In the same order:
+
+1. `return 0, 0;` loses the water. With 1, 0 and 5, one litre becomes none. B holds 0 and A is empty, so the other two are met.
+2. `return 0, a + b;` pours everything. With 4, 3 and 5, B would hold 7 litres. No water is lost and A is empty.
+3. `return a, b;` pours nothing. With 1, 0 and 5, A is not empty and B is not full. No water is lost, and `b <= cap` is the precondition.
+
+Each body verifies when its own clause is taken out and the other two stay. So each postcondition is needed.
+
+**(c)** If all the water has room in B, A ends empty. If not, B ends full, and A keeps the rest. This file verifies:
+
+```{.dafny filename="jugs.dfy"}
+method Pour(a: nat, b: nat, cap: nat) returns (a2: nat, b2: nat)
+  requires b <= cap
+  ensures a2 + b2 == a + b
+  ensures b2 <= cap
+  ensures a2 == 0 || b2 == cap
+{
+  if a + b <= cap { return 0, a + b; }
+  return a + b - cap, cap;
+}
+```
+
+The clauses leave room for one answer. By the third clause there are two cases:
+
+- **A is empty.** Then B has everything, `a + b`. By the second clause, this needs `a + b <= cap`.
+- **B is full.** Then A has the rest, `a + b - cap`. A `nat` is not negative, so this needs `a + b >= cap`.
+
+Both cases are possible only when `a + b == cap`, and then the two answers are the same: 0 and `cap`.
+
+**(d)** Without the precondition this body still verifies, because it does not need it. For 0, 5 and 3, the sum 5 is more than 3, so it answers `5 - 3` and `3`: A has 2 litres and B has 3. Two litres went from B to A, and nobody pours so. The precondition is for whoever reads the clauses: it says which calls make sense.
+
+**A mistake to look for:** `a2 == 0 && b2 == cap` as the third clause, with "and" in place of "or". With 1, 0 and 5 litres, A empty and B full would need 5 litres, and there is 1. No body meets the three clauses then.
+:::
+
+## Special cases and common errors
+
+::: {.error-comun}
+**Incorrect:** `ensures r >= 0 ==> s[r] == t`, written before the range clause.
+
+Dafny reads a clause with those above it at hand. None of them says yet that `r` is less than `|s|`, so Dafny could not prove that `s[r]` has a value.
+
+**Correct:** put the range clause, `ensures -1 <= r < |s|`, first ([section 3 of the concept page](l21_concept_dafny_conditions.qmd#c3-clauses)).
+:::
+
+A special case: the empty list. Take the four clauses of the search without the precondition `|s| == 2`. For the empty list `|s|` is 0, so the range clause is `-1 <= r < 0`, and it leaves only -1. With that answer `missing` is true, because there is no position to ask about. `hit` and `earliest` begin "if `r` is not negative", and they say nothing of -1. So -1 is the one answer that meets the four clauses.

@@ -64,8 +64,11 @@
 - [L18 · Exercises](https://devomh.github.io/cdat4100-2027/u02_correctness_state/l18_exercises_vacuous_hypotheses.md)
 - [L18 · Lab](https://devomh.github.io/cdat4100-2027/u02_correctness_state/l18_lab_vacuous_hypotheses.md)
 
-## Unit III — Automated Verification and Its Limits (L20)
+## Unit III — Automated Verification and Its Limits (L20–L21)
 
 - [L20 · First occurrence, three checks](https://devomh.github.io/cdat4100-2027/u03_automated_verification/l20_concept_first_occurrence.md)
 - [L20 · Exercises](https://devomh.github.io/cdat4100-2027/u03_automated_verification/l20_exercises_first_occurrence.md)
 - [L20 · Lab](https://devomh.github.io/cdat4100-2027/u03_automated_verification/l20_lab_first_occurrence.md)
+- [L21 · Preconditions and postconditions](https://devomh.github.io/cdat4100-2027/u03_automated_verification/l21_concept_dafny_conditions.md)
+- [L21 · Exercises](https://devomh.github.io/cdat4100-2027/u03_automated_verification/l21_exercises_dafny_conditions.md)
+- [L21 · Lab](https://devomh.github.io/cdat4100-2027/u03_automated_verification/l21_lab_dafny_conditions.md)

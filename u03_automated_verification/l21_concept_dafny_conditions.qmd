@@ -1,0 +1,496 @@
+---
+title: "Preconditions and Postconditions in Dafny, and a Condition That Could Not Be Proved"
+unit: "III"
+lesson: 21
+type: concept
+tags: [Dafny, precondition, postcondition, caller, sentinel, range clause, verification condition, assert, audit]
+difficulty: intermediate
+duration: "50 mins"
+---
+
+## Learning objectives
+
+By the end of this lesson you will be able to:
+
+- **Write** the clauses of a method in Dafny: (a) postconditions that say what its result must be; (b) preconditions that say which calls it takes. *(Apply)*
+- **Carry** a specification from `Option Nat` to a signed number: (a) translate the answers, and say which numbers stand for no answer; (b) write the clauses, with the one that the new type makes necessary. *(Analyze)*
+- **Inspect** a verification condition that Dafny could not prove: (a) write it from the message: what is at hand on that path, and what must follow; (b) decide, with values, whether the program, its clauses or a missing hint is at fault. *(Analyze)*
+- **Judge** what a verified method gives: (a) what its caller may count on; (b) what "0 errors" leaves out: a clause that is missing, a precondition that nobody can meet, an `assume {:axiom}`. *(Evaluate)*
+
+> **Where this sits:** [Lesson 20](l20_concept_first_occurrence.qmd) wrote the search for a first occurrence as three clauses, and proved clauses in Lean. This lesson writes clauses in Dafny, where a solver looks for the proof, and reads what it could not prove. Lesson 22 searches a list of any length, with a loop.
+
+> **Practice:** [The lab: a sale from a shelf](l21_lab_dafny_conditions.md) · [Exercises with solutions](l21_exercises_dafny_conditions.qmd)
+
+> **Before, during and after the class.** Before the class, install Dafny (the first part of section 1) and run `git pull` in your clone of the course. The class goes through sections 1 to 4, up to "True, and not proved", and then the lab up to its Exercise 2. The rest is for later: "What 0 errors leaves out", the common errors, the frequent question and the exercise page, and the lab's Exercises 3 and 4, before lesson 22.
+
+## Why this matters {#why-this-matters}
+
+**A colleague shows you a method in Dafny. Its name is `Max`, and it is for the larger of two numbers. `dafny verify` ends with "0 errors": what the method promises is proved, for every two numbers. You run it with 3 and 5, and it prints 8. Before you read on: who is wrong, Dafny, the method or somebody else?**
+
+The promise is written in the file, in two lines. Section 1 begins there. Keep one question from this story: when a tool says "proved", ask first which sentence was proved.
+
+Lesson 20 ended with a promise too: in Dafny you write the clauses, and a solver looks for the proof. Here you write them, and you read what Dafny could not prove. You need little of the language: a method, its clauses, `if` and `return`.
+
+## 1. What a method promises
+
+### Get Dafny {#c1-install}
+
+The whole course uses one release of Dafny, 4.11.0, just as `lean-toolchain` names one release of Lean. These steps are what was done on the course's Linux machine. Other systems were not tried.
+
+1. Get `dafny-4.11.0-x64-ubuntu-22.04.zip` from [the page of the release](https://github.com/dafny-lang/dafny/releases/tag/v4.11.0). It is the release's only file for Linux.
+2. Unpack it in `~/.local/opt/dafny-4.11.0/`. This gives a folder `dafny`, with a program `dafny` in it. The folder brings its own .NET runtime and its solver, Z3, so nothing else has to be installed for `dafny verify` and `dafny audit`.
+3. Make a link to the program. The folder `~/.local/bin` must be on your PATH:
+
+    ```bash
+    ln -s ~/.local/opt/dafny-4.11.0/dafny/dafny ~/.local/bin/dafny
+    ```
+
+4. Ask for the version, with `dafny --version`. The answer begins with 4.11.0.
+
+You will also run programs, with `dafny run --target py`. That writes Python and runs it, so it needs Python 3.
+
+Then make a new folder, `dafny21`, outside your clone of the course. A block on this page with a file name above it is a file in that folder.
+
+### Two promises {#c1-max}
+
+This is your colleague's file. Write it in your `dafny21`:
+
+```{.dafny filename="max.dfy"}
+method Max(a: nat, b: nat) returns (m: nat)
+  ensures m >= a
+  ensures m >= b
+{
+  return a + b;
+}
+
+method Main()
+{
+  var m := Max(3, 5);
+  print m, "\n";
+}
+```
+
+Check it with `dafny verify max.dfy`, which ends with "0 errors".
+
+Then run it. The command is `dafny run --target py max.dfy`, which verifies the file first:
+
+~~~{.text .run}
+Dafny program verifier finished with 2 verified, 0 errors
+8
+~~~
+
+Always write `--target py`. Without it, `dafny run` needs the .NET SDK, which the folder does not bring, and stops.
+
+Now read the file, line by line.
+
+- **The first line.** A **method** has a name, its arguments with their types, and a name for its result, here `m`. The type `nat` is lesson 01's `Nat`, with one change: the difference of two `nat`s is an `int`, the type that has the negative numbers too, and it can be negative.
+- **The clauses.** After `ensures` comes a **postcondition**, a clause about the result. Here there are two: `m` is at least `a`, and `m` is at least `b`.
+- **The body** goes between braces. `return` gives the result, and a line such as `return a + b;` ends with `;`.
+- **`Main`** is where `dafny run` begins. `var m := Max(3, 5);` calls the method and keeps its result, and `print` writes it, here with a new line after it.
+
+"Clause" means what it meant in lesson 20: one of the statements that a specification makes, for every input. Many texts call the clauses of a method its *contract*.
+
+So who is wrong? Both clauses are true of 8: it is at least 3, and at least 5. They are true of `a + b` for every two natural numbers, so Dafny is right about the clauses. The method meets them, and it does not meet its purpose, the larger of the two. Whoever wrote the clauses left one out.
+
+::: {.callout-important}
+Dafny proves the clauses that are written, for every input. It has no opinion about the name of the method.
+:::
+
+### The clause that was missing {#c1-third}
+
+In lesson 20 a clause was needed when a wrong function met all the others. Here a wrong method meets both clauses, so they are not enough. What else do you ask of the larger of two numbers?
+
+It is one of the two: `m == a || m == b`, where `||` is "or". With this clause, the same body no longer verifies:
+
+```{.dafny .fails filename="third.dfy"}
+method Max(a: nat, b: nat) returns (m: nat)
+  ensures m >= a
+  ensures m >= b
+  ensures m == a || m == b
+{
+  return a + b;
+}
+```
+
+~~~text
+third.dfy(6,2): Error: a postcondition could not be proved on this return path
+  |
+6 |   return a + b;
+  |   ^^^^^^^^^^^^^
+
+third.dfy(4,17): Related location: this is the postcondition that could not be proved
+  |
+4 |   ensures m == a || m == b
+  |                  ^^
+
+Dafny program verifier finished with 0 verified, 1 error
+~~~
+
+The message has two places. Line 6 is where the method returns. Line 4 is the clause that could not be proved there. For 3 and 5 the clause is false: 8 is neither of them.
+
+Put these two lines in the place of the body's one line, and the file verifies. Try it:
+
+```{.dafny .norun}
+  if a >= b { return a; }
+  return b;
+```
+
+The three clauses do not say how to compute the result. They say what must be true of it, and the body is yours to choose.
+
+## 2. What a method asks for
+
+### Which calls it takes {#c2-bound}
+
+A postcondition is about the result. Some methods must also say which arguments they take. `Pick` gives the element at position `i` of a list. It has no clause at all, and it will fail:
+
+```{.dafny .fails filename="pick.dfy"}
+method Pick(s: seq<nat>, i: int) returns (v: nat)
+{
+  return s[i];
+}
+```
+
+~~~text
+pick.dfy(3,10): Error: index out of range
+  |
+3 |   return s[i];
+  |           ^
+
+Dafny program verifier finished with 0 verified, 1 error
+~~~
+
+`seq<nat>` is a list of natural numbers. `|s|` is its length, and `s[i]` is its element at `i`, counted from 0. The position `i` is an `int`, so it can be negative. "Index" is Dafny's word for a position: nothing here says that `i` is on the list.
+
+[Lesson 11](../u02_correctness_state/l11_concept_bounds_erasure.qmd#c1-ask) met the same question, and its `pick` asked for a bound. In Dafny the bound is a **precondition**, a clause that says which calls the method takes. It is written after `requires`, between the first line and the body:
+
+```{.dafny .norun}
+  requires 0 <= i < |s|
+```
+
+Inside the method the precondition is at hand, and it says that `i` is on the list. Whoever calls the method, its **caller**, has to prove it. In Lean the caller of `pick` gave a proof as an argument. Here the caller writes nothing more, and Dafny looks for the proof.
+
+### What the caller sees {#c2-caller}
+
+The next file calls `Pick` twice, on the shelf `[5, 0, 8]`. It has an `assert`, which asks Dafny to prove something at that place and does not make the program do anything. The file will fail twice. Before you read the output, say where:
+
+```{.dafny .fails filename="caller.dfy"}
+method Pick(s: seq<nat>, i: int) returns (v: nat)
+  requires 0 <= i < |s|
+{
+  return s[i];
+}
+
+method Caller()
+{
+  var a := Pick([5, 0, 8], 2);
+  assert a == 8;
+  var b := Pick([5, 0, 8], 3);
+}
+```
+
+~~~text
+caller.dfy(10,2): Error: assertion might not hold
+   |
+10 |   assert a == 8;
+   |   ^^^^^^
+
+caller.dfy(11,15): Error: a precondition for this call could not be proved
+   |
+11 |   var b := Pick([5, 0, 8], 3);
+   |                ^
+
+caller.dfy(2,18): Related location: this is the precondition that could not be proved
+  |
+2 |   requires 0 <= i < |s|
+  |                   ^
+
+Dafny program verifier finished with 1 verified, 2 errors
+~~~
+
+**The first error** may surprise you. Position 2 of `[5, 0, 8]` does hold 8, and `Pick` does return it. But outside `Pick`, only the type of its result `v` is known, a natural number. No clause says which one.
+
+**The second error** is about the call. Position 3 is off the list, so the precondition is false, and Dafny names it.
+
+Repair both in your `caller.dfy`:
+
+- for the first, give `Pick` a postcondition, `ensures v == s[i]`, on the line after its `requires`;
+- for the second, ask for a position that is on the list, or take the call out.
+
+Now the file verifies.
+
+Why does Dafny not look at the body? Whoever uses `Pick` reads three lines, the first line and the two clauses. And the body can change, as long as it meets them.
+
+| Clause | Who proves it | Who counts on it |
+|------------|------------|------------|
+| `requires` | the caller | the method |
+| `ensures` | the method | the caller |
+
+::: {.callout-note}
+From outside, a method is its first line and its clauses.
+:::
+
+## 3. A search whose answer is a number
+
+### A number that says none {#c3-translate}
+
+The search of lesson 20 answers with an `Option Nat`: `some i`, or `none`. Many languages answer with one number, and use -1 for "it is not there". A number that stands for "no answer" is a **sentinel**. The example has both forms until lesson 25, so say how each answer is translated before you compare two programs:
+
+| In Lean | In Dafny |
+|--------------------------|------------------------------------------|
+| `some i` | `r == i` |
+| `none` | `r == -1` |
+| `lookup xs i = some t` | `s[i] == t`, for `i` on the list |
+| nothing | `r == -2`, `r == -3` and so on |
+
+Look at the last row. `Option Nat` has no value for it, and `int` has. So the type no longer says what the answers can be, and a clause has to.
+
+### Four clauses {#c3-clauses}
+
+`First2` searches a list of two elements for the target `t`. Lists of any length wait for the loop of lesson 22. It has four postconditions, the new one first and then lesson 20's three:
+
+1. the **range clause**: `r` is -1 or a position of the list;
+2. `hit`: if `r` is not negative, position `r` holds the target;
+3. `earliest`: if `r` is not negative, no position before `r` holds the target;
+4. `missing`: if `r` is -1, no position holds the target.
+
+```{.dafny filename="two.dfy"}
+method First2(t: nat, s: seq<nat>) returns (r: int)
+  requires |s| == 2
+  ensures -1 <= r < |s|
+  ensures r >= 0 ==> s[r] == t
+  ensures r >= 0 ==> forall j :: 0 <= j < r ==> s[j] != t
+  ensures r == -1 ==> forall j :: 0 <= j < |s| ==> s[j] != t
+{
+  if s[0] == t { return 0; }
+  if s[1] == t { return 1; }
+  return -1;
+}
+```
+
+Three symbols are new:
+
+- `==>` is "if ... then";
+- `!=` is "is not equal to";
+- `forall j :: 0 <= j < r ==> ...` is "for every `j` from 0 up to `r`, without `r`".
+
+**Why does the range go first?** The clause after it reads `s[r]`, and that needs a bound, as in `Pick`. Put the range clause after `hit`, and Dafny says "index out of range". At -1 the range clause gives no position, and `s[r]` is still safe: the part on the left of `==>`, `r >= 0`, is at hand for the part on the right.
+
+The body asks lesson 20's questions: is `s[0]` the target, and if not, is `s[1]`? The file verifies.
+
+Dafny ends with "2 verified, 0 errors", and the file has one method. The number counts Dafny's pieces of work, not methods. Here one piece is the clauses themselves (is `r` on the list where `s[r]` is read?), and the other is the body.
+
+## 4. A condition that could not be proved
+
+### What Dafny has to prove {#c4-condition}
+
+A path, in lesson 20, was the conditions that lead to an answer, with that answer. `First2` has three. On every path `|s| == 2`, the precondition, is at hand. This is what each path adds:
+
+| Path | Conditions at hand | Answer at hand |
+|-------------|------------------------------|-----------|
+| first | `s[0] == t` | `r == 0` |
+| second | `s[0] != t`, `s[1] == t` | `r == 1` |
+| third | `s[0] != t`, `s[1] != t` | `r == -1` |
+
+There are four clauses to prove on each path. For each path and each clause there is a **verification condition**: the clause follows from what is at hand there. At hand are the preconditions, the conditions of the path and what the lines before gave, such as the value returned. Dafny writes these conditions and gives them to a solver, Z3, one by one or several at once.
+
+Take the second path. Its four conditions, in words:
+
+- the range clause: 1 is in the range;
+- `hit`: position 1 holds `t`, which is at hand;
+- `earliest`: position 0, the only one before 1, does not hold `t`, which is at hand too;
+- `missing`: it asks nothing, since `r` is not -1.
+
+Each one follows. This is lesson 20's question from the other side. There you asked whether some values meet the conditions of a path and make the clause false. Here Dafny looks for a proof that there are none.
+
+Dafny asks for more than postconditions:
+
+| Place | What must follow there |
+|--------------------------------|------------------------------------------|
+| a `return`, or the end of a body without one | each postcondition |
+| a call | the precondition of the method called |
+| `s[i]` | the bound: `i` is on the list |
+| an `assert` | what it says |
+| where a `nat` is expected | the value is not negative |
+
+### Read the failure {#c4-fails}
+
+Here are the same clauses, and a body that asks about `s[1]` first. It will fail. Which clause, and on which path?
+
+```{.dafny .fails filename="last.dfy"}
+method First2(t: nat, s: seq<nat>) returns (r: int)
+  requires |s| == 2
+  ensures -1 <= r < |s|
+  ensures r >= 0 ==> s[r] == t
+  ensures r >= 0 ==> forall j :: 0 <= j < r ==> s[j] != t
+  ensures r == -1 ==> forall j :: 0 <= j < |s| ==> s[j] != t
+{
+  if s[1] == t { return 1; }
+  if s[0] == t { return 0; }
+  return -1;
+}
+```
+
+~~~text
+last.dfy(8,17): Error: a postcondition could not be proved on this return path
+  |
+8 |   if s[1] == t { return 1; }
+  |                  ^^^^^^^^^
+
+last.dfy(5,21): Related location: this is the postcondition that could not be proved
+  |
+5 |   ensures r >= 0 ==> forall j :: 0 <= j < r ==> s[j] != t
+  |                      ^^^^^^
+
+Dafny program verifier finished with 1 verified, 1 error
+~~~
+
+Read it in four steps:
+
+1. **The place.** Line 8, `return 1;`. It is the first path.
+2. **The clause.** Line 5, `earliest`. The marks are under `forall`.
+3. **The condition.** At hand: `|s| == 2`, `s[1] == t` and `r == 1`. Must follow: `s[0] != t`, since 0 is the only position before 1. Nothing at hand is about the value of `s[0]`.
+4. **Values.** Is there a list with `s[1] == t` and also `s[0] == t`? Yes: `[4, 4]`, with target 4. By hand, the method finds 4 at position 1 and answers 1, and position 0 holds 4. The clause is false there.
+
+So the program and its clauses do not fit. Which one changes? The clauses say "first occurrence", and that is what was asked. The program is at fault.
+
+Dafny did not print these values. It gave the place and the clause, and you found the values.
+
+### True, and not proved {#c4-hint}
+
+Does `[4, 2, 4]` have a 2? In Dafny, `exists j ::` is "there is a `j`", and `&&` is "and". This file will fail:
+
+```{.dafny .fails filename="there.dfy"}
+method There()
+{
+  var s := [4, 2, 4];
+  assert exists j :: 0 <= j < |s| && s[j] == 2;
+}
+```
+
+~~~text
+there.dfy(4,2): Error: assertion might not hold
+  |
+4 |   assert exists j :: 0 <= j < |s| && s[j] == 2;
+  |   ^^^^^^
+
+Dafny program verifier finished with 0 verified, 1 error
+~~~
+
+The list does have a 2, at position 1. So no value can break this `assert`: it is true, and Dafny found no proof.
+
+In [lesson 07](../u01_programs_proofs/l07_concept_witness_rewrite.qmd#c2-witness) you proved such a statement by giving a witness. Here a **hint** names it: an `assert` that Dafny proves and then uses. Write this on the line before, and the file verifies:
+
+```{.dafny .norun}
+  assert s[1] == 2;
+```
+
+A hint is proved too. A wrong one, such as `assert s[2] == 2;`, gives an error of its own.
+
+So a failure has three answers. The program is at fault, or the clauses are, or a hint is missing:
+
+| What you find | What is at fault | What you change |
+|------------------------------------------|----------------|--------------------------------|
+| values that break a clause, and the clause says what was asked | the program | the body |
+| values that no body could serve | the clauses | one of them, or a new precondition that keeps those values out |
+| values that the method should not take | the clauses | a new precondition |
+| values that a method called may give, by its clauses | the clauses | a postcondition of the method called |
+| no values, and a reason why it holds | a hint is missing | an `assert` |
+
+You have met four of the rows. `last.dfy` is the first. The third is `pick.dfy`: `Pick` should not take a position that is off the list, and the change was a precondition. The fourth is `caller.dfy`, where `assert a == 8` failed: by the clauses of `Pick`, `a` could be 7. And `there.dfy` is the last. The second row has its case in the exercises.
+
+::: {.callout-tip}
+"Could not be proved" does not say "false". Look for values first. If there are none, look for the reason why it holds, and give Dafny the step that it lacks.
+:::
+
+### What 0 errors leaves out {#c4-zero}
+
+It is also a mistake to read too much into "0 errors". Here are two methods for the half of a number, and both give 7:
+
+```{.dafny filename="seven.dfy"}
+method Half1(n: nat) returns (h: nat)
+  requires n < 0
+  ensures 2 * h == n
+{
+  return 7;
+}
+
+method Half2(n: nat) returns (h: nat)
+  ensures 2 * h == n
+{
+  h := 7;
+  assume {:axiom} 2 * h == n;
+}
+```
+
+Dafny verifies both, with 0 errors. They are two ways to get "0 errors" from a method that is wrong.
+
+**`Half1`** asks for a natural number less than 0. No call can give one, so there is nothing to prove. It is the vacuous theorem of [lesson 18](../u02_correctness_state/l18_concept_vacuous_hypotheses.qmd#c2-nobody).
+
+**`Half2`** sets its result by its name: `h := 7;` gives `h` the value 7. Then it has an `assume {:axiom}`. Dafny takes the sentence after it without a proof, as Lean takes an `axiom` ([lesson 10](../u01_programs_proofs/l10_concept_audit_repair.qmd#c3-axiom)). The mark `{:axiom}` declares that this is on purpose. Without it, `dafny verify` still says 0 errors, but it adds a warning, and its last line begins "Compilation failed because warnings were found". Such a file does not pass.
+
+**A third way** is the `Max` of section 1: a clause that nobody wrote.
+
+`dafny audit seven.dfy` lists what the file assumes. Its one finding is about `Half2`: there is an `assume {:axiom}` statement in its body. The last line but one is "Dafny auditor completed with 1 findings". Of `Half1` it says nothing.
+
+| What is wrong | `verify` | `audit` | How you find it |
+|----------------------------------|----------|----------|------------------------------------------|
+| a missing clause | silent | silent | look for a wrong method that meets the clauses |
+| a precondition that nobody can meet | silent | silent | write a call |
+| an `assume {:axiom}` | silent | reported | run `dafny audit` |
+
+## Common errors {#common-errors}
+
+**"I added a precondition, and the error went away."**
+
+*Why:* with `requires s[0] != s[1]`, the body of `last.dfy` verifies. But the method no longer takes `[4, 4]`, and the mistake is now the caller's problem. A precondition says which calls make sense, not which ones the body gets right. *Correction:* correct the body.
+
+**"I worked it out by hand, and it gives the right answer for 3, 8 and 20. That should convince Dafny."**
+
+*Why:* examples do not prove a clause about every input. And you cannot collect more of them with `dafny run`, which does not run a file that does not verify. *Correction:* look for values that break the clause, or for the hint that Dafny lacks.
+
+## A frequent question {#a-frequent-question}
+
+**Where is the proof?** Nobody writes it, and nobody reads it.
+
+In Lean you wrote the steps, and Lean checked them. Here you write the clauses, Dafny writes the conditions, and Z3 answers for each one. When all are proved, you have no proof to look at: you trust Dafny and Z3. When one is not, there is no goal with steps left, only a place and what must hold there.
+
+So your work moves from the steps to the clauses. What each tool rests on is a question for lesson 25.
+
+## Exercises
+
+- The [lab](l21_lab_dafny_conditions.md) is a sale from a shelf: you write the specification, and then the method. You read a failure, and you have four tasks: *which sales can be made* (Exercise 1), *what the shelf must be* (Exercise 2), *the method, and the two commands* (Exercise 3) and *four files to judge* (Exercise 4).
+- In the [exercises with solutions](l21_exercises_dafny_conditions.qmd), answer on paper first, and then write the file in your `dafny21`:
+    - *Clauses to write* (Exercise 1), after section 2: a method that gives change.
+    - *What the caller knows* (Exercise 2), after section 2: what can be proved from outside.
+    - *A number for "none"* (Exercise 3), after section 3: from an option to a number.
+    - *Conditions that could not be proved* (Exercises 4 and 5), after section 4: write the condition, and decide what is at fault.
+    - *Another specification* (Exercise 6), after section 4: two jugs.
+
+## Summary
+
+| Concept | When | Call / formula |
+|------------------|-------------------------------------------------|---------------------------|
+| **Postcondition** | a clause about the result of a method; Dafny asks for a proof that it holds wherever the method returns | `ensures m >= a` |
+| **Precondition** | says which calls a method takes; the caller must prove it, and inside the method it is at hand | `requires`, then that `i` is on the list |
+| **Caller** | counts on the method's first line, with the types, and on its postconditions, never on the body | `ensures v == s[i]` |
+| **Sentinel** | a number that stands for "no answer": in the search, `some i` becomes `i` and `none` becomes -1, and any other negative number stands for nothing | `r == -1` |
+| **Range clause** | keeps out the numbers that are neither -1 nor a position of the list; it goes first, since a clause that reads `s[r]` needs it | `r` from -1 up to the length, without the length |
+| **Verification condition** | what must hold at a place follows from what is at hand there: the preconditions, the conditions of the path and what the lines before gave; Dafny writes them, and a solver looks for a proof of each one | at hand, `s[1] == t` and `r == 1`; must follow, `s[0] != t` |
+| **Reading a failure** | Dafny names the place and, for a postcondition or a precondition, the clause; at `s[i]` or at an `assert` the place itself says what must hold; from this you write the condition | the place, the clause, the condition, values |
+| **At fault** | values that meet what is at hand and break the clause show that the program and its clauses do not fit; if nobody can meet both, Dafny lacks a hint | `assert s[1] == 2;` |
+| **What 0 errors leaves out** | a missing clause, a precondition that nobody can meet and an `assume {:axiom}` all pass `dafny verify`; `dafny audit` reports only the last | `dafny audit seven.dfy` |
+
+## Key points
+
+- A method has preconditions, `requires`, and postconditions, `ensures`. Its caller must prove the first, and may count on the second and on the types of the first line, never on the body.
+- In a search with a signed answer, -1 stands for `none`. The other negative numbers stand for nothing, so a clause must keep them out: `-1 <= r < |s|`, before any clause that reads `s[r]`.
+- At each `return`, and at the end of a body without one, Dafny must prove a verification condition for each postcondition: the clause follows from the preconditions, the conditions of the path and what the lines before gave, such as the value returned. A message names the place and, for a postcondition or a precondition, the clause; at `s[i]` or at an `assert` the place itself says what must hold. From this you write the condition.
+- "Could not be proved" is not "false". Look for values that meet what is at hand and break the clause: with them, the program or its clauses must change. If nobody can meet both, Dafny needs a hint.
+- "0 errors" speaks of the clauses that are written. A clause that is missing, a precondition that nobody can meet and an `assume {:axiom}` all pass `dafny verify`. Of the three, `dafny audit` reports only the last.
+
+## Where to go deeper
+
+This is optional: what the lab and the exercises need is on this page.
+
+- **To look a word of the language up:** the [Dafny Reference Manual](https://dafny.org/dafny/DafnyRef/DafnyRef).
+- **A book:** K. R. M. Leino, *Program Proofs* (MIT Press, 2023).
