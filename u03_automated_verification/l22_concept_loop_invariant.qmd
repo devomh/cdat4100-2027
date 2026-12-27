@@ -1,0 +1,485 @@
+---
+title: "A Search Loop in Dafny: Its Invariant and Its Measure"
+unit: "III"
+lesson: 22
+type: concept
+tags: [Dafny, loop, loop invariant, range invariant, prefix invariant, decreases, measure, first occurrence]
+difficulty: intermediate
+duration: "50 mins"
+---
+
+## Learning objectives
+
+By the end of this lesson you will be able to:
+
+- **Write** the invariants of a loop: (a) the range of its counter; (b) what is known of the part already done, taken from the clause that the loop has to give. *(Apply)*
+- **Inspect** a loop that Dafny could not verify: (a) name the condition that failed: on entry, after a turn, or after the loop; (b) decide, with a state and whether some run reaches it, what has to change. *(Analyze)*
+- **Show** that a loop ends: (a) write its measure with `decreases`, and check it at each turn; (b) set it beside the measure of a Lean function: who proves it, what is at hand, and what happens below 0. *(Apply)*
+- **Judge** what a verified loop gives: (a) to the caller of its method; (b) beside a Lean proof of the same requirement. *(Evaluate)*
+
+> **Where this sits:** [Lesson 21](l21_concept_dafny_conditions.qmd) searched a list of two elements in Dafny, and read the conditions that could not be proved. This lesson searches a list of any length, with a loop, and ends Lab 8. Lesson 23 writes the search in Python.
+
+> **Practice:** [The lab: a search with a loop](l22_lab_loop_invariant.md) · [Exercises with solutions](l22_exercises_loop_invariant.qmd)
+
+> **Before, during and after the class.** Before the class, run `git pull` in your clone of the course. The class goes through sections 1 to 4, and then the lab up to its Exercise 2. The rest is for later: section 5, the common errors, the frequent question and the exercise page, and the lab's Exercises 3 and 4, before lesson 23.
+
+## Why this matters {#why-this-matters}
+
+**A carrier takes an order only if each package weighs at most 20 kilos. A method goes through the list of weights with a loop, and stops at the first one that is too heavy. For a list of two, Dafny followed three paths. But an order can have 3 packages, or 3000, and the loop makes up to as many turns. Before you read on: how can anybody prove something about a loop without knowing how many turns it makes?**
+
+You have the idea already, from [lesson 17](../u02_correctness_state/l17_concept_counter_invariant.qmd#c4-every): a room, and a day with any number of updates. Section 1 begins with the loop.
+
+Lesson 21 searched a list of two elements, with one `if` for each. For a list of any length you write a loop. The paths of this loop have no limit in number, so nobody can follow them all: lesson 20 said that [no symbolic run finishes all the paths of a search](l20_concept_first_occurrence.qmd#c3-run). Here you prove something about all of them, and end Lab 8.
+
+## 1. A loop, turn by turn
+
+### Turn by turn {#c1-turns}
+
+To understand a loop, write down its variables each time it asks whether to go on.
+
+First make a new folder, `dafny22`, outside your clone of the course. A block on this page with a file name above it is a file in that folder.
+
+The method is `Light(s, cap)`. The list `s` is an order, with the weight of each package, and `cap` is the most that a package may weigh. The method answers whether every package weighs at most `cap`. Its answer, `ok`, is a `bool`: `true` or `false`. This is its body:
+
+```{.dafny .norun}
+  var i := 0;
+  while i < |s|
+  {
+    if s[i] > cap { return false; }
+    i := i + 1;
+  }
+  return true;
+```
+
+- `var i := 0;` makes a counter, `i`, that starts at 0.
+- `while i < |s|` asks its condition, `i < |s|`. If it is true, the body between the braces runs, and then the condition is asked again. If it is false, the program goes on after the loop.
+- `i := i + 1;` gives `i` a new value: the old one plus 1.
+- The `return` inside the loop ends the method there, with no more turns.
+
+Each pass through the body is a **turn**. The **state** of the loop is the values of its variables when the condition is asked. Here is the run on `[5, 0, 8]` with 20, one row each time the condition is asked:
+
+| `i` | Looked at already | Is `i < 3`? |
+|-----|----------------------|----------------------------|
+| 0 | nothing | yes |
+| 1 | position 0 | yes |
+| 2 | positions 0 and 1 | yes |
+| 3 | all three | no: `return true` |
+
+And this is the run on `[5, 25, 8]`:
+
+| `i` | Looked at already | Is `i < 3`? |
+|-----|----------------------|----------------------------|
+| 0 | nothing | yes |
+| 1 | position 0 | yes, and in that turn `s[1]` is 25: `return false` |
+
+The first run makes three turns. The second one ends in its second turn. The number of turns depends on the list, but one sentence fits every row of both tables: **every package before `i` weighs at most 20.** Keep that sentence for section 2.
+
+### What Dafny knows after a loop {#c1-after}
+
+Dafny does not go through the turns, as you did in the tables. After the loop it knows little, unless you say it.
+
+Give `Light` two clauses. In words: if the answer is `true`, every package weighs at most `cap`; if it is not, some package weighs more. In Dafny `!` is "not", so `!ok` says that the answer is not `true`. The program is right, and this file will fail:
+
+```{.dafny .fails filename="bare.dfy"}
+method Light(s: seq<nat>, cap: nat) returns (ok: bool)
+  ensures ok ==> forall j :: 0 <= j < |s| ==> s[j] <= cap
+  ensures !ok ==> exists j :: 0 <= j < |s| && s[j] > cap
+{
+  var i := 0;
+  while i < |s|
+  {
+    if s[i] > cap { return false; }
+    i := i + 1;
+  }
+  return true;
+}
+```
+
+~~~text
+bare.dfy(11,2): Error: a postcondition could not be proved on this return path
+   |
+11 |   return true;
+   |   ^^^^^^^^^^^^
+
+bare.dfy(2,17): Related location: this is the postcondition that could not be proved
+  |
+2 |   ensures ok ==> forall j :: 0 <= j < |s| ==> s[j] <= cap
+  |                  ^^^^^^
+
+Dafny program verifier finished with 1 verified, 1 error
+~~~
+
+Read it [as in lesson 21](l21_concept_dafny_conditions.qmd#c4-fails):
+
+- **The place:** `return true;`, after the loop.
+- **The clause:** the first one.
+- **At hand:** the loop has ended, so `i >= |s|`; and `ok` is `true`.
+- **Must follow:** every package weighs at most `cap`.
+
+Nothing at hand is about the weights that the loop has looked at. So look for values that break the clause: the order `[25]`, with `cap` 20, `i` equal to 1 and `ok` equal to `true`. They meet what is at hand, and package 0 weighs more than 20.
+
+But no run ends so. With `[25]` the method answers `false` in its first turn. In lesson 21 such values would have shown that the program and its clauses do not fit. Here they are a state that Dafny cannot rule out, since nobody told it what the loop has found.
+
+The other `return` gave no error. At `return false;` the condition `s[i] > cap` is at hand, and position `i` is the witness that the second clause asks for.
+
+## 2. What stays true
+
+### Two lines for Dafny {#c2-prefix}
+
+What the loop has found is the sentence of section 1. Now it needs a name, and a line in the program.
+
+A **loop invariant** is a property of the state that holds every time the condition is asked. The word is [lesson 17's](../u02_correctness_state/l17_concept_counter_invariant.qmd#c2-three), with a turn in the place of an update, and with one difference. There, an invariant was a property that one step keeps, from every state that has it. A loop invariant has to hold only in the states that runs reach: in each of them, from the first one on.
+
+You write it between the `while` line and the body, after the word `invariant`. `Light` has two.
+
+**The prefix invariant.** Take the clause about the whole list, and put `i` in the place of `|s|`:
+
+- the clause: `forall j :: 0 <= j < |s| ==> s[j] <= cap`
+- the invariant: `forall j :: 0 <= j < i ==> s[j] <= cap`
+
+The invariant speaks of the part already looked at. When `i` is 0 there is no such part, and it says nothing. When `i` is `|s|`, it is the clause.
+
+**The range invariant.** `0 <= i <= |s|` says where the counter can be. It goes first, since the other one reads `s[j]`: without it, or with it in second place, Dafny says "index out of range". And it has `<=` on the right, not `<`: when the condition is false at last, `i` is `|s|`.
+
+This file verifies. Its third new line, `decreases`, is for section 4, and `Main` prints the answers for the two orders of section 1:
+
+```{.dafny filename="light.dfy"}
+method Light(s: seq<nat>, cap: nat) returns (ok: bool)
+  ensures ok ==> forall j :: 0 <= j < |s| ==> s[j] <= cap
+  ensures !ok ==> exists j :: 0 <= j < |s| && s[j] > cap
+{
+  var i := 0;
+  while i < |s|
+    invariant 0 <= i <= |s|
+    invariant forall j :: 0 <= j < i ==> s[j] <= cap
+    decreases |s| - i
+  {
+    if s[i] > cap { return false; }
+    i := i + 1;
+  }
+  return true;
+}
+
+method Main()
+{
+  var a := Light([5, 0, 8], 20);
+  var b := Light([5, 25, 8], 20);
+  print a, " ", b, "\n";
+}
+```
+
+`dafny run --target py light.dfy` verifies the file, and then runs it:
+
+~~~{.text .run}
+Dafny program verifier finished with 3 verified, 0 errors
+true false
+~~~
+
+The invariants change nothing in what the program does: they are there for the proof.
+
+::: {.callout-important title="An invariant has to be proved too"}
+Dafny accepts an invariant only if it proves two things: that it holds on entry, before the first turn, and that a turn keeps it. A property can hold in every run and still not pass: [Exercise 3 of the exercise page](l22_exercises_loop_invariant.qmd#exercise-3-intermediate) has one.
+:::
+
+### On entry, after a turn, after the loop {#c2-three}
+
+How do two lines cover 3000 turns? Dafny proves them on entry, and then for one turn, whichever it is. That covers any number of turns.
+
+@fig-light shows the three places where the invariants of `Light` matter.
+
+```{mermaid}
+%%| label: fig-light
+%%| fig-cap: "The loop of `Light`. The invariants have to be proved at arrows 1 and 2, and Dafny uses them at arrow 3."
+%%| fig-alt: "A flow chart of the method Light. The box i := 0 leads to the question i < |s|, by an arrow labelled 1: on entry. The answer no, labelled 3: after the loop, leads to return true. The answer yes leads to the question s[i] > cap. Its yes leads to return false. Its no leads to the box i := i + 1, and from there an arrow labelled 2: after a turn goes back to the first question."
+flowchart TD
+  A["i := 0"]
+  Q{"i < |s| ?"}
+  T["return true"]
+  H{"s[i] > cap ?"}
+  F["return false"]
+  N["i := i + 1"]
+  A -->|"1: on entry"| Q
+  Q -->|"no (3: after the loop)"| T
+  Q -->|"yes"| H
+  H -->|"yes"| F
+  H -->|"no"| N
+  N -->|"2: after a turn"| Q
+```
+
+At each of the three there is something at hand and something that must follow. This is the prefix invariant of `Light`, where "light" is short for "weighs at most `cap`":
+
+| Where | At hand | Must follow | Why |
+|-----------|----------------------------|----------------------|----------------------------|
+| 1. On entry | `i == 0` | every package before 0 is light | there is none |
+| 2. After a turn | the invariants for `i`; `i` is less than the length; `s[i] <= cap`, since the method did not return | the same, with `i + 1` in the place of `i` | the packages before `i`, by the invariant; package `i`, by the `if` |
+| 3. After the loop | the invariants; it is false that `i` is less than the length | the clause | `i` is the length, so the invariant is the clause |
+
+Row 3 uses the range invariant too. The condition is false, so `i` is at least `|s|`; the range invariant says that it is at most `|s|`; so it is `|s|`.
+
+Rows 1 and 2 are the base case and the recursive case of [an induction](../u01_programs_proofs/l08_concept_append_induction.qmd#c3-induction), which you do not write. It was so in lesson 17: the start has the property, one step keeps it, and so every run keeps it.
+
+What has to be proved at each of the three is a [verification condition](l21_concept_dafny_conditions.qmd#c4-condition), as in lesson 21. Inside a turn there are more of them: where `s[i]` is read, `i` must be a position of the list; and at a `return`, the clauses must hold. A turn that ends in `return` need not keep the invariant, since the loop's condition is not asked again.
+
+## 3. When Dafny cannot prove it
+
+### An invariant that says too much {#c3-strict}
+
+Somebody writes the range invariant with `<`, "since a position is less than the length". The rest of the method is the same. The file will fail twice, and each message says which of the two proofs is missing:
+
+```{.dafny .fails filename="less.dfy"}
+method Light(s: seq<nat>, cap: nat) returns (ok: bool)
+  ensures ok ==> forall j :: 0 <= j < |s| ==> s[j] <= cap
+  ensures !ok ==> exists j :: 0 <= j < |s| && s[j] > cap
+{
+  var i := 0;
+  while i < |s|
+    invariant 0 <= i < |s|
+    invariant forall j :: 0 <= j < i ==> s[j] <= cap
+    decreases |s| - i
+  {
+    if s[i] > cap { return false; }
+    i := i + 1;
+  }
+  return true;
+}
+```
+
+~~~text
+less.dfy(7,21): Error: this loop invariant could not be proved on entry
+ Related message: loop invariant violation
+  |
+7 |     invariant 0 <= i < |s|
+  |                      ^
+
+less.dfy(7,21): Error: this invariant could not be proved to be maintained by the loop
+ Related message: loop invariant violation
+  |
+7 |     invariant 0 <= i < |s|
+  |                      ^
+
+Dafny program verifier finished with 1 verified, 2 errors
+~~~
+
+**The first message** says "on entry". At hand: `i == 0`. Must follow: `0 < |s|`. A state that breaks it is the empty order, with `i` equal to 0. A run reaches it: it is the first state of `Light([], 20)`.
+
+**The second message** says "maintained by the loop". In our words, a turn has to **keep** the invariant. At hand: `0 <= i < |s|`, and a turn that goes to its end. Must follow: `i + 1 < |s|`. A state that breaks it is the order `[5]`, with `i` equal to 0 before the turn and to 1 after it. A run reaches this one too, with `cap` 20. In fact, in every run that ends with `return true`, `i` is `|s|` at last.
+
+So the loop is right, and the invariant is false in states that runs reach. It says **too much**. Change the invariant, not the loop. A precondition would not do: with `requires |s| > 0` only the first message would go away.
+
+### Does a run reach it? {#c3-state}
+
+Both messages of `less.dfy` were judged in the same way. First find a state that breaks the condition. Then ask whether some run reaches it.
+
+Do it with another file. Here the two invariants are the right ones, and the loop moves two positions a turn. It will fail twice, each time at "maintained":
+
+```{.dafny .fails filename="skip.dfy"}
+method Light(s: seq<nat>, cap: nat) returns (ok: bool)
+  ensures ok ==> forall j :: 0 <= j < |s| ==> s[j] <= cap
+  ensures !ok ==> exists j :: 0 <= j < |s| && s[j] > cap
+{
+  var i := 0;
+  while i < |s|
+    invariant 0 <= i <= |s|
+    invariant forall j :: 0 <= j < i ==> s[j] <= cap
+    decreases |s| - i
+  {
+    if s[i] > cap { return false; }
+    i := i + 2;
+  }
+  return true;
+}
+```
+
+~~~text
+skip.dfy(7,21): Error: this invariant could not be proved to be maintained by the loop
+ Related message: loop invariant violation
+  |
+7 |     invariant 0 <= i <= |s|
+  |                      ^^
+
+skip.dfy(8,14): Error: this invariant could not be proved to be maintained by the loop
+ Related message: loop invariant violation
+  |
+8 |     invariant forall j :: 0 <= j < i ==> s[j] <= cap
+  |               ^^^^^^
+
+Dafny program verifier finished with 1 verified, 2 errors
+~~~
+
+**The prefix invariant, line 8.** At hand: the packages before `i` are light, and package `i` is light too. Must follow: the packages before `i + 2` are light. Nothing at hand is about package `i + 1`. A state that breaks it: the order `[5, 25]` with `cap` 20, and `i` equal to 0 before the turn and to 2 after it. A run reaches it: this is the first turn of `Light([5, 25], 20)`. And that run answers `true`, with a package of 25. The loop is wrong.
+
+**The range invariant, line 7.** The order `[5]`, with `i` equal to 0 and then to 2, which is more than the length. With `cap` 20 it is the first turn of a run too.
+
+The state, and whether a run reaches it, tell you what to change:
+
+| What you find | What you change |
+|------------------------------------------|------------------------------------------------|
+| a state that a run reaches, and the clause or the invariant says what it should | the loop (`skip.dfy`) |
+| a state that a run reaches, and the loop does what it should | the invariant, which says too much (`less.dfy`), or start the loop where it is true; a clause, as in lesson 21; or the measure, in section 4 |
+| a state that no run reaches | the invariants, which say **too little**: add one that keeps the state out (`bare.dfy`) |
+| no state, and a reason why there is none | give Dafny a hint, as in lesson 21 |
+
+Lesson 12 asked the same of [a refusal](../u02_correctness_state/l12_concept_termination_measure.qmd#c2-diagnose): do the calls end from the inputs that break the goal?
+
+## 4. The loop ends
+
+### A number that goes down {#c4-measure}
+
+The loop invariants do not say that the loop ends. Here somebody forgot `i := i + 1;`. The file will fail, with one error:
+
+```{.dafny .fails filename="stuck.dfy"}
+method Light(s: seq<nat>, cap: nat) returns (ok: bool)
+  ensures ok ==> forall j :: 0 <= j < |s| ==> s[j] <= cap
+  ensures !ok ==> exists j :: 0 <= j < |s| && s[j] > cap
+{
+  var i := 0;
+  while i < |s|
+    invariant 0 <= i <= |s|
+    invariant forall j :: 0 <= j < i ==> s[j] <= cap
+    decreases |s| - i
+  {
+    if s[i] > cap { return false; }
+  }
+  return true;
+}
+```
+
+~~~text
+stuck.dfy(6,2): Error: decreases expression might not decrease
+  |
+6 |   while i < |s|
+  |   ^^^^^
+
+Dafny program verifier finished with 1 verified, 1 error
+~~~
+
+Each other condition is proved: a turn that changes nothing keeps every invariant. But on `[5]` with 20 this loop never ends. Without a measure, the clauses speak only of the runs that end.
+
+`decreases |s| - i` gives the **measure**, [lesson 12's word](../u02_correctness_state/l12_concept_termination_measure.qmd#c2-measure): how many packages are left. Dafny asks two things of each turn that goes to its end:
+
+1. the measure is not negative when the turn starts;
+2. the measure is less when the turn ends.
+
+Together they show that the loop ends. If it never ended, a whole number that goes down at every turn would be negative sooner or later. But no turn that goes to its end starts from a negative one.
+
+Of a turn that returns, Dafny asks neither of the two things. For the others, it checks both at the end of the turn, so when the first one fails, its message says "at end of loop iteration". But the value that must not be negative is the one from the turn's start.
+
+| File, order | The measure at the start of each turn | After the last turn |
+|---------------------------|----------------------------|----------------------|
+| `light.dfy`, `[5, 0, 8]` | 3, 2, 1 | 0 |
+| `stuck.dfy`, `[5]` | 1, 1, 1 and so on | there is no last turn |
+
+Ask the question of section 3 here too. If one of the two fails in a state that a run reaches, and the loop does what it should and ends, change the measure. [Exercise 2 of the lab](l22_lab_loop_invariant.md#exercise-2-the-search-ends) is about the measure of the search.
+
+::: {.callout-tip title="Always write the line"}
+Without a `decreases` line, Dafny tries a measure taken from the loop's condition. For `i < |s|` it is `|s| - i`, so `light.dfy` verifies without the line. If the measure that it tries does not serve, there is an error. Write the line anyway: it says why the loop ends.
+:::
+
+### Beside Lean's measure {#c4-lean}
+
+You have written this number before. In lesson 12, [`units_from`](../u02_correctness_state/l12_concept_termination_measure.qmd#c2-write) goes through a list from position `i` on, and its measure is `xs.length - i`. The measure of `Light` is `|s| - i`. It is the same number, and what changes is who proves that it goes down:
+
+| | In Lean, `units_from` | In Dafny, `Light` |
+|-----------------|----------------------------------|----------------------------------|
+| Where it is written | `termination_by`, after the function | `decreases`, under the `while` line |
+| When it goes down | at each recursive call | at each turn that goes to its end |
+| At hand | the conditions of the `if`s that lead to the call | the invariants, the loop's condition and the conditions of the path |
+| Who proves it | you, after `decreasing_by` | the solver |
+| Below 0 | a subtraction on `Nat` stops at 0: `2 - 5` is 0 | a subtraction gives a negative number: `2 - 5` is -3 |
+
+The last row explains the first of Dafny's two questions. A measure in `Nat` cannot be negative. Dafny's can, so Dafny asks that it is not negative at the start of each turn that goes to its end. After the last turn it may be.
+
+In both, the measure says that the program ends, and not that its answer is right. The clauses say that.
+
+## 5. What is proved
+
+### What leaves the method {#c5-out}
+
+The loop invariants are for Dafny, inside the method. The caller has the clauses.
+
+Whoever calls `Light` sees its first line and its two clauses: no `i`, no invariant, no measure. Suppose that somebody takes the first clause out of `light.dfy`. The file still has 0 errors, and its invariants are still proved. But think of a caller that received its order from somebody else, and gets `true`. It can no longer prove that a package is light.
+
+So judge the two things by different questions:
+
+- **Invariants that Dafny proves:** do they, together, give the clauses? The range invariant alone is proved, and it does not give the first clause.
+- **The method:** do its clauses say what its caller needs?
+
+### One requirement, two proofs {#c5-both}
+
+Lab 8 asks for the first occurrence twice: in Lean, [in lesson 20's lab](l20_lab_first_occurrence.md), and in Dafny, [in this lesson's lab](l22_lab_loop_invariant.md). In the end you have two programs and two proofs:
+
+| | In Lean, `firstIdx` | In Dafny, `FirstIdx` |
+|--------------------|----------------------------------|----------------------------------|
+| The answer | `some i` or `none` | a number, with -1 for `none` |
+| How it goes through the list | a recursive call for the rest | a loop, one position a turn |
+| What an induction has at hand | `ih`, about the rest: the part not looked at yet | the invariant, about the part already looked at |
+| What you write for the proof | every step | the invariants and the measure |
+| What is proved | lesson 20's three clauses | the range clause, and those three |
+
+The three clauses [leave room for one answer](l20_concept_first_occurrence.qmd#c2-one). So if both files are accepted, the two programs agree on every target and every list, under [lesson 21's translation](l21_concept_dafny_conditions.qmd#c3-translate): `some i` is `i`, and `none` is -1.
+
+That rests on two things that no tool checked: that the clauses were translated well, and that they say "first occurrence". You have two programs, two proofs, and one translation that nobody proved.
+
+## Common errors {#common-errors}
+
+**"I want the clause, so I write the clause as the invariant."**
+
+`invariant forall j :: 0 <= j < |s| ==> s[j] <= cap`
+
+*Why:* Dafny could not prove it on entry. For the order `[25]`, with `cap` 20, it is false before the first turn. The clause is what the loop has to find out. *Correction:* write `i` in the place of `|s|`.
+
+**"The message points at `return true;`, so the mistake is in that line."**
+
+*Why:* in `bare.dfy` the message points there, after the loop, and that line is right. What is missing has to be said at the loop. *Correction:* write the condition, with what is at hand and what must follow, and ask what is not at hand.
+
+## A frequent question {#a-frequent-question}
+
+**Why does Dafny not find the invariant?** It finds some simple bounds. What the loop has found out, you say.
+
+For example, start `i` at 0 and write this loop:
+
+`while i < 10 { i := i + 1; }`
+
+After it Dafny proves `assert i == 10;` with no invariant: it found a bound for `i` by itself. Now let the same turn also have `k := k + 2;`, with `k` from 0. Dafny could not prove `assert k == 20;` until somebody writes how `k` and `i` go together.
+
+An invariant is an idea about why the loop is right. The clauses are the best place to look for it. Or write down the state of three or four turns, as in section 1, and look for a sentence that fits every row. That it fits your rows proves nothing yet: Dafny looks for the proof.
+
+## Exercises
+
+- The [lab](l22_lab_loop_invariant.md) is the second half of Lab 8: the search of lesson 20's lab, in Dafny, for a list of any length. You read a failure, and you have four tasks: *the part already looked at* (Exercise 1), *the search ends* (Exercise 2), *from the other end* (Exercise 3) and *two halves of a lab* (Exercise 4).
+- In the [exercises with solutions](l22_exercises_loop_invariant.qmd), answer on paper first, and then write the file in your `dafny22`:
+    - *Invariants to write* (Exercises 1 and 2), after section 2: two variables, and the dearest product. Leave 2\ (d) until after section 3, and 1\ (d) until after section 4.
+    - *A state, and whether a run reaches it* (Exercise 3), after section 3: too much or too little?
+    - *Does the loop end?* (Exercise 4), after section 4: three loops and their measures.
+    - *What is proved?* (Exercise 5), after section 5: does it follow?
+    - *A loop with no list* (Exercise 6), after section 4: full boxes.
+
+## Summary
+
+| Concept | When | Call / formula |
+|------------------|-------------------------------------------------|---------------------------|
+| **Loop, turn, state** | a loop runs its body as long as its condition is true; each time is a turn, and the state is the values of its variables when the condition is asked | `while` |
+| **Loop invariant** | a property of that state that holds every time the condition is asked: before the first turn, and after each turn that goes to its end | `invariant` |
+| **On entry, kept** | Dafny asks for two proofs of an invariant: before the first turn; and that a turn keeps it, with the invariants, the loop's condition and the conditions of the path at hand; as in an induction, the two cover any number of turns | "on entry", "maintained by the loop" |
+| **After the loop** | of the variables that the loop changes, Dafny knows what the invariants say, that the condition is false, and some simple bounds that it finds by itself | in `Light`, `i` is the length |
+| **Range invariant** | says where the counter can be; it has `<=`, since `i` is the length when the condition is false at last, and it goes first, since an invariant that reads `s[j]` needs it | `i` from 0 up to the length, with the length |
+| **Prefix invariant** | in a search from the left, the clause that says `forall` of the whole list, with `i` in the place of the length; it says nothing when `i` is 0, and is the clause when `i` is the length | `forall`, for each `j` before\ `i` |
+| **A state that a run reaches** | when a condition is not proved, look for a state that meets what is at hand and breaks what must follow; if a run reaches it, the loop, a clause, the invariant or the measure is wrong; if none does, the invariants say too little | a state, then a run |
+| **Measure of a loop** | a whole number that, in each turn that goes to its end, is not negative when the turn starts and is less when it ends; without one, the clauses speak only of the runs that end | `decreases` |
+| **In Lean and in Dafny** | in Lean you write the proof that the measure goes down, and the subtraction stops at 0; in Dafny the solver looks for the proof, and the subtraction goes below 0 | `termination_by`, `decreases` |
+| **One requirement, two proofs** | two programs that meet the clauses of a first occurrence give the same answers, with -1 for `none`; neither tool checks that translation, nor that the clauses say what was asked | `firstIdx`, `FirstIdx` |
+
+## Key points
+
+- A loop invariant holds each time the loop's condition is asked. For a search from the left, take the clause that says `forall` of the whole list, and put the counter `i` in the place of `|s|`: it then speaks of the part already looked at. The range invariant, `0 <= i <= |s|`, goes before it.
+- Dafny asks for two proofs of an invariant: on entry, and after a turn, with the invariants, the loop's condition and the path at hand. After the loop it knows what the invariants say, that the condition is false, and some simple bounds that it finds by itself.
+- If a condition is not proved, look for a state that meets what is at hand and breaks what must follow. Does some run reach it? If one does, the loop, a clause, the invariant or the measure is wrong. If none does, the invariants say too little: add what keeps that state out.
+- `decreases` gives the measure: a whole number that, in each turn that goes to its end, is not negative when the turn starts and is less when it ends. In Lean you prove that it goes down, and a subtraction of natural numbers stops at 0; in Dafny the solver looks for the proof, and the subtraction goes below 0.
+- The caller gets the clauses, not the invariants. A Lean proof and a Dafny proof speak of two programs. If both meet the clauses of a first occurrence, the answers are the same, with -1 for `none`: a translation that neither tool checks.
+
+## Where to go deeper
+
+This is optional: what the lab and the exercises need is on this page.
+
+- **To look a word of the language up:** the [Dafny Reference Manual](https://dafny.org/dafny/DafnyRef/DafnyRef).
+- **A book:** K. R. M. Leino, *Program Proofs* (MIT Press, 2023).

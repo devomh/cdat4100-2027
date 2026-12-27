@@ -1,0 +1,464 @@
+---
+title: "A Search Loop in Dafny: Its Invariant and Its Measure: exercises"
+unit: "III"
+lesson: 22
+type: exercises
+tags: [Dafny, loop invariant, measure, termination, verification condition]
+difficulty: intermediate
+---
+
+# A Search Loop in Dafny: Its Invariant and Its Measure: exercises
+
+> **Concept page:** [A Search Loop in Dafny: Its Invariant and Its Measure](l22_concept_loop_invariant.qmd). Read it first.
+
+Answer each exercise on paper first. Then write the file in your `dafny22`, the folder that you made in [section 1 of the concept page](l22_concept_loop_invariant.qmd#c1-turns), and run `dafny verify` on it. Answer a part before you read the next.
+
+## Invariants to write
+
+#### Exercise 1 (Basic)
+
+A machine gives `n` coins of 25 cents, one a turn. The result `c` is how many cents it gave. Here it is with no loop invariant and no measure yet:
+
+```{.dafny .norun filename="quarters.dfy"}
+method Quarters(n: nat) returns (c: nat)
+  ensures c == 25 * n
+{
+  c := 0;
+  var i := 0;
+  while i < n
+  {
+    c := c + 25;
+    i := i + 1;
+  }
+}
+```
+
+**(a)** For `n` 3, write `i` and `c` each time the condition is asked.
+
+**(b)** Write two loop invariants: the range invariant, and one that ties `c` to `i`.
+
+**(c)** After the loop, what is at hand? Why does the clause follow? Where do you use the upper bound of the range?
+
+**(d)** Write the measure, and its values for `n` 3.
+
+::: {.solucion}
+**Answer:** (a) 0 and 0; 1 and 25; 2 and 50; 3 and 75. (b) `0 <= i <= n` and `c == 25 * i`. (c) The two invariants, and `i >= n`. So `i == n`, and the clause follows. The upper bound gives `i == n`. (d) `n - i`: 3, 2 and 1 at the start of the turns, and 0 after the last.
+
+**(a)** The condition is asked four times, and there are three turns:
+
+| The condition is asked | `i` | `c` | `i < 3` |
+|---|---|---|---|
+| on entry | 0 | 0 | true |
+| after turn 1 | 1 | 25 | true |
+| after turn 2 | 2 | 50 | true |
+| after turn 3 | 3 | 75 | false |
+
+**(b)** The counter goes from 0 to `n`, the two included, so the range invariant is `0 <= i <= n`. For the other one, take the clause that the loop has to give, `c == 25 * n`, and put `i` in the place of `n`: `c == 25 * i`. In the table, every row meets it. The file verifies with both:
+
+```{.dafny filename="quarters.dfy"}
+method Quarters(n: nat) returns (c: nat)
+  ensures c == 25 * n
+{
+  c := 0;
+  var i := 0;
+  while i < n
+    invariant 0 <= i <= n
+    invariant c == 25 * i
+    decreases n - i
+  {
+    c := c + 25;
+    i := i + 1;
+  }
+}
+```
+
+**(c)** After the loop, three things are at hand:
+
+- the range invariant, `0 <= i <= n`;
+- the other invariant, `c == 25 * i`;
+- the condition is false, so `i >= n`.
+
+From `i <= n` and `i >= n`, `i == n`. Put `n` for `i` in the second invariant, and it is the clause: `c == 25 * n`.
+
+The upper bound is used in the first of these two steps. Without `i <= n`, `i` could be `n + 1`, with 25 cents too many: that state meets `c == 25 * i` and `i >= n`, and it breaks the clause. No run reaches it, but Dafny could not prove the clause.
+
+**(d)** What is left to do is `n - i`, the coins that the machine has not given yet. For `n` 3 it is 3, 2 and 1 at the start of the three turns, and 0 after the last. Each turn takes 1 from it.
+
+**A mistake to look for:** `c == 25 * n` as the invariant. It is what you want at the end, and on entry `c` is 0. So it is false there, unless `n` is 0.
+:::
+
+#### Exercise 2 (Intermediate)
+
+This method gives the highest price of a list that is not empty. Its loop has a measure, and no invariant yet:
+
+```{.dafny .norun filename="dearest.dfy"}
+method Dearest(s: seq<nat>) returns (m: nat)
+  requires |s| > 0
+  ensures forall j :: 0 <= j < |s| ==> s[j] <= m
+  ensures exists j :: 0 <= j < |s| && s[j] == m
+{
+  m := s[0];
+  var i := 1;
+  while i < |s|
+    decreases |s| - i
+  {
+    if s[i] > m { m := s[i]; }
+    i := i + 1;
+  }
+}
+```
+
+**(a)** Say its two postconditions in words. Which answer meets the first and breaks the second, for `[5, 0, 8]`?
+
+**(b)** Write three invariants: the range, and one for each clause.
+
+**(c)** In a turn with `s[i] > m`, why is each one kept?
+
+**(d)** A colleague starts with `m := 0;` and `var i := 0;`, and her range invariant starts from 0. The other two invariants are yours. Which condition fails, and for which invariant? Is her program wrong? What would you change?
+
+::: {.solucion}
+**Answer:** (a) No price is more than `m`; some price is `m`. 9, for example. (b) `1 <= i <= |s|`, and the two clauses with `i` for `|s|`. (c) The new `m` is `s[i]`, more than the old one, and position `i` has it. (d) The one on entry, for the third invariant. Her program is right. The invariant says too much there: change it, or start the loop at `s[0]` with `i` 1.
+
+**(a)** The first: no price of the list is more than `m`. The second: some price of the list is `m`. For `[5, 0, 8]`, 9 meets the first and breaks the second: no price is more than 9, and none is 9.
+
+**(b)** The loop starts with one price looked at, so the range is `1 <= i <= |s|`. For each clause, say of the first `i` prices what it says of all. The file verifies:
+
+```{.dafny filename="dearest.dfy"}
+method Dearest(s: seq<nat>) returns (m: nat)
+  requires |s| > 0
+  ensures forall j :: 0 <= j < |s| ==> s[j] <= m
+  ensures exists j :: 0 <= j < |s| && s[j] == m
+{
+  m := s[0];
+  var i := 1;
+  while i < |s|
+    invariant 1 <= i <= |s|
+    invariant forall j :: 0 <= j < i ==> s[j] <= m
+    invariant exists j :: 0 <= j < i && s[j] == m
+    decreases |s| - i
+  {
+    if s[i] > m { m := s[i]; }
+    i := i + 1;
+  }
+}
+```
+
+**(c)** At the start of the turn, the three invariants and `i < |s|` are at hand. At its end, `m` is `s[i]` and the counter is `i + 1`:
+
+1. **The range.** `i < |s|` gives `i + 1 <= |s|`.
+2. **No price before `i + 1` is more than the new `m`.** The prices before position `i` were at most the old `m`, and the new one is more. The price at position `i` is the new `m`.
+3. **Some price before `i + 1` is the new `m`.** Position `i` is the witness.
+
+**(d)** The condition on entry fails, for the third invariant. With `i` 0, it asks for a position before 0, and there is none.
+
+Every run of her program starts with `i` 0, so the invariant says too much ([section 3 of the concept page](l22_concept_loop_invariant.qmd#c3-strict)). The program is right: it gives the highest price of every list that is not empty. What changes is the invariant. With these four, her program verifies:
+
+```{.dafny .norun}
+    invariant 0 <= i <= |s|
+    invariant forall j :: 0 <= j < i ==> s[j] <= m
+    invariant i == 0 ==> m == 0
+    invariant i > 0 ==> exists j :: 0 <= j < i && s[j] == m
+```
+
+The last one now speaks only of the states after a turn. It needs the one above it. Without that one, take the state with `s` equal to `[5]`, `i` 0 and `m` 9. It meets the other three. The turn leaves `m` at 9 and makes `i` 1, and no price is 9. No run reaches that state, but Dafny could not prove that a turn keeps the last invariant.
+
+There is a shorter way: start the loop at `s[0]` with `i` 1, as `Dearest` does. There the invariant of (b) is already true on entry.
+
+**A mistake to look for:** to keep only the range and the invariant of the first clause. Then nothing at hand after the loop says that `m` is a price of the list, and Dafny could not prove the second clause.
+:::
+
+## A state, and whether a run reaches it
+
+#### Exercise 3 (Intermediate)
+
+This loop goes up by two. It has a measure, and no loop invariant yet:
+
+```{.dafny .norun filename="evens.dfy"}
+method Evens(n: nat)
+{
+  var i := 0;
+  while i < n
+    decreases n - i
+  {
+    i := i + 2;
+  }
+}
+```
+
+Each of these is tried as its only invariant. In (3), `%` gives the remainder of a division, so `i % 2 == 0` says that `i` is even.
+
+1. `i <= n`
+2. `i <= n + 1`
+3. `i % 2 == 0`
+4. `i != 3`
+5. `i < n`
+
+**(a)** For each one: is it proved on entry? Is it proved that a turn keeps it?
+
+**(b)** For each condition that fails, give a state, and say whether a run reaches it.
+
+**(c)** For each one that fails: does it say too much, or do the invariants say too little? What do you change?
+
+**(d)** After the loop, with `n` 7 and with `i <= n + 1` and `i % 2 == 0` at hand: what is `i`?
+
+::: {.solucion}
+**Answer:** (2) and (3) are proved. (1) and (4) are proved on entry, and Dafny could not prove that a turn keeps them. (5) fails in both places. (1) and (5) say too much: write `i <= n + 1`. With (4), the invariants say too little: write (3) beside it. In (d), `i` is 8.
+
+**(a) and (b)** A state for "on entry" is one where the loop starts. A state for "a turn keeps it" meets the invariant and `i < n`, and breaks the invariant after the turn:
+
+| Invariant | On entry | Kept by a turn | A state that breaks it | Does a run reach it? |
+|--------------------|--------------|--------------|----------------------------------|------------------|
+| (1) `i <= n` | proved | not proved | `n` 3, `i` 2; then `i` is 4 | yes |
+| (2) `i <= n + 1` | proved | proved | none | |
+| (3) `i % 2 == 0` | proved | proved | none | |
+| (4) `i != 3` | proved | not proved | `n` 2, `i` 1; then `i` is 3 | no |
+| (5) `i < n` | not proved | not proved | on entry: `n`\ 0, `i`\ 0 | yes |
+| | | | in a turn: `n`\ 2, `i`\ 0; then `i` is 2 | yes |
+
+No run reaches the state of (4), because `i` starts at 0 and goes up by two: it is always even.
+
+**(c)** Ask whether a run reaches the state ([section 3 of the concept page](l22_concept_loop_invariant.qmd#c3-state)):
+
+- **(1) and (5) say too much.** Runs reach their states, so each one is false in some state of a run. In the place of either, write `i <= n + 1`.
+- **With (4), the invariants say too little.** It is true every time the condition is asked, and what is at hand lets in a state with `i` 1. Keep it, and write `i % 2 == 0` beside it. Then 1 is out, and (4) is proved.
+
+This file verifies:
+
+```{.dafny filename="evens.dfy"}
+method Evens(n: nat)
+{
+  var i := 0;
+  while i < n
+    invariant i <= n + 1
+    invariant i % 2 == 0
+    invariant i != 3
+    decreases n - i
+  {
+    i := i + 2;
+  }
+}
+```
+
+**(d)** The condition is false, so `i` is at least 7. By the first invariant it is at most 8. By the second it is even. So it is 8.
+
+**A mistake to look for:** to say that (4) is false because Dafny could not prove it. It holds each time the condition is asked, so it is a loop invariant. But a turn from `i` 1 loses it, and Dafny asks about that state too. It needs a stronger one beside it, as `low` did in [lesson 17](../u02_correctness_state/l17_concept_counter_invariant.qmd#c5-stronger). Lesson 17 did not call `low` an invariant, because there the word was only for what one step keeps.
+:::
+
+## Does the loop end?
+
+#### Exercise 4 (Intermediate)
+
+Here are three loops. `Boxes` and `Meet` are shown without their measures. `var left: int` makes a variable that is a whole number and can be negative. `hi % 2 == 0` says that `hi` is even, and the braces after `else` hold what is done when it is not:
+
+```{.dafny .norun filename="loops.dfy"}
+method Boxes(n: nat) returns (b: nat)
+{
+  b := 0;
+  var left: int := n;
+  while left > 0
+  {
+    left := left - 3;
+    b := b + 1;
+  }
+}
+
+method Meet(n: nat) returns (lo: int)
+{
+  lo := 0;
+  var hi: int := n;
+  while lo < hi
+  {
+    if hi % 2 == 0 { lo := lo + 1; } else { hi := hi - 1; }
+  }
+}
+```
+
+`Climb` has a measure:
+
+```{.dafny .norun filename="climb.dfy"}
+method Climb(n: nat) returns (m: nat)
+{
+  m := n;
+  while m != 10
+    decreases 10 - m
+  {
+    m := m + 3;
+  }
+}
+```
+
+Dafny could not verify `Climb`. It says that the measure "must be bounded below by 0 at end of loop iteration".
+
+**(a)** `Boxes` counts the boxes of three of [Exercise 2 of L12](../u02_correctness_state/l12_exercises_termination_measure.qmd#exercise-2-intermediate). Write the values of `left` from 7. Which measure serves? Why does Dafny accept its last value? What were the values in Lean?
+
+**(b)** In `Climb`, which of the two things that Dafny asks of a measure fails? Give a state. Does a run reach it, and does the loop end from there? What changes?
+
+**(c)** In [lesson 12](../u02_correctness_state/l12_concept_termination_measure.qmd#c2-diagnose), Lean refused `climb`, the same function with the measure `10 - n`. Which goal was false there, for 11?
+
+**(d)** A classmate says that `hi` is a measure for `Meet`. When does it not go down? Which number serves?
+
+::: {.solucion}
+**Answer:** (a) 7, 4, 1 and -2. The measure is `left`: a turn starts only with `left > 0`, and after the last turn the measure may be negative. In Lean: 7, 4, 1 and 0. (b) That it is not negative: with `m` 11 it is -1. Runs reach that state, and they never end. Change the loop to `while m < 10`. (c) That 10 minus 14 is less than 10 minus 11, which on `Nat` is 0 less than 0. (d) In a turn that moves `lo`. `hi - lo` serves.
+
+**(a)** Each turn takes 3 from `left`, so `left` itself goes down. Dafny asks that the measure not be negative at the start of a turn, and a turn starts only with `left > 0`. No turn starts from -2, so nothing is asked of it.
+
+In Lean the values were 7, 4, 1 and 0, because on `Nat` the subtraction `1 - 3` gives 0 ([section 4 of the concept page](l22_concept_loop_invariant.qmd#c4-lean)).
+
+**(b)** Dafny asks that the measure not be negative when a turn starts, and that it be less when the turn ends. The second is met: a turn adds 3 to `m`, so it takes 3 from `10 - m`. The first fails. Take the state with `m` 11. The condition `11 != 10` is true, so a turn starts, and `10 - m` is -1. Dafny checks this at the end of the turn, but the value that must not be negative is the one from the turn's start.
+
+Runs reach that state: the one from 11 starts there, and the one from 8 is there after a turn. From there `m` is 14, 17, and so on. It is past 10 and only goes up, so the loop never ends.
+
+So the loop changes, and not the measure: `while m < 10`. With it, a turn starts only when `10 - m` is more than 0, and the file verifies.
+
+**(c)** The measure of the call had to be less than the present one: `10 - (11 + 3) < 10 - 11`. On `Nat` both sides are 0, and 0 is not less than 0.
+
+**(d)** When `hi` is even, the turn moves `lo`, and `hi` stays the same. With `n` 2, the first turn starts with `lo` 0 and `hi` 2, and it ends with 1 and 2.
+
+What serves is the distance, `hi - lo`. A turn adds 1 to `lo` or takes 1 from `hi`, so each turn takes 1 from the distance. And a turn starts only with `lo < hi`, so the distance is more than 0 there. The two loops, with their measures, verify:
+
+```{.dafny filename="loops.dfy"}
+method Boxes(n: nat) returns (b: nat)
+{
+  b := 0;
+  var left: int := n;
+  while left > 0
+    decreases left
+  {
+    left := left - 3;
+    b := b + 1;
+  }
+}
+
+method Meet(n: nat) returns (lo: int)
+{
+  lo := 0;
+  var hi: int := n;
+  while lo < hi
+    decreases hi - lo
+  {
+    if hi % 2 == 0 { lo := lo + 1; } else { hi := hi - 1; }
+  }
+}
+```
+
+**A mistake to look for:** in (b), to look for another measure. None serves where the loop does not end: a whole number that goes down at every turn is negative sooner or later.
+:::
+
+## What is proved?
+
+#### Exercise 5 (Intermediate)
+
+Your `light.dfy`, of [section 2 of the concept page](l22_concept_loop_invariant.qmd#c2-prefix), has 0 errors. So has a search in Dafny with the [four clauses of a first occurrence](l21_concept_dafny_conditions.qmd#c3-clauses). For each conclusion: does it follow? Why?
+
+**(a)** "Dafny tried orders of many lengths, and `Light` was right on all."
+
+**(b)** "After `var ok := Light([5, 0, 8], 20);` the caller knows that `i` is 3."
+
+**(c)** "I take `decreases` out of `light.dfy`, and it still has 0 errors. So nobody checks that the loop ends."
+
+**(d)** "In Lean, `firstIdx 9 [3, 9, 9]` is `some 1`, and its three clauses are proved. So the search in Dafny gives 1."
+
+**(e)** "The search is proved in Lean. So its Dafny loop needs no invariants."
+
+**(f)** "I add two more invariants to `Light`, and they are proved. So its caller knows more."
+
+::: {.solucion}
+**Answer:** only (d) follows.
+
+**(a)** It does not follow. To verify, Dafny runs nothing. It proved that the loop invariants hold on entry and that a turn keeps them, and that covers every length ([section 2 of the concept page](l22_concept_loop_invariant.qmd#c2-three)).
+
+**(b)** It does not follow. `i` is a variable inside the method. The caller has the clauses of `Light`, and they do not speak of `i` ([section 5 of the concept page](l22_concept_loop_invariant.qmd#c5-out)).
+
+**(c)** It does not follow. With no `decreases`, Dafny tries a measure of its own, and here it serves. If its measure does not serve, there is an error: `Climb`, of [Exercise 4](#exercise-4-intermediate), has one without its `decreases` line too.
+
+**(d)** It follows. The clauses leave room for one answer for each target and list, and the Lean proof says that `some 1` meets them. `some 1` translates to 1. The Dafny search meets the same clauses, so it gives 1.
+
+**(e)** It does not follow. The Lean proof is about another program, a recursive function. Nothing of it is at hand in Dafny, and without invariants Dafny could not prove the loop.
+
+**(f)** It does not follow. The caller has the clauses, and they are the same as before. The invariants are for the proof of the loop, and they stay inside.
+
+**A mistake to look for:** to reject (d) "because they are two programs". They are two programs, and both meet the clauses. That is what gives them the same answer ([section 5 of the concept page](l22_concept_loop_invariant.qmd#c5-both)).
+:::
+
+## A loop with no list
+
+#### Exercise 6 (Advanced)
+
+A store puts `n` units in boxes of `size` units, one box a turn, until what is left does not fill a box:
+
+```{.dafny .norun filename="pack.dfy"}
+method Pack(n: nat, size: nat) returns (boxes: nat, left: nat)
+```
+
+It starts with `boxes` 0 and `left` equal to `n`. Its loop is `while left >= size`. A turn does two things:
+
+- `boxes := boxes + 1;`
+- `left := left - size;`
+
+**(a)** Write two postconditions: no unit is lost; what is left does not fill a box.
+
+**(b)** Trace 17 units in boxes of 5. `boxes` and `left` change in each of these turns: which number, made from both, does not? Write the loop invariant.
+
+**(c)** Write the measure, and verify. Dafny could not prove that it goes down. Give a state. What happens in that run? Is the invariant kept there? What do you change?
+
+**(d)** A classmate writes `while left > size`. Which clause fails? Give a state that a run reaches.
+
+::: {.solucion}
+**Answer:** (a) `ensures n == boxes * size + left` and `ensures left < size`. (b) What does not change is `boxes * size + left`, always 17. The first clause is the invariant as it stands. (c) `left`. With `size` 0 it stays the same, and the loop never ends, though each turn keeps the invariant. Add the clause `requires size > 0`. (d) The second: 10 units in boxes of 5 end with one box and 5 left.
+
+**(a)** The units in the boxes and those left are the `n` of the start: `n == boxes * size + left`. What is left does not fill a box: `left < size`.
+
+**(b)** The trace:
+
+| The condition is asked | `boxes` | `left` | `boxes * 5 + left` |
+|---|---|---|---|
+| on entry | 0 | 17 | 17 |
+| after turn 1 | 1 | 12 | 17 |
+| after turn 2 | 2 | 7 | 17 |
+| after turn 3 | 3 | 2 | 17 |
+
+The invariant is `n == boxes * size + left`. A turn takes `size` units from `left` and puts them in a box, so the sum stays the same. Here nothing has to be put in the place of `n`: the clause is already true on entry.
+
+**(c)** What goes down is `left`. A turn takes `size` from it, and with `size` 0 it takes nothing. Take 5 units in boxes of 0 units. The condition `5 >= 0` is true, `left` stays at 5, and `boxes` is 1, 2, 3, and so on. The loop never ends. Each turn keeps the invariant all the same: `boxes * 0 + 5` is 5. So an invariant that is kept does not say that the loop ends.
+
+No box holds 0 units, so what changes is the clauses: such a call is not taken. With `requires size > 0`, the file verifies:
+
+```{.dafny filename="pack.dfy"}
+method Pack(n: nat, size: nat) returns (boxes: nat, left: nat)
+  requires size > 0
+  ensures n == boxes * size + left
+  ensures left < size
+{
+  boxes := 0;
+  left := n;
+  while left >= size
+    invariant n == boxes * size + left
+    decreases left
+  {
+    boxes := boxes + 1;
+    left := left - size;
+  }
+}
+```
+
+**(d)** The second clause fails. After this loop, what is at hand is `left <= size`, and that lets in `left == size`. With 10 units in boxes of 5, the run ends with `boxes` 1 and `left` 5. The 5 units left fill a box.
+
+**A mistake to look for:** `left >= size` as an invariant. It is the loop's condition, and it is false at the end.
+:::
+
+## Special cases and common errors
+
+::: {.error-comun}
+**Incorrect:** `decreases i` in `Light`, "because `i` is what changes".
+
+Dafny says "decreases expression might not decrease". A measure has to go down at each turn, and `i` goes up.
+
+**Correct:** write what is left to look at, `decreases |s| - i` ([section 4 of the concept page](l22_concept_loop_invariant.qmd#c4-measure)).
+:::
+
+A special case: the empty order. Give `Light` the empty list, with any `cap`.
+
+- **The loop makes no turn.** The condition is `0 < 0`, which is false the first time it is asked.
+- **The loop invariants are proved on entry,** and with the condition false, they are all that is known after the loop. With `i` 0, the prefix invariant speaks of no position.
+- **The measure is 0,** and no turn has to make it less.
+- **The answer is `true`.** The clause for `true` holds, because there is no package that could be more than `cap`.

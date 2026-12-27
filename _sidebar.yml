@@ -116,7 +116,7 @@ website:
         href: u02_correctness_state/l18_exercises_vacuous_hypotheses.qmd
       - text: <span class="nav-lnum">L18 · </span>Lab
         href: u02_correctness_state/l18_lab_vacuous_hypotheses.md
-    - section: Unit III — Automated Verification and Its Limits (L20–L21)
+    - section: Unit III — Automated Verification and Its Limits (L20–L22)
       contents:
       - text: L20 · First occurrence, three checks
         href: u03_automated_verification/l20_concept_first_occurrence.qmd
@@ -130,3 +130,9 @@ website:
         href: u03_automated_verification/l21_exercises_dafny_conditions.qmd
       - text: <span class="nav-lnum">L21 · </span>Lab
         href: u03_automated_verification/l21_lab_dafny_conditions.md
+      - text: L22 · A search loop and its invariant
+        href: u03_automated_verification/l22_concept_loop_invariant.qmd
+      - text: <span class="nav-lnum">L22 · </span>Exercises
+        href: u03_automated_verification/l22_exercises_loop_invariant.qmd
+      - text: <span class="nav-lnum">L22 · </span>Lab
+        href: u03_automated_verification/l22_lab_loop_invariant.md
