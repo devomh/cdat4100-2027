@@ -66,7 +66,7 @@ website:
         href: u01_programs_proofs/l10_exercises_audit_repair.qmd
       - text: <span class="nav-lnum">L10 · </span>Lab
         href: u01_programs_proofs/l10_lab_audit_repair.md
-    - section: Unit II — Algorithm Correctness and State (L11–L17)
+    - section: Unit II — Algorithm Correctness and State (L11–L18)
       contents:
       - text: L11 · Bounds, Fin and erasure
         href: u02_correctness_state/l11_concept_bounds_erasure.qmd
@@ -110,3 +110,9 @@ website:
         href: u02_correctness_state/l17_exercises_counter_invariant.qmd
       - text: <span class="nav-lnum">L17 · </span>Lab
         href: u02_correctness_state/l17_lab_counter_invariant.md
+      - text: L18 · Vacuous theorems
+        href: u02_correctness_state/l18_concept_vacuous_hypotheses.qmd
+      - text: <span class="nav-lnum">L18 · </span>Exercises
+        href: u02_correctness_state/l18_exercises_vacuous_hypotheses.qmd
+      - text: <span class="nav-lnum">L18 · </span>Lab
+        href: u02_correctness_state/l18_lab_vacuous_hypotheses.md

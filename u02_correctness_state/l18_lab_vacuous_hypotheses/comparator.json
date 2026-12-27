@@ -1,0 +1,7 @@
+{
+  "challenge_module": "Contract",
+  "solution_module": "Work",
+  "theorem_names": ["small", "medium", "large", "test_120"],
+  "definition_names": ["discount"],
+  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
+}

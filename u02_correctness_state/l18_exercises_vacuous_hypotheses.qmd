@@ -1,0 +1,390 @@
+---
+title: "Hypotheses That Nobody Can Meet: exercises"
+unit: "II"
+lesson: 18
+type: exercises
+tags: [vacuous theorem, hypotheses, witness, unreachable branch]
+difficulty: intermediate
+lean-project: l18_lab_vacuous_hypotheses
+---
+
+# Hypotheses That Nobody Can Meet: exercises
+
+> **Concept page:** [Hypotheses That Nobody Can Meet: Vacuous Theorems and Unreachable Branches](l18_concept_vacuous_hypotheses.qmd). Read it first.
+
+Answer each exercise on paper first. Then run your answer in your `Scratch.lean`, in the lab's folder,
+`l18_lab_vacuous_hypotheses`, with `lake lean Scratch.lean`. Each exercise has parts: answer a part before you read the next.
+The proofs use the tactics of lessons 05 to 15.
+
+[Section 1 of the concept page](l18_concept_vacuous_hypotheses.qmd#c1-both) says how to make the file. Three blocks go in it, once. If you followed the concept page, your `Scratch.lean` has them already. The first line brings the counter, `step`, `run` and lesson 17's theorems:
+
+```lean
+import Counters
+```
+
+The sign at the door:
+
+```lean
+inductive Sign where
+  | places
+  | full
+  | over
+  deriving Repr
+
+def sign (c : Counter) : Sign :=
+  if c.count ≤ c.cap then .places
+  else if c.count = c.cap then .full
+  else .over
+```
+
+Two theorems about its last branch:
+
+```lean
+theorem never_over (c : Counter) (h : within c) : sign c ≠ .over := by
+  simp only [within] at h
+  simp only [sign]
+  split
+  · simp
+  · contradiction
+
+theorem over_shown : sign ⟨6, 5⟩ = .over := by
+  simp [sign]
+```
+
+## Can anybody meet them?
+
+#### Exercise 1 (Basic)
+
+Here are four lists of hypotheses about a counter `c` and a group `n`. For each list, do one of two things. Prove that somebody meets them all, and call the theorem `meet_a`, `meet_b`, `meet_c` or `meet_d`. Or prove `False` from them, and call it `none_a`, `none_b`, `none_c` or `none_d`.
+
+**(a)** `c.count + n ≤ c.cap` and `c.cap < n`.
+
+**(b)** `c.count < c.cap` and `c.cap < c.count + n`.
+
+**(c)** `c.count ≤ c.cap`, `n ≤ c.count` and `c.cap ≤ n`.
+
+**(d)** `c.count < n` and `n < c.count + 1`.
+
+::: {.solucion}
+**Answer:** (a) Nobody can meet them. (b) Somebody can: the counter `⟨3, 5⟩` and a group of 3. (c) Somebody can: `⟨5, 5⟩` and a group of 5. (d) Nobody can.
+
+```lean
+theorem none_a (c : Counter) (n : Nat) (h1 : c.count + n ≤ c.cap)
+    (h2 : c.cap < n) : False := by
+  omega
+
+theorem meet_b : ∃ (c : Counter) (n : Nat),
+    c.count < c.cap ∧ c.cap < c.count + n := by
+  exists ⟨3, 5⟩
+  exists 3
+
+theorem meet_c : ∃ (c : Counter) (n : Nat),
+    c.count ≤ c.cap ∧ n ≤ c.count ∧ c.cap ≤ n := by
+  exists ⟨5, 5⟩
+  exists 5
+
+theorem none_d (c : Counter) (n : Nat) (h1 : c.count < n)
+    (h2 : n < c.count + 1) : False := by
+  omega
+```
+
+There are two forms, from [section 2 of the concept page](l18_concept_vacuous_hypotheses.qmd#c2-nobody). For "nobody", the theorem keeps the hypotheses and concludes `False`. For "somebody", it is a "there is", with the hypotheses joined by `∧`, and `exists` gives the values one at a time.
+
+**(a)** By `h1`, the people inside and the group together are at most the cap. So the group alone is at most the cap. But `h2` says that the group is more than the cap. `omega` finds this contradiction.
+
+**(b)** The list describes a room with places, and a group too large for them. With 3 inside, cap 5 and a group of 3:
+
+- 3 is less than 5;
+- 5 is less than 3 + 3, which is 6.
+
+With the values in place, only facts about numbers are left, and `exists` proves them itself.
+
+**(c)** Read the three in a chain: the count is at most the cap, the cap is at most the group, and the group is at most the count. So the three numbers are equal. Any witness is a full room whose people all leave at once: `⟨5, 5⟩` and 5, for example.
+
+**(d)** By `h1`, the group is at least `c.count + 1`. By `h2`, it is less than that. There is no natural number between one and the next.
+
+**Two mistakes to look for:**
+
+- In (c), to try `⟨3, 5⟩`, see that no group works, and answer "nobody". That trial is about one counter. When a trial fails, look at what the hypotheses ask of the values, and choose the next ones with that.
+- In (a), to give a counter that fails as the proof that none exists. `⟨3, 5⟩` with a group of 6 does not meet `h1`, and this says nothing about the other counters. "Nobody" is a claim about every counter and every group, so it needs a proof such as `none_a`.
+:::
+
+## Repair a theorem
+
+#### Exercise 2 (Intermediate)
+
+**A group larger than the cap.** A colleague proved this theorem, and Lean accepts it:
+
+```{.lean .norun}
+theorem big_leaves (c : Counter) (n : Nat) (h1 : c.count ≤ c.cap)
+    (h2 : c.cap < n) (h3 : n ≤ c.count) (h4 : 0 < c.count) :
+    step c (.leave n) = none := by
+  omega
+```
+
+**(a)** Remove one hypothesis at a time. For each of the four removals, give values that meet the other three, or say why there are none. Is there one that can go with the contradiction still there?
+
+**(b)** The colleague reports: "it builds with no error, and the audit is clean, so it is finished." What have the two tools checked, and what have they not?
+
+**(c)** The theorem is for this sentence: "in a room within its cap, a group larger than the cap cannot leave". State it, prove it as `big_stays`, and put a witness beside it, `big_case`.
+
+::: {.solucion}
+**Answer:** (a) Without `h1`, without `h2` or without `h3`, the other three can be met. Without `h4` they cannot, so `h4` can go with the contradiction still there. (b) They checked that the conclusion follows from the four hypotheses, with no `sorry`. They did not check that somebody can meet the four. (c) `h3` and `h4` go; `h1` and `h2` stay.
+
+**(a)** One removal at a time:
+
+| Removed | Values that meet the other three | Why they do |
+|---|---|---|
+| `h1` | `⟨6, 5⟩` and 6 | the room is over its cap, and everybody leaves |
+| `h2` | `⟨3, 5⟩` and 2 | two of the three people leave |
+| `h3` | `⟨3, 5⟩` and 6 | the group is larger than the cap, and than the people inside |
+| `h4` | none | `h1`, `h2` and `h3` contradict each other |
+
+For the last row: by `h3` and `h1`, `n` is at most the count, and the count is at most the cap. So `n` is at most the cap, and `h2` says that it is more. Those three contradict each other all together, though any two of them can be met.
+
+Lean gives a hint here. At `big_leaves` it warns that the name `h4` is not referenced: the proof that `omega` found does not use it.
+
+**(b)** The build checked the proof: whoever meets the four hypotheses has the conclusion. The audit, `#print axioms`, checked that no `sorry` is behind it. Neither asks whether the four can be met. Here nobody can meet them, so the theorem is vacuous. The same proof gives the opposite conclusion too, `step c (.leave n) ≠ none`.
+
+**(c)** Compare each hypothesis with the sentence:
+
+- `h1` is "in a room within its cap", and `h2` is "a group larger than the cap". They stay.
+- `h3` is not in the sentence. It says that the group is at most the people inside, and this is the condition with which `step` lets a group leave. It goes.
+- `h4` is not in the sentence either. It goes.
+
+```lean
+theorem big_stays (c : Counter) (n : Nat) (h1 : c.count ≤ c.cap)
+    (h2 : c.cap < n) : step c (.leave n) = none := by
+  simp [step]
+  omega
+
+theorem big_case : ∃ (c : Counter) (n : Nat), c.count ≤ c.cap ∧ c.cap < n := by
+  exists ⟨3, 5⟩
+  exists 6
+```
+
+After `simp [step]` the goal is `c.count < n`: the group is more than the people inside. It follows from `h1` and `h2`. The witness is the case of the sentence: 3 inside, cap 5, and a group of 6.
+
+**A mistake to look for:** to remove `h4`, because of the warning, and take the theorem for repaired. The warning goes away, and the theorem is as vacuous as before.
+:::
+
+#### Exercise 3 (Intermediate)
+
+**Two groups at the door.** A colleague wants a theorem for this sentence: "if each of two groups fits, the two fit together". He could not prove it. He added a hypothesis, and `omega` took it:
+
+```{.lean .norun}
+theorem both_fit (c : Counter) (n m : Nat) (h1 : c.count + n ≤ c.cap)
+    (h2 : c.count + m ≤ c.cap) (h3 : c.cap < c.count) :
+    c.count + n + m ≤ c.cap := by
+  omega
+```
+
+**(a)** Which hypothesis did he add? Which hypotheses contradict each other? Is the contradiction still there without `h1`?
+
+**(b)** Remove the one that he added. Prove what is left, as `fit_both`, or refute it, as `not_both`, whose statement is this:
+
+```{.lean .norun}
+¬ ∀ (c : Counter) (n m : Nat), c.count + n ≤ c.cap →
+    c.count + m ≤ c.cap → c.count + n + m ≤ c.cap
+```
+
+**(c)** Here is another sentence: "if each of the two groups would fit twice, the two fit together". State it and prove it, as `twice_fit`. Then give a witness, `twice_case`, in which both groups have somebody.
+
+::: {.solucion}
+**Answer:** (a) He added `h3`. It contradicts `h1`, and it contradicts `h2` too, so the contradiction is still there without `h1`. (b) What is left is false: with 3 inside and cap 5, each of two groups of 2 fits, and the two together do not. (c) The hypotheses are `c.count + n + n ≤ c.cap` and `c.count + m + m ≤ c.cap`. A witness is `⟨1, 5⟩`, with groups of 2 and 1.
+
+```lean
+theorem not_both : ¬ ∀ (c : Counter) (n m : Nat), c.count + n ≤ c.cap →
+    c.count + m ≤ c.cap → c.count + n + m ≤ c.cap := by
+  intro h
+  have h2 := h ⟨3, 5⟩ 2 2 (by simp) (by simp)
+  contradiction
+
+theorem twice_fit (c : Counter) (n m : Nat) (h1 : c.count + n + n ≤ c.cap)
+    (h2 : c.count + m + m ≤ c.cap) : c.count + n + m ≤ c.cap := by
+  omega
+
+theorem twice_case : ∃ (c : Counter) (n m : Nat), c.count + n + n ≤ c.cap ∧
+    c.count + m + m ≤ c.cap ∧ 0 < n ∧ 0 < m := by
+  exists ⟨1, 5⟩
+  exists 2
+  exists 1
+```
+
+**(a)** `h1` is "the first group fits", and `h2` is "the second group fits". `h3` says that the room is over its cap, and no word of the sentence says that.
+
+If the first group fits, the count is at most the cap, against `h3`. The same is true of the second group. So this list has two contradictions, `h3` with `h1` and `h3` with `h2`, and to remove `h1` or `h2` leaves one of them.
+
+At `both_fit` Lean warns that the name `h2` is not referenced. This proof used the first contradiction, and the warning says nothing of the second.
+
+**(b)** Without `h3`, `omega` refuses the theorem, and it is right. Each group alone makes 3 + 2, which is 5, and the cap is 5. Together they make 3 + 2 + 2, which is 7. In the proof, `h` is the claim for every counter and every two groups. Used at this case, it gives a proof that 7 is at most 5, and `contradiction` ends there. The added hypothesis had hidden a false sentence.
+
+**(c)** The two groups together are at most twice the larger one, and twice the larger one fits. For the witness:
+
+- 1 + 2 + 2 is 5, at most 5;
+- 1 + 1 + 1 is 3, at most 5;
+- both groups have somebody.
+
+The last line matters. Two groups of 0 meet `h1` and `h2` in every room within its cap, and they are not the case that the sentence is about.
+
+**A mistake to look for:** when `omega` refuses a goal, to add one hypothesis after another until it is content. Before you keep a new hypothesis, ask two things: is it in the sentence? Can somebody meet all of them together?
+:::
+
+## The branches of a function
+
+#### Exercise 4 (Intermediate)
+
+**Three prices and a sign.** A museum charges by age: 5 dollars under 12, 8 from 65 on, and 10 for the rest. This is its function:
+
+```{.lean .norun}
+def price (age : Nat) : Nat :=
+  if age < 65 then 10
+  else if age < 12 then 5
+  else 8
+```
+
+**(a)** For each of the three prices, give an age that pays it, or prove that no age does.
+
+**(b)** Does the function follow the museum's rule? If it does not, correct it, as `price2`, and show with `#eval` an age for each price.
+
+**(c)** A colleague looks at `sign`, from [section 4 of the concept page](l18_concept_vacuous_hypotheses.qmd#c4-sign), and says: "our room opens empty, and no run from an empty room gets to `over`. That branch can go too, like `full`." Prove that no run from an empty room gets to `over`, for every cap `k` and every list of updates `us`. Call it `never_shown`, and use `never_over` and lesson 17's `run_within`.
+
+**(d)** Is he right to say "like `full`"? What would you ask before the branch is deleted?
+
+::: {.solucion}
+**Answer:** (a) At 30 the price is 10, and at 70 it is 8. No age pays 5. (b) It does not: a child of 8 pays 10. The condition `age < 12` goes first. (c) `never_shown`, below. (d) No. No counter gets to `full`, and `⟨6, 5⟩` gets to `over`. Ask whether every counter that the sign will get comes from such a run.
+
+```lean
+def price (age : Nat) : Nat :=
+  if age < 65 then 10
+  else if age < 12 then 5
+  else 8
+
+#eval [price 30, price 70, price 8]
+
+theorem never_five (age : Nat) : price age ≠ 5 := by
+  simp only [price]
+  split
+  · simp
+  · split
+    · omega
+    · simp
+
+def price2 (age : Nat) : Nat :=
+  if age < 12 then 5
+  else if age < 65 then 10
+  else 8
+
+#eval [price2 30, price2 70, price2 8]
+
+theorem never_shown (k : Nat) (us : List Update) :
+    sign (run step ⟨0, k⟩ us) ≠ .over := by
+  apply never_over
+  apply run_within
+  simp [within]
+```
+
+~~~text
+[10, 8, 10]
+[10, 8, 5]
+~~~
+
+**(a)** An age gets to the second condition only if it is not under 65. Whoever is under 12 is under 65 too, so the first branch has already answered 10. In `never_five`, the two calls of `simp` close the branches that answer 10 and 8. In the branch that answers 5, `omega` has two hypotheses: the age is not under 65, and it is under 12. They contradict each other.
+
+`never_five` is about the answer, and it settles the branch too: an age that got there would pay 5, and none does. So this branch is unreachable.
+
+**(b)** The rule says 5 for a child of 8, and `price 8` is 10. In `price2` the condition `age < 12` is asked first, so a child gets to it. The second `#eval` shows the three prices. Another order that follows the rule is right too.
+
+**(c)** `apply never_over` leaves a goal: the state after the run is within its cap. `apply run_within` leaves another: the start, `⟨0, k⟩`, is within its cap. It is, because 0 is at most any `k`.
+
+**(d)** The two branches are not alike:
+
+- `full` is unreachable: no counter meets its conditions ([section 4 of the concept page](l18_concept_vacuous_hypotheses.qmd#c4-never)).
+- `over` is reached: `over_shown` has a counter that gets there. In `never_shown` it is excluded by where the runs start.
+
+So the question is about the callers of `sign`: does every counter that the sign will get come from a run that starts empty? A counter that somebody types by hand need not. If one of them can be over its cap, the branch stays.
+
+**A mistake to look for:** in (a), to say that a child of 8 pays 5, because the branch has the condition `age < 12`. A branch is reached when its own condition is true and the ones before it are false.
+:::
+
+## A specification of an unknown function
+
+#### Exercise 5 (Advanced)
+
+**The cost of a shipment.** A shop writes the specification of `f`, the cost in dollars of shipping an order. It has no program yet. An order is a list of products, each one given by its code number, so `f` takes a `List Nat` and answers a `Nat`. The specification has two facts:
+
+- `h1`: two orders shipped together cost the sum of the two, `∀ xs ys, f (xs ++ ys) = f xs + f ys`.
+- `h2`: the empty order costs 1, a fixed charge, `f [] = 1`.
+
+From `h1` and `h2`, a colleague proves that `f [4, 2] = 0`, and he says: "shipping two products is free".
+
+**(a)** `h1` speaks of every two orders. Choose three pairs, as different as you can, and write what it says of each.
+
+**(b)** Can a function have both facts? Prove that one does, as `some_cost`, or that none does, as `no_cost`. Why does Lean accept the colleague's theorem, and what is it worth?
+
+**(c)** Suppose that `h1` and `h2` were the facts of a contract, with `f` as its hole. Which files would comparator accept?
+
+**(d)** This is the purpose, in words: "one dollar for each product, and one fixed charge for each shipment, so two orders shipped together pay it once". Compare `h1` and `h2` with the purpose, and change what does not say it. Then give a function that has both facts and charges what the purpose says, with its proof, as `cost_exists`. The statement is a "there is" about a function, `∃ f : List Nat → Nat, ...`, with the two facts joined by `∧`. Its witness is a function too, and `exists` takes it written as `fun xs => ...`. Do the two facts say the whole purpose?
+
+::: {.solucion}
+**Answer:** (a) For example `[4]` and `[2]`, `[4]` and `[]`, `[]` and `[]`: the last two say that `f []` is 0. (b) No function has both, because `h2` says 1. Lean accepts the theorem because `h1` and `h2` give `False`. It is vacuous, and it says nothing about shipping. (c) None. (d) `h1` changes to `f (xs ++ ys) + 1 = f xs + f ys`, and `h2` stays. The function is `fun xs => xs.length + 1`. The two facts do not say the whole purpose.
+
+**(a)** What `h1` says of each pair:
+
+| `xs` | `ys` | `h1` |
+|---|---|---|
+| `[4]` | `[2]` | `f [4, 2] = f [4] + f [2]` |
+| `[4]` | `[]` | `f [4] = f [4] + f []` |
+| `[]` | `[]` | `f [] = f [] + f []` |
+
+A number that does not change when `f []` is added to it says that `f []` is 0. The first pair, of two ordinary orders, does not show this.
+
+**(b) and (d)** In Lean:
+
+```lean
+theorem no_cost (f : List Nat → Nat)
+    (h1 : ∀ xs ys, f (xs ++ ys) = f xs + f ys) (h2 : f [] = 1) : False := by
+  have h : f [] = f [] + f [] := h1 [] []
+  omega
+
+theorem cost_exists : ∃ f : List Nat → Nat,
+    (∀ xs ys, f (xs ++ ys) + 1 = f xs + f ys) ∧ f [] = 1 := by
+  exists fun xs => xs.length + 1
+  constructor
+  · intro xs ys
+    simp
+    omega
+  · rfl
+```
+
+In `no_cost`, `h` is `h1` for the pair of two empty orders. With `h2` it says that 1 is 1 + 1. So `h1` and `h2` give `False`, and from `False` any conclusion follows. That is why Lean accepts the colleague's theorem: the same proof gives `f [4, 2] = 0` and `f [4, 2] = 100`. The colleague's theorem is worth nothing for the shop.
+
+**(c)** To pass, a file has to give the function `f` and prove both facts of it, and `no_cost` says that nobody can. So no file passes, and in a contract this contradiction is noticed. As hypotheses of a theorem it is not: there nobody is asked for `f`, and the theorem builds.
+
+**(d)** Compare each fact with the purpose:
+
+- `h1` does not say it. In `f xs + f ys` the fixed charge is paid twice, and in one shipment it is paid once. So the sum is one dollar more than `f (xs ++ ys)`.
+- `h2` says it: a shipment with no products pays the fixed charge and nothing else.
+
+The function `fun xs => xs.length + 1` charges one dollar for each product, and the fixed charge. After `simp`, what is left of the first fact is about the lengths of the two lists, and `omega` proves it.
+
+The two facts do not say all. The function `fun _ => 1` has both of them, and with it the products cost nothing. A third fact excludes it: `∀ p, f [p] = 2`, an order of one product costs 2. With the three, each product put in front of a list adds one dollar, so only `xs.length + 1` is left.
+
+**A mistake to look for:** to change `h2` to `f [] = 0`. Then the two facts can be met, by `List.length` for example. But the fixed charge is gone, and the purpose asks for it. Two facts that can be met may still be the wrong ones.
+:::
+
+## Special cases and common errors
+
+::: {.error-comun}
+**Incorrect:** "`full_out` is vacuous, so it is false", and then to look for a counterexample.
+
+`full_out` is about a full room, a group with somebody in it, and a group that fits ([section 1 of the concept page](l18_concept_vacuous_hypotheses.qmd#c1-both)). A counterexample would have to meet those three hypotheses and break the conclusion, and nobody can meet them.
+
+**Correct:** the theorem is true, and useless. Do not look for a counterexample: repair the hypotheses, from the sentence that the theorem is for.
+:::
+
+Three special cases:
+
+- A theorem about every number or every counter, with no hypothesis, is not vacuous: any number, or any counter, is a case of it.
+- The group of 0 and the empty list meet more hypotheses than one expects. Try them first, and then look for a witness with somebody in it.
+- A hypothesis such as `∀ xs, f xs = 0`, about a function `f` already written, is false as soon as one list breaks it. Then the theorem that has it is vacuous.

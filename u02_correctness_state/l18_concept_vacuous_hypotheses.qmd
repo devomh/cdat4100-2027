@@ -1,0 +1,593 @@
+---
+title: "Hypotheses That Nobody Can Meet: Vacuous Theorems and Unreachable Branches"
+unit: "II"
+lesson: 18
+type: concept
+tags: [Lean 4, hypotheses, vacuous theorem, witness, "False", counterexample, branch, split, omega]
+difficulty: intermediate
+duration: "45 mins"
+lean-project: l18_lab_vacuous_hypotheses
+---
+
+## Learning objectives
+
+By the end of this lesson you will be able to:
+
+- **Decide** whether the hypotheses of a theorem can be met: (a) prove that they can, with values that meet them all; (b) prove that nobody can meet them; (c) find which of them contradict each other. *(Analyze)*
+- **Explain** what a vacuous theorem is worth: (a) why Lean accepts it, whatever its conclusion; (b) why a build, an audit and comparator do not show it. *(Understand)*
+- **Repair** a vacuous theorem: (a) choose the hypothesis to change from the sentence that the theorem is for; (b) prove the repaired statement, or find the counterexample that the old one hid; (c) put beside it a witness of the case that the sentence is about. *(Evaluate)*
+- **Examine** the branches of a function: (a) prove that no input reaches a branch; (b) tell it from a branch that only a hypothesis excludes; (c) correct the function so that the branch is reached. *(Analyze)*
+
+> **Where this sits:** [Lesson 17](l17_concept_counter_invariant.qmd) proved that the counter stays within its cap after every run, from a hypothesis about the start. This lesson asks of a theorem whether anybody can meet its hypotheses. Lesson 19 is the practical.
+
+> **Practice:** [The lab, practice for the practical](l18_lab_vacuous_hypotheses.md) · [Exercises with solutions](l18_exercises_vacuous_hypotheses.qmd)
+
+> **Before, during and after the class.** Before the class, run `git pull` in the clone that you made in lesson 01. The class goes through sections 1 to 4, and then the lab up to its Exercise 2. The rest is for later: the common errors, the frequent question, the lab's Exercise 3 and the exercise page.
+
+## Why this matters {#why-this-matters}
+
+**A colleague shows you two theorems about lesson 16's door. In both, the room is full and a group comes. The first says that the group is turned away. The second says that it is let in. They have the same hypotheses, word for word, and the same proof, one line long. Lean accepts both, and both audits are clean. Before you read on: which of the two would you keep, and why?**
+
+Keep your answer. Sections 1 to 3 come back to it.
+
+Until now, a theorem that Lean accepted, with a clean audit, was a finished one. Whether it says what you wanted was left to you, as a reader of the statement ([lesson 10](../u01_programs_proofs/l10_concept_audit_repair.qmd#c3-statement)). This lesson has one precise question for that reading.
+
+Lean checks that the conclusion follows from the hypotheses. It does not ask whether the hypotheses can hold.
+
+## 1. Two theorems about a full room
+
+### The same hypotheses, opposite conclusions {#c1-both}
+
+Today's Lean runs in the lab's folder, `l18_lab_vacuous_hypotheses`, which is in `u02_correctness_state` of your clone. Make a new file there, `Scratch.lean`, and run it with `lake lean Scratch.lean` after each block that you add. Its first line brings in the module `Counters.lean`:
+
+```lean
+import Counters
+```
+
+The module has lesson 16's counter and `step`, and lesson 17's `within`, `next` and `run`, with their two theorems. Now the colleague's two theorems:
+
+```lean
+theorem full_out (c : Counter) (n : Nat) (h1 : c.count = c.cap)
+    (h2 : 0 < n) (h3 : c.count + n ≤ c.cap) :
+    step c (.enter n) = none := by
+  omega
+
+theorem full_in (c : Counter) (n : Nat) (h1 : c.count = c.cap)
+    (h2 : 0 < n) (h3 : c.count + n ≤ c.cap) :
+    step c (.enter n) = some ⟨c.count + n, c.cap⟩ := by
+  omega
+```
+
+Lean says nothing, so it accepts both. In words, the hypotheses are:
+
+- `h1`: the room is full;
+- `h2`: the group has somebody;
+- `h3`: the group fits.
+
+The conclusion of `full_out` is `none`: the group is turned away. The conclusion of `full_in` is `some` of the new counter: the group is let in. For one counter and one group, `step` gives one answer, and it cannot be both. So two theorems with the same hypotheses can have opposite conclusions, and Lean can accept both.
+
+Look at the proof. `omega` knows nothing of `step`. How can it prove what `step` answers? It supposes that the goal is false, and looks for a contradiction in what is at hand ([lesson 09](../u01_programs_proofs/l09_concept_simp_omega.qmd#c2-omega)). Here it needs only the three hypotheses. It never used the conclusion.
+
+### What a hypothesis asks {#c1-meet}
+
+What do you have to give to use `full_out`? Try it with 5 inside, cap 5 and a group of 1. `full_out ⟨5, 5⟩ 1` is not yet a proof about `step`. It still asks for three proofs, one for each hypothesis: that the count is the cap, that 1 is more than 0, and that 5 and 1 more fit in 5. The third cannot be given.
+
+**Values meet the hypotheses of a theorem when each hypothesis is true of them.** To use the theorem at some values, you give a proof of each hypothesis. So it speaks of the values that meet them all, and of no others.
+
+Here are three tries:
+
+| Counter | Group | `h1`: full | `h2`: somebody comes | `h3`: it fits |
+|:----------:|:-------:|:----------:|:--------------------:|:-------------:|
+| `⟨5, 5⟩` | 1 | yes | yes | no |
+| `⟨3, 5⟩` | 2 | no | yes | yes |
+| `⟨5, 5⟩` | 0 | yes | no | yes |
+
+Each try meets two of the three. Is there a fourth try that meets them all? You could go on for a long time. A table cannot say no for every counter.
+
+## 2. Can anybody meet the hypotheses?
+
+### A proof that nobody can {#c2-nobody}
+
+A claim about every counter and every group needs a theorem. Keep the three hypotheses, and put `False` in the place of the conclusion. In your `Scratch.lean`:
+
+```{.lean .goals}
+theorem nobody (c : Counter) (n : Nat) (h1 : c.count = c.cap)
+    (h2 : 0 < n) (h3 : c.count + n ≤ c.cap) : False := by
+  omega
+
+theorem moon (c : Counter) (n : Nat) (h1 : c.count = c.cap)
+    (h2 : 0 < n) (h3 : c.count + n ≤ c.cap) : n = 1000 := by
+  exfalso
+  exact nobody c n h1 h2 h3
+```
+
+~~~text
+after line 2:
+c : Counter
+n : Nat
+h1 : c.count = c.cap
+h2 : 0 < n
+h3 : c.count + n ≤ c.cap
+⊢ False
+
+after line 3:
+no goals
+
+after line 6:
+c : Counter
+n : Nat
+h1 : c.count = c.cap
+h2 : 0 < n
+h3 : c.count + n ≤ c.cap
+⊢ n = 1000
+
+after line 7:
+c : Counter
+n : Nat
+h1 : c.count = c.cap
+h2 : 0 < n
+h3 : c.count + n ≤ c.cap
+⊢ False
+
+after line 8:
+no goals
+~~~
+
+`nobody` says: from a counter, a group and proofs of the three hypotheses, you get a proof of `False`. There is no proof of `False`, so nobody can meet the three. The reason, in words: `h2` and `h3` say that there is a free place, and `h1` says that there is none.
+
+::: {.callout-note title="Vacuous theorem"}
+A theorem is **vacuous** when no values meet all its hypotheses. Lean accepts it, whatever its conclusion, and it says nothing about any case.
+:::
+
+`full_out` and `full_in` are vacuous. `nobody` has the same hypotheses, and there its use is to say that there is no case.
+
+Why does Lean accept a vacuous theorem, whatever its conclusion? Read `moon`. Its conclusion is that the group has 1000 people, and nothing at hand speaks of 1000. After line 7, `exfalso` has changed the goal to `False` ([lesson 06](../u01_programs_proofs/l06_concept_negation_disjunction.qmd#c1-clash)). Then `nobody` gives it. The same two lines prove any other conclusion from these hypotheses.
+
+That is all that `full_out` and `full_in` have. Neither says what the door does with a full room. Both are true, and there is no case that they speak of.
+
+### A witness that somebody can {#c2-witness}
+
+How do you show the opposite, that a theorem is not vacuous? One set of values that meets every hypothesis is enough. Leave `h3` out, and look for a counter and a group that meet the other two. "There is" one, so the proof is a witness ([lesson 07](../u01_programs_proofs/l07_concept_witness_rewrite.qmd#c2-witness)). The hypotheses go after the "there is", joined by `∧`:
+
+```lean
+theorem full_case : ∃ (c : Counter) (n : Nat), c.count = c.cap ∧ 0 < n := by
+  exists ⟨5, 5⟩
+  exists 1
+```
+
+There are two values to give, the counter and the group, so there is one `exists` for each. Lean closes what is left, since it can compute it: 5 is 5, and 0 is less than 1.
+
+Now ask for the three together, at the same values. This block will fail:
+
+```{.lean .fails}
+theorem all_three : ∃ (c : Counter) (n : Nat),
+    c.count = c.cap ∧ 0 < n ∧ c.count + n ≤ c.cap := by
+  exists ⟨5, 5⟩
+  exists 1
+  simp
+```
+
+~~~text
+unsolved goals
+⊢ False
+~~~
+
+`simp` computes the three hypotheses at 5, 5 and 1, and what is left is `False`. These values do not meet them all.
+
+Does that show that nobody can? No. It speaks of these values only: [a witness that does not fit](../u01_programs_proofs/l07_concept_witness_rewrite.qmd#c2-misfit) says nothing about the others. It is `nobody` that settles the question, for every counter and every group.
+
+| What you have | What it settles |
+|-------------------------------------------------------|---------------------------|
+| a proved "there is", with all the hypotheses | the theorem is not vacuous |
+| a proof of `False` from the hypotheses | the theorem is vacuous |
+| values that fail | nothing yet |
+
+A proof of `False` that Lean refuses settles nothing either. Perhaps somebody meets the hypotheses. Or perhaps `omega` does not see the contradiction, because it is about something that `omega` takes as an unknown, such as a call of a function ([lesson 09](../u01_programs_proofs/l09_exercises_simp_omega.qmd#special-cases-and-common-errors)).
+
+### What the tools say {#c2-tools}
+
+Would a tool have warned you? The build gave no message at the two theorems. Ask for the audits, in your `Scratch.lean`:
+
+```lean
+#print axioms full_out
+
+#print axioms full_in
+```
+
+~~~text
+'full_out' depends on axioms: [propext, Classical.choice, Quot.sound]
+'full_in' depends on axioms: [propext, Classical.choice, Quot.sound]
+~~~
+
+Two clean audits: the three standard axioms, and no `sorryAx`. Both tools are right. There is no error and no `sorry`, and the proofs are complete.
+
+And comparator? It compares a statement with the contract's ([lesson 10](../u01_programs_proofs/l10_concept_audit_repair.qmd#c3-three)). So there are two cases:
+
+- **A vacuous theorem in the place of another statement** is turned away, since the statement is not the contract's.
+- **A vacuous theorem that is in the contract itself** is accepted. If that contract leaves `step` as a hole, a theorem such as `full_out` turns no function away: its hypotheses do not speak of `step`, so every function in the hole has it. [Exercise 2 of the lab](l18_lab_vacuous_hypotheses.md#exercise-2-the-function-and-the-verdict) comes back to this.
+
+The three tools that you have, the build, the audit and comparator, do not ask whether the hypotheses can be met. You have to ask.
+
+## 3. The repair
+
+### The sentence decides {#c3-which}
+
+Something in `full_out` has to change. What? Read the table of [section 1](#c1-meet) again. Each row meets two of the hypotheses, a different two each time. So any two of them can be met, and only the three together contradict each other. Remove any one, and the contradiction is gone.
+
+So the contradiction does not say which hypothesis is wrong. The sentence that the theorem is for does. The colleague says what `full_out` is for:
+
+> A full room turns away every group that has somebody.
+
+"Full" is `h1`, and "has somebody" is `h2`. No word of the sentence is `h3`. That one came from another statement, `enter_accepted` of [lesson 16](l16_concept_bounded_counter.qmd#c3-statements), where it belongs. So `h3` goes.
+
+Another sentence would decide in another way. For "a group that fits is let in", `h3` stays, and the other two are not needed.
+
+With more hypotheses, the contradiction may need only some of them. Remove one at a time, and ask again:
+
+- if the rest can be met, the contradiction needs the one that you removed;
+- if the rest still gives `False`, there is a contradiction without it.
+
+[Exercise 2 of the exercise page](l18_exercises_vacuous_hypotheses.qmd#exercise-2-intermediate) asks this of four hypotheses.
+
+### Prove it again, or find what was hidden {#c3-prove}
+
+The repaired statement is a new claim. It can be proved, or it can be false.
+
+Start with a sentence said in a hurry: "a full room turns every group away". Only `h1` is left. This block will fail:
+
+```{.lean .fails}
+theorem full_every (c : Counter) (n : Nat) (h1 : c.count = c.cap) :
+    step c (.enter n) = none := by
+  simp [step]
+```
+
+~~~text
+unsolved goals
+c : Counter
+n : Nat
+h1 : c.count = c.cap
+⊢ c.cap < c.count + n
+~~~
+
+`simp [step]` leaves what the answer `none` needs: with the group, the count is over the cap. By `h1` the count is the cap already. So the goal is false for a group of 0, and for no other group. `h2` was there for this case.
+
+In your `Scratch.lean`, the case of 0, the repaired theorem, and one case more:
+
+```{.lean .goals}
+theorem full_zero : step ⟨5, 5⟩ (.enter 0) = some ⟨5, 5⟩ := by
+  simp [step]
+
+theorem full_rejects (c : Counter) (n : Nat) (h1 : c.count = c.cap)
+    (h2 : 0 < n) : step c (.enter n) = none := by
+  simp [step]
+  omega
+
+theorem full_one : step ⟨5, 5⟩ (.enter 1) = none := by
+  simp [step]
+```
+
+~~~text
+after line 2:
+no goals
+
+after line 5:
+c : Counter
+n : Nat
+h1 : c.count = c.cap
+h2 : 0 < n
+⊢ step c (Update.enter n) = none
+
+after line 6:
+c : Counter
+n : Nat
+h1 : c.count = c.cap
+h2 : 0 < n
+⊢ c.cap < c.count + n
+
+after line 7:
+no goals
+
+after line 10:
+no goals
+~~~
+
+- **`full_zero`** is the counterexample to the hurried sentence: a full room lets a group of 0 in.
+- **`full_rejects`**, with `h2`, is the theorem that the colleague wanted. After line 6 the goal is the one that stopped `full_every`, and now `omega` closes it, from `h1` and `h2`.
+- **`full_case`**, of [section 2](#c2-witness), is its witness: a full room, and one person at the door.
+
+Now the other theorem. Remove `h3` from `full_in` in the same way, and it says: "a full room lets in every group that has somebody". That is false. `full_one` is a counterexample: with 5 inside, cap 5 and a group of 1, the answer is `none`. And `full_rejects` says the same of every such case.
+
+Why did nobody see that `full_in` was wrong? A counterexample is a case that meets the hypotheses and in which the conclusion fails. While `h3` was there, no values met the hypotheses, so there was no counterexample to find. The contradiction hid it.
+
+That is the answer to the question at the start. Of the two theorems, keep neither. Keep `full_rejects`.
+
+### Not vacuous, and still about the wrong case {#c3-narrow}
+
+Somebody prefers `full_in`, and repairs it in another way. He removes `h2`, and keeps `h1`, `h3` and the conclusion, `some` of the new counter. In your `Scratch.lean`:
+
+```lean
+theorem full_fits (c : Counter) (n : Nat) (h1 : c.count = c.cap)
+    (h3 : c.count + n ≤ c.cap) :
+    step c (.enter n) = some ⟨c.count + n, c.cap⟩ := by
+  simp [step, h1]
+  omega
+
+theorem only_zero (c : Counter) (n : Nat) (h1 : c.count = c.cap)
+    (h3 : c.count + n ≤ c.cap) : n = 0 := by
+  omega
+```
+
+Lean accepts `full_fits`, and it is not vacuous: 5 inside, cap 5 and a group of 0 meet its two hypotheses. It seems to say that a full room lets a group in.
+
+Now read `only_zero`. Every group that meets the two hypotheses is a group of 0. The sentence was about people at the door, and no such case is left. `full_fits` is true, and it says nothing of the case that matters.
+
+How would you notice? Ask for a witness with somebody in the group. It cannot be given.
+
+::: {.callout-important title="Which witness"}
+Take the witness from the case that the sentence is about. Any values that meet the hypotheses show that the theorem is not vacuous. They do not show that it speaks of your case.
+:::
+
+## 4. A branch that nobody reaches
+
+### A sign with three answers {#c4-sign}
+
+The same question can be asked of a function. The door gets a sign, with three things to show. In your `Scratch.lean`:
+
+```lean
+inductive Sign where
+  | places
+  | full
+  | over
+  deriving Repr
+
+def sign (c : Counter) : Sign :=
+  if c.count ≤ c.cap then .places
+  else if c.count = c.cap then .full
+  else .over
+```
+
+`Sign` is a type with three values. It is made as the updates of [lesson 16](l16_concept_bounded_counter.qmd#c1-updates), with no number in them. The function `sign` has three branches, one for each value. Run it with 3, 5 and 6 inside, cap 5:
+
+```lean
+#eval sign ⟨3, 5⟩
+
+#eval sign ⟨5, 5⟩
+
+#eval sign ⟨6, 5⟩
+```
+
+~~~text
+Sign.places
+Sign.places
+Sign.over
+~~~
+
+The room with 5 inside is full, and the sign shows `places`. Trace it: the first condition is `5 ≤ 5`, and it holds. So the first branch answers, and the second condition is never looked at.
+
+**A function gets to a branch when the conditions before it fail and its own holds.** Which counter gets to the second one?
+
+### No counter gets there {#c4-never}
+
+To get to the second branch, a counter has to meet two conditions: its count is not at most the cap, and its count is equal to the cap. Those are hypotheses, and you know what to ask of them. The theorem says that `sign` never answers `full`:
+
+```{.lean .goals}
+theorem never_full (c : Counter) : sign c ≠ .full := by
+  simp only [sign]
+  split
+  · simp
+  · split
+    · omega
+    · simp
+```
+
+~~~{.text style="font-size: 0.71em;"}
+after line 2:
+c : Counter
+⊢ (if c.count ≤ c.cap then Sign.places else if c.count = c.cap then Sign.full else Sign.over) ≠ Sign.full
+
+after line 3:
+case isTrue
+c : Counter
+h✝ : c.count ≤ c.cap
+⊢ Sign.places ≠ Sign.full
+
+case isFalse
+c : Counter
+h✝ : ¬c.count ≤ c.cap
+⊢ (if c.count = c.cap then Sign.full else Sign.over) ≠ Sign.full
+
+after line 4:
+no goals
+
+after line 5:
+case isFalse.isTrue
+c : Counter
+h✝¹ : ¬c.count ≤ c.cap
+h✝ : c.count = c.cap
+⊢ Sign.full ≠ Sign.full
+
+case isFalse.isFalse
+c : Counter
+h✝¹ : ¬c.count ≤ c.cap
+h✝ : ¬c.count = c.cap
+⊢ Sign.over ≠ Sign.full
+
+after line 6:
+no goals
+
+after line 7:
+no goals
+~~~
+
+`simp only [sign]` puts the function in the goal. Each `split` leaves two goals, one for each branch of an `if`, with its condition at hand ([lesson 13](l13_concept_insertion_sort.qmd#c4-split)). There are three branches to close:
+
+- **The first, line 4.** `places` is not `full`, and `simp` closes the goal.
+- **The second, line 6.** The goal is `Sign.full ≠ Sign.full`, which is false. But look at what is at hand. `h✝¹` says that the count is not at most the cap, and `h✝` says that it is equal to it. `omega` finds the contradiction.
+- **The third, line 7.** `over` is not `full`, and `simp` closes the goal.
+
+The theorem has no hypothesis, so it speaks of every counter. And it settles the question about the second branch: a counter that got to this branch would have the answer `full`, and no counter has it. The second branch is **unreachable**: no input meets its conditions, so the function never answers from it.
+
+```{mermaid}
+%%| label: fig-sign
+%%| fig-cap: "The three branches of `sign`. No counter takes the dashed arrow."
+%%| fig-alt: "A flow chart, top to bottom. A box asks: count at most cap? Its arrow yes goes to places, and its arrow no goes to a second box, which asks: count equal to cap? From the second box an arrow no goes to over, and a dashed arrow yes goes to full."
+flowchart TB
+  A["count at most cap?"]
+  B["count equal to cap?"]
+  P["places"]
+  F["full"]
+  O["over"]
+  A -->|"yes"| P
+  A -->|"no"| B
+  B -.->|"yes"| F
+  B -->|"no"| O
+  linkStyle 2 stroke:#444,stroke-width:3px,stroke-dasharray:10 6
+```
+
+Follow @fig-sign from the top. A count that is equal to the cap is at most the cap, so it leaves at the first question, to `places`. What arrives at the second question is over the cap, and there the answer is always "no".
+
+**The conditions of a branch are hypotheses. If they give `False`, the branch is unreachable.** A theorem about this branch, with its two conditions as hypotheses, would be vacuous.
+
+### A branch that a hypothesis excludes {#c4-excluded}
+
+Here is a theorem about the third branch. For a counter within its cap, `sign` never answers `over`:
+
+```{.lean .goals}
+theorem never_over (c : Counter) (h : within c) : sign c ≠ .over := by
+  simp only [within] at h
+  simp only [sign]
+  split
+  · simp
+  · contradiction
+
+theorem over_shown : sign ⟨6, 5⟩ = .over := by
+  simp [sign]
+```
+
+~~~{.text style="font-size: 0.71em;"}
+after line 2:
+c : Counter
+h : c.count ≤ c.cap
+⊢ sign c ≠ Sign.over
+
+after line 3:
+c : Counter
+h : c.count ≤ c.cap
+⊢ (if c.count ≤ c.cap then Sign.places else if c.count = c.cap then Sign.full else Sign.over) ≠ Sign.over
+
+after line 4:
+case isTrue
+c : Counter
+h h✝ : c.count ≤ c.cap
+⊢ Sign.places ≠ Sign.over
+
+case isFalse
+c : Counter
+h : c.count ≤ c.cap
+h✝ : ¬c.count ≤ c.cap
+⊢ Sign.places ≠ Sign.over
+
+after line 5:
+no goals
+
+after line 6:
+no goals
+
+after line 9:
+no goals
+~~~
+
+After line 4 there are two goals, the two branches of the first `if`. In the first, `places` is not `over`, and `simp` closes it. In the second, `h` says that the count is at most the cap, and `h✝` says that it is not. One is the negation of the other, and `contradiction` closes the goal.
+
+(The second goal says `places`, and you may have expected the second `if` there. `split` computes with what is at hand, and `h` says that the first condition holds. Read the hypotheses, not the goal: they already contradict each other.)
+
+Is the third branch unreachable too? No. This contradiction needs `h`, a hypothesis of the theorem. Without `h` nothing closes the goal, and `over_shown` says why: `⟨6, 5⟩` gets there. So this branch has a use, for the counters that the theorem does not speak of. The theorem **excludes** the branch, for the counters that meet `h`.
+
+And `never_over` is not vacuous: `⟨3, 5⟩` is within its cap.
+
+::: {.callout-tip title="Ask what the contradiction needs"}
+The conditions of the branch alone: the branch is unreachable. A hypothesis of the theorem too: the branch is excluded, for this theorem, and an input that does not meet the hypothesis may reach it.
+:::
+
+You have seen excluded branches before. In [lesson 11](l11_concept_bounds_erasure.qmd#c1-cases) the bound of `pick` excluded the empty list. In [lesson 16](l16_concept_bounded_counter.qmd#c4-proofs) the hypothesis `h` of `leave_rejected` excluded a branch of `step`.
+
+### What to do with each one {#c4-correct}
+
+An unreachable branch is a question for whoever wrote it: what was it for?
+
+Here there is an answer. The sign was to show `full` when the count is the cap. So the first condition is wrong: it takes the full room too. Put `<` in the place of `≤`. The corrected function has a new name, since `sign` is taken in this file:
+
+```lean
+def sign2 (c : Counter) : Sign :=
+  if c.count < c.cap then .places
+  else if c.count = c.cap then .full
+  else .over
+
+#eval sign2 ⟨5, 5⟩
+```
+
+~~~text
+Sign.full
+~~~
+
+Now `⟨5, 5⟩` fails the first condition, meets the second, and gets `full`. The branch is reached.
+
+If nobody can say what an unreachable branch is for, it can go, and the function's answers do not change.
+
+A branch that a hypothesis excludes is another matter. It stays, unless every caller can give the hypothesis.
+
+## Common errors {#common-errors}
+
+**"I tried five counters and none met the hypotheses, so the theorem is vacuous."**
+
+*Why:* values that fail settle nothing. A sixth counter may meet the hypotheses. *Correction:* prove `False` from the hypotheses, or go on looking for a witness.
+
+**"Any two of the hypotheses can be met, so all of them can."**
+
+*Why:* each pair can have its own values, and no values need to serve for all. `h1`, `h2` and `h3` of [section 1](#c1-meet) are the counterexample: each row of the table meets two, and nobody meets the three. *Correction:* the witness has to meet all of them at once. Join them all by `∧` in one "there is".
+
+## A frequent question {#a-frequent-question}
+
+**My proof ends with a contradiction: is my theorem vacuous?** Not for that reason. A contradiction in one goal of a proof says that this case does not happen. A theorem is vacuous when its hypotheses, before any case, already contradict each other.
+
+Look at the two theorems of section 4. `never_full` closes one goal of three by a contradiction, and it has no hypothesis at all. `never_over` has one, and `⟨3, 5⟩` meets it. Neither is vacuous.
+
+Nor is a theorem vacuous because it says nothing about one value. `run_within`, of [lesson 17](l17_concept_counter_invariant.qmd#c4-every), does not speak of a run that starts at `⟨6, 5⟩`. It speaks of every start within its cap.
+
+## Exercises
+
+- The [lab](l18_lab_vacuous_hypotheses.md) is practice for the practical of lesson 19, on a small function, and it is not handed in. You read a failure, and you have three tasks: *two answers of Lean* (Exercise 1), *the function, and the verdict* (Exercise 2) and *three theorems about your function* (Exercise 3).
+- In the [exercises with solutions](l18_exercises_vacuous_hypotheses.qmd):
+    - *Can anybody meet them?* (Exercise 1), after section 2: other hypotheses, and you decide which of the two proofs to look for.
+    - *Repair a theorem* (Exercises 2 and 3), after section 3: a group larger than the cap, and two groups at the door.
+    - *The branches of a function* (Exercise 4), after section 4: three prices and a sign.
+    - *A specification of an unknown function* (Exercise 5), after section 3: the cost of a shipment.
+
+## Summary
+
+| Concept | When | Call / formula |
+|------------------|-------------------------------------------------|---------------------------|
+| **To meet the hypotheses** | values meet them when each hypothesis is true of them; to use a theorem at some values you give a proof of each hypothesis, so it says something about the values that meet them all and about no others | `full_out ⟨5, 5⟩ 1` asks for three proofs |
+| **Vacuous theorem** | no values meet all its hypotheses: Lean accepts it, whatever its conclusion, and it says nothing about any case | `full_out`, `full_in` |
+| **`False` as the conclusion** | to prove that nobody can meet some hypotheses, keep them and put `False` in the place of the conclusion; from that proof every other conclusion follows | `nobody`, then `moon` |
+| **Witness of the hypotheses** | to prove that a theorem is not vacuous, prove a "there is" with all its hypotheses, joined by `∧`; values that fail settle nothing, since others may meet them | `full_case`: `exists`, once for each value |
+| **What the tools do not show** | a vacuous theorem builds, its audit can be clean, and comparator accepts it when the contract has the same statement: none of the three asks whether the hypotheses can be met | `#print axioms full_in` |
+| **Hypotheses that contradict each other** | they can do it all together though any two of them can be met; remove one at a time: if the rest can be met, the contradiction needs the one removed, and if `False` still follows, there is a contradiction without it | `h1`, `h2`, `h3` |
+| **Repair of a vacuous theorem** | the sentence that the theorem is for decides which hypothesis goes or changes; the repaired statement is then proved, or it has a counterexample, which the contradiction hid | `full_rejects`; `full_one` |
+| **Witness of the case that matters** | hypotheses that can be met may still leave out the case that the sentence is about; so the witness beside a theorem is taken from that case | `full_fits` and `only_zero` |
+| **Unreachable branch** | no input meets its conditions: its own, and the negations of the ones before it; the function never answers from it | `never_full` |
+| **A branch that a hypothesis excludes** | a goal of a proof is closed by a contradiction that needs a hypothesis of the theorem: the branch is excluded there, and an input that does not meet the hypothesis may reach it | `never_over`; `over_shown` |
+
+## Key points
+
+- A theorem is vacuous when no values meet all its hypotheses. Lean accepts it, whatever its conclusion, and it says nothing about any case.
+- Ask of a theorem whether its hypotheses can be met. Values that meet them all, in a proved "there is", say yes. A proof of `False` from them says no. Values that fail settle nothing, and the build and the audit do not ask.
+- Hypotheses can contradict each other all together though any two of them can be met. Remove one at a time: if the rest can be met, the contradiction needs the one that you removed.
+- The sentence that the theorem is for decides which hypothesis goes. Then prove the repaired statement, or find the counterexample that the contradiction hid, and put a witness beside it, from the case that the sentence is about.
+- A branch is unreachable when its conditions alone give `False`. If the contradiction needs a hypothesis of the theorem, the branch is only excluded there: an input that does not meet the hypothesis may reach it.
+
+## Where to go deeper
+
+This is optional: what the lab and the exercises need is on this page.
+
+- **To see a tool that can warn about contradictory assumptions:** the *Dafny Reference Manual*, section 13.7.5, [Analyzing proof dependencies](https://dafny.org/dafny/DafnyRef/DafnyRef#sec-proof-dependencies). Dafny is a tool of Unit III.
