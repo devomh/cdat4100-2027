@@ -37,7 +37,7 @@
 - [L10 · Exercises](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l10_exercises_audit_repair.md)
 - [L10 · Lab](https://devomh.github.io/cdat4100-2027/u01_programs_proofs/l10_lab_audit_repair.md)
 
-## Unit II — Algorithm Correctness and State (L11–L14)
+## Unit II — Algorithm Correctness and State (L11–L15)
 
 - [L11 · Bounds, Fin and erasure](https://devomh.github.io/cdat4100-2027/u02_correctness_state/l11_concept_bounds_erasure.md)
 - [L11 · Exercises](https://devomh.github.io/cdat4100-2027/u02_correctness_state/l11_exercises_bounds_erasure.md)
@@ -51,3 +51,6 @@
 - [L14 · Insertion sort: a permutation](https://devomh.github.io/cdat4100-2027/u02_correctness_state/l14_concept_permutation_proof.md)
 - [L14 · Exercises](https://devomh.github.io/cdat4100-2027/u02_correctness_state/l14_exercises_permutation_proof.md)
 - [L14 · Lab](https://devomh.github.io/cdat4100-2027/u02_correctness_state/l14_lab_permutation_proof.md)
+- [L15 · Insertion sort is correct](https://devomh.github.io/cdat4100-2027/u02_correctness_state/l15_concept_sort_correctness.md)
+- [L15 · Exercises](https://devomh.github.io/cdat4100-2027/u02_correctness_state/l15_exercises_sort_correctness.md)
+- [L15 · Lab](https://devomh.github.io/cdat4100-2027/u02_correctness_state/l15_lab_sort_correctness.md)

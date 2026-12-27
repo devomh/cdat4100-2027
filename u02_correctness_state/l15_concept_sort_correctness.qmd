@@ -1,0 +1,688 @@
+---
+title: "Insertion Sort Is Correct: A Supplied Lemma, the Order, and One Theorem"
+unit: "II"
+lesson: 15
+type: concept
+tags: [Lean 4, insertion sort, List.Pairwise, induction, lemma, specification, refine, rcases, by_cases]
+difficulty: intermediate
+duration: "45 mins"
+lean-project: l15_lab_sort_correctness
+---
+
+## Learning objectives
+
+By the end of this lesson you will be able to:
+
+- **Prove** a fact from a lemma that has a hypothesis: (a) read from the lemma's statement what it asks for and what it gives, and use it at given values; (b) use it at the list that the goal names, and give it the proof that it asks for: the induction hypothesis, or another fact. *(Apply)*
+- **Build and use** the correctness theorem: (a) prove a conjunction as a pair, or in steps with `refine`; (b) take a conjunction apart, with `.1` and `.2` or with `rcases`, and use its parts. *(Apply)*
+- **Explain** a supplied proof: (a) say what `rename_i`, `rcases` and `by_cases` put at hand, and use each in a short proof; (b) say where the proof uses its hypothesis, the induction hypothesis, the comparison and lesson 14's lemma. *(Understand)*
+- **Judge** against the specification: (a) of a function, say which of the two statements it meets, with a proof or with values; (b) of a statement, say whether it is true, and whether it is the specification or a weaker one, with values or with a wrong function that meets it; (c) of a proved theorem or an accepted file, say what it leaves open. *(Evaluate)*
+
+> **Where this sits:** [Lesson 14](l14_concept_permutation_proof.qmd) proved that `isort` gives a permutation of its input: a lemma about `ins`, then an induction. This lesson proves the other statement, that the result is ordered, and joins the two in one theorem. Lesson 16 turns to a bounded counter.
+
+> **Practice:** [Lab 6, last part](l15_lab_sort_correctness.md) · [Exercises with solutions](l15_exercises_sort_correctness.qmd)
+
+> **Before, during and after the class.** Before the class, run `git pull` in the clone that you made in lesson 01. The class goes through sections 1 to 4, and then the lab up to its Exercise 2. The rest is for later: section 5, **To read later**, the common errors, the frequent question, the lab's Exercise 3 and the exercise page.
+
+## Why this matters {#why-this-matters}
+
+**Lesson 14 proved half of what sorting asks: `isort` gives a permutation. Before you read on, start the other half on paper, by induction on `xs`. In the case `x :: xs` you have `ih : (isort xs).Pairwise (· ≤ ·)`. What is the goal, once `isort` is unfolded? State the lemma about `ins` that is missing, for every list, as lesson 14 did. Then try your statement on `ins 3 [5, 1]`.**
+
+Keep your answer. Section 1 answers.
+
+`isort` meets the specification when both statements are proved of it, for every list. Lesson 14 proved one, and [showed what it leaves open](l14_concept_permutation_proof.qmd#c5-open): a function that returns the list as it came meets the same statement. [Lesson 13](l13_concept_insertion_sort.qmd#c5-both) stated the other half, `isort_ordered`, with a `sorry` in the place of its proof.
+
+Today that half is proved, with a lemma that the course supplies, and the two halves become one theorem. What is new is that this lemma asks for a proof, and you find who gives it.
+
+## 1. The other half
+
+### The same goal, the other statement {#c1-stuck}
+
+Today's Lean runs in the lab's folder, `l15_lab_sort_correctness`, which `git pull` brought to your clone. Make a new file there, `Scratch.lean`, and run it with `lake lean Scratch.lean`. Its first line brings in the module `Lemmas.lean`:
+
+```lean
+import Lemmas
+```
+
+`Lemmas.lean` has `ins`, lesson 14's lemma `ins_perm` and the supplied lemma, `ins_ordered`. It does not have `isort`. So the function goes next, and with it lesson 14's theorem, which you can copy from that lesson's `Scratch.lean`:
+
+```lean
+def isort : List Nat → List Nat
+  | [] => []
+  | x :: xs => ins x (isort xs)
+
+theorem isort_perm (xs : List Nat) : (isort xs).Perm xs := by
+  induction xs with
+  | nil => exact List.Perm.refl []
+  | cons x xs ih =>
+    unfold isort
+    have h1 : (ins x (isort xs)).Perm (x :: isort xs) := ins_perm x (isort xs)
+    have h2 : (x :: isort xs).Perm (x :: xs) := List.Perm.cons x ih
+    exact List.Perm.trans h1 h2
+```
+
+Now the other statement, by the same induction and with no lemma. In the base case, `[]` is ordered by the rule `List.Pairwise.nil` ([lesson 13](l13_concept_insertion_sort.qmd#c2-rules)). In the recursive case the only fact at hand is `ih`, so the proof tries it. This block will fail:
+
+```{.lean .fails}
+theorem first_try (xs : List Nat) : (isort xs).Pairwise (· ≤ ·) := by
+  induction xs with
+  | nil => exact List.Pairwise.nil
+  | cons x xs ih =>
+    unfold isort
+    exact ih
+```
+
+~~~text
+Type mismatch
+  ih
+has type
+  List.Pairwise (fun x1 x2 => x1 ≤ x2) (isort xs)
+but is expected to have type
+  List.Pairwise (fun x1 x2 => x1 ≤ x2) (ins x (isort xs))
+~~~
+
+Read the two types. `ih` says that `isort xs` is ordered. The goal asks that `ins x (isort xs)` is. They differ by one call of `ins`, and the induction stops where [lesson 14's](l14_concept_permutation_proof.qmd#c1-stuck) did: a lemma about `ins` is missing.
+
+### A lemma that asks for a proof {#c1-hypothesis}
+
+Lesson 14 stated its lemma for every list, with no hypothesis. The same form here would be "`ins x xs` is ordered, for every `x` and every `xs`". First question, as [in that lesson](l14_concept_permutation_proof.qmd#c1-lemma): is it true? The block below tries it on `ins 3 [5, 1]`, and then shows the supplied lemma and uses it once. In your `Scratch.lean`:
+
+```lean
+#eval ins 3 [5, 1]
+
+theorem needs_order : ¬ (ins 3 [5, 1]).Pairwise (· ≤ ·) := by decide
+
+#check ins_ordered
+
+theorem at_15 : (ins 3 [1, 5]).Pairwise (· ≤ ·) :=
+  ins_ordered 3 [1, 5] (by decide)
+```
+
+~~~text
+[3, 5, 1]
+
+ins_ordered (x : Nat) (xs : List Nat) (h : List.Pairwise (fun x1 x2 => x1 ≤ x2) xs) :
+  List.Pairwise (fun x1 x2 => x1 ≤ x2) (ins x xs)
+~~~
+
+It is not true: [Exercise 3 of L13](l13_exercises_insertion_sort.qmd#exercise-3-advanced) refuted it with this same list. An insertion puts one element in its place and leaves the rest as it was: 3 goes in front of 5, and `[5, 1]` stays out of order behind it. The lemma needs a hypothesis: that the list is ordered.
+
+That is what `#check` shows. `ins_ordered` takes three arguments: `x`, `xs` and `h`, a proof that `xs` is ordered. In words: an insertion into an ordered list keeps the order.
+
+::: {.callout-note title="A lemma with a hypothesis"}
+A lemma with a hypothesis **asks for** a proof of it, and whoever uses the lemma **gives** one. `ins_ordered x xs h` proves `(ins x xs).Pairwise (· ≤ ·)`, and it asks for `h`, a proof of `xs.Pairwise (· ≤ ·)`. About a list that is not ordered it says nothing.
+:::
+
+`at_15` uses the lemma at 3 and `[1, 5]`. The third argument has to be a proof that `[1, 5]` is ordered. The list is given, so `(by decide)` computes one, as it gave `pick` its bound in [lesson 11](l11_concept_bounds_erasure.qmd#c1-ask).
+
+The lemma is proved, in `Lemmas.lean`. Section 5 reads that proof. To use the lemma, its statement is enough.
+
+## 2. The sort gives an ordered list
+
+### The induction hypothesis gives the proof {#c2-proof}
+
+At `[1, 5]`, a given list, `decide` gave the lemma its proof. In the induction the list is `isort xs`, and `xs` is any list. Who gives the proof there? In your `Scratch.lean`:
+
+```{.lean .goals}
+theorem isort_ordered (xs : List Nat) : (isort xs).Pairwise (· ≤ ·) := by
+  induction xs with
+  | nil => exact List.Pairwise.nil
+  | cons x xs ih =>
+    unfold isort
+    exact ins_ordered x (isort xs) ih
+```
+
+~~~text
+after line 2:
+xs : List Nat
+⊢ List.Pairwise (fun x1 x2 => x1 ≤ x2) (isort xs)
+
+after line 3:
+no goals
+
+after line 4:
+case cons
+x : Nat
+xs : List Nat
+ih : List.Pairwise (fun x1 x2 => x1 ≤ x2) (isort xs)
+⊢ List.Pairwise (fun x1 x2 => x1 ≤ x2) (isort (x :: xs))
+
+after line 5:
+case cons
+x : Nat
+xs : List Nat
+ih : List.Pairwise (fun x1 x2 => x1 ≤ x2) (isort xs)
+⊢ List.Pairwise (fun x1 x2 => x1 ≤ x2) (ins x (isort xs))
+
+after line 6:
+no goals
+~~~
+
+After `unfold isort` the goal is the one where the first try stopped: `ins x (isort xs)` has to be ordered. The lemma says that of an insertion into `isort xs`, so it is used at `isort xs`: `ins_ordered x (isort xs)`. What it still asks for is a proof that `isort xs` is ordered. `ih` says exactly that. It is the third argument.
+
+The lemma is used at `isort xs`, as in lesson 14, and not at `xs`: nothing at hand says that `xs` is ordered.
+
+The two inductions, side by side:
+
+| The theorem | Base case | The lemma is used at | What `ih` does |
+|----------------|------------|----------------------|--------------------------------------|
+| `isort_perm` | `refl` | `isort xs` | gives `cons x ih`, joined to the lemma by `trans` |
+| `isort_ordered` | `nil` | `isort xs` | is given to the lemma, as the proof that it asks for |
+
+The last line can also be written in two steps. `apply ins_ordered` turns the goal into what the lemma asks for ([lesson 05](../u01_programs_proofs/l05_concept_tactics_goals.qmd#c2-apply)): that `isort xs` is ordered. Then `exact ih` closes it. [Step 1 of the lab](l15_lab_sort_correctness.md#step-1-read-the-failure) starts there.
+
+## 3. One correctness theorem
+
+### Two theorems, one statement {#c3-pair}
+
+Lesson 13's two statements, joined by `∧`, are one statement. A proof of a conjunction is a pair ([lesson 04](../u01_programs_proofs/l04_concept_propositions_types.qmd#c3-pair)), with its parts in the order of the statement: the order first, then the permutation. In your `Scratch.lean`:
+
+```lean
+theorem isort_correct (xs : List Nat) :
+    (isort xs).Pairwise (· ≤ ·) ∧ (isort xs).Perm xs :=
+  ⟨isort_ordered xs, isort_perm xs⟩
+```
+
+Lean says nothing: it accepts the proof. This is the correctness theorem. It is [lesson 01's specification](../u01_programs_proofs/l01_concept_wrong_sort.qmd#c5-properties), ordered and a permutation, as a theorem about every list.
+
+The same proof can be written in steps, with a tactic that is new today, `refine`:
+
+```{.lean .goals}
+theorem in_steps (xs : List Nat) :
+    (isort xs).Pairwise (· ≤ ·) ∧ (isort xs).Perm xs := by
+  refine ⟨?_, isort_perm xs⟩
+  exact isort_ordered xs
+```
+
+~~~text
+after line 2:
+xs : List Nat
+⊢ List.Pairwise (fun x1 x2 => x1 ≤ x2) (isort xs) ∧ (isort xs).Perm xs
+
+after line 3:
+xs : List Nat
+⊢ List.Pairwise (fun x1 x2 => x1 ≤ x2) (isort xs)
+
+after line 4:
+no goals
+~~~
+
+`refine` takes a term in which `?_` stands for a part that is still to be proved, and it leaves a goal for each `?_`, in order. Here the term is a pair. Its second part is given, `isort_perm xs`, so one goal is left: the order.
+
+- `refine ⟨?_, ?_⟩` leaves two goals, as `constructor` does ([lesson 05](../u01_programs_proofs/l05_concept_tactics_goals.qmd#c3-constructor)).
+- With no `?_` in its term, `refine` does what `exact` does.
+
+### The theorem, used {#c3-uses}
+
+A proof of a conjunction gives its two parts back. [Lesson 04](../u01_programs_proofs/l04_concept_propositions_types.qmd#c3-parts) took them with `.1` and `.2`. The tactic `rcases` takes both at once:
+
+```{.lean .goals}
+theorem length_and_order (xs : List Nat) :
+    (isort xs).length = xs.length ∧ (isort xs).Pairwise (· ≤ ·) := by
+  rcases isort_correct xs with ⟨ho, hp⟩
+  exact ⟨List.Perm.length_eq hp, ho⟩
+```
+
+~~~text
+after line 2:
+xs : List Nat
+⊢ (isort xs).length = xs.length ∧ List.Pairwise (fun x1 x2 => x1 ≤ x2) (isort xs)
+
+after line 3:
+xs : List Nat
+ho : List.Pairwise (fun x1 x2 => x1 ≤ x2) (isort xs)
+hp : (isort xs).Perm xs
+⊢ (isort xs).length = xs.length ∧ List.Pairwise (fun x1 x2 => x1 ≤ x2) (isort xs)
+
+after line 4:
+no goals
+~~~
+
+`rcases isort_correct xs with ⟨ho, hp⟩` puts both parts at hand, with the names that you choose, as `obtain` did with a "there is" ([lesson 07](../u01_programs_proofs/l07_concept_witness_rewrite.qmd#c2-open)). `ho` is the order and `hp` the permutation. The last line uses each once: `hp` gives the length, by the library's `List.Perm.length_eq`, and `ho` is the second part as it stands.
+
+`.1` is shorter when one part is enough. After it, the audit of the three theorems, in your `Scratch.lean`:
+
+```lean
+theorem in_order : (isort [4, 2, 4]).Pairwise (· ≤ ·) :=
+  (isort_correct [4, 2, 4]).1
+
+#print axioms isort_correct
+
+#print axioms isort_perm
+
+#print axioms ins_ordered
+```
+
+~~~text
+'isort_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+'isort_perm' does not depend on any axioms
+'ins_ordered' depends on axioms: [propext, Classical.choice, Quot.sound]
+~~~
+
+In the labs of lessons 13 and 14, `in_order` was a test of one list, by `decide`. Now it is the first part of a case of the theorem.
+
+The audit of `isort_correct` lists three names, and [all three are standard](../u01_programs_proofs/l10_concept_audit_repair.qmd#c1-standard): the theorem is finished. `isort_perm` rests on none of them, and `ins_ordered` on the three, so they come with the supplied lemma. That lemma is proved, and so there is no `sorryAx` in the list.
+
+## 4. What the theorem says
+
+### Each impostor fails one half {#c4-impostors}
+
+Here are three wrong functions that you met in lesson 13, and `isort`. Each of the three fails one of the two statements:
+
+| The function | Ordered, for every list | A permutation, for every list |
+|------------------------------------------------|--------------------|--------------------|
+| `sort2`, which always returns `[]` | yes | no |
+| `sort5`, which returns the list as it came | no | yes |
+| `once`, the sort that inserts once, of the labs of lessons 13 and 14 | no | yes |
+| `isort` | yes | yes |
+
+`once` differs from `isort` by one call: it inserts the first element into the rest, and does not sort the rest. In your `Scratch.lean`:
+
+```lean
+def once : List Nat → List Nat
+  | [] => []
+  | x :: xs => ins x xs
+
+#eval once [3, 2, 1]
+
+theorem once_fails : ¬ (once [3, 2, 1]).Pairwise (· ≤ ·) := by decide
+```
+
+~~~text
+[2, 1, 3]
+~~~
+
+That is the result that you met in [Exercise 4 of the lab of L14](l14_lab_permutation_proof.md#exercise-4-two-classmates-files), and it is not ordered. Where does a proof that `once` gives an ordered list stop? This block will fail:
+
+```{.lean .fails}
+theorem once_ordered (xs : List Nat) : (once xs).Pairwise (· ≤ ·) := by
+  cases xs with
+  | nil => exact List.Pairwise.nil
+  | cons x xs =>
+    unfold once
+    apply ins_ordered
+```
+
+~~~text
+unsolved goals
+case cons
+x : Nat
+xs : List Nat
+⊢ List.Pairwise (fun x1 x2 => x1 ≤ x2) xs
+~~~
+
+`apply ins_ordered` was accepted. It left what the lemma asks for, that `xs` is ordered, and nothing at hand says it. Lesson 14's question comes next: [are there values that make the goal false?](l14_concept_permutation_proof.qmd#c5-wrong-ins) Yes: with `x` 3 and `xs` `[2, 1]`, the goal says that `[2, 1]` is ordered. And `once_fails` proves that the statement itself is false at `[3, 2, 1]`. So no other proof will do: the function or the statement has to change.
+
+`isort` can give the lemma its proof because it sorts the rest first: it inserts into `isort xs`, which `ih` says is ordered. `once` inserts into the list as it came.
+
+There is a way to make the proof go through without touching the function: add to the theorem the hypothesis that the whole list is ordered. The rest of an ordered list is ordered, so the lemma gets what it asks for. But then the statement is silent about `[3, 2, 1]`, the list on which `once` fails. [Exercise 3 of the lab](l15_lab_sort_correctness.md#exercise-3-one-hypothesis-more) has a classmate who does this.
+
+### Room for one result {#c4-one}
+
+Lesson 14 ended with a table of the two statements. Here it is with a row more:
+
+| The statement | Proved for `isort` in | Also met by |
+|--------------------------------|------------------------|--------------------------------------|
+| `(f xs).Perm xs` | lesson 14 | `sort5`, the list as it came |
+| `(f xs).Pairwise (· ≤ ·)` | this lesson | `sort2`, which always returns `[]` |
+| both | this lesson | no function that returns another list |
+
+::: {.callout-important title="What the two statements fix, and what they leave open"}
+The two statements together leave room for one result: a function that meets both returns, for every list, the list that `isort` returns. They say nothing about **how** the function works.
+:::
+
+[Lesson 13](l13_concept_insertion_sort.qmd#c5-both) said that there is room for one result, for any two functions that meet both statements. **To read later** proves it with `isort` as one of the two. That the two statements say nothing about how the function works is no defect: another way to sort meets both statements, and rightly.
+
+The course began, in lesson 01, with [a test that a wrong sort passed](../u01_programs_proofs/l01_concept_wrong_sort.qmd#c4-impostor), and with a specification to ask for more. That specification is now a theorem about `isort`.
+
+## 5. Inside the supplied lemma
+
+The class ends with section 4. This section reads the proof of `ins_ordered`, in `Lemmas.lean`. It needs a name for the comparison, the case where `x` goes in front, and the case where it goes on.
+
+### A name for what split puts at hand {#c5-name}
+
+When the goal has an `if`, `split` puts the comparison at hand without a name ([lesson 13](l13_concept_insertion_sort.qmd#c4-split)). A small theorem shows the problem: a number is at most the larger of two. In your `Scratch.lean`:
+
+```{.lean .goals}
+theorem le_larger (x y : Nat) : x ≤ (if x ≤ y then y else x) := by
+  split
+  · rename_i hxy
+    exact hxy
+  · exact Nat.le_refl x
+```
+
+~~~text
+after line 2:
+case isTrue
+x y : Nat
+h✝ : x ≤ y
+⊢ x ≤ y
+
+case isFalse
+x y : Nat
+h✝ : ¬x ≤ y
+⊢ x ≤ x
+
+after line 3:
+case isTrue
+x y : Nat
+hxy : x ≤ y
+⊢ x ≤ y
+
+after line 4:
+no goals
+
+after line 5:
+no goals
+~~~
+
+After `split` the first goal has `h✝ : x ≤ y`, which is just what the goal asks. But `h✝` is a hypothesis that nobody named, and you cannot write it in a term: Lean refuses `exact h✝`. `rename_i hxy` gives the name `hxy` to the last hypothesis that nobody named. Then `exact hxy` closes the goal.
+
+The second branch uses no hypothesis, so it needs no name: `Nat.le_refl x` says that `x` is at most `x`.
+
+### The first branch, as a fact of its own {#c5-front}
+
+Where `ins` puts `x` in front, the result is `x :: y :: ys`. It is ordered when `x ≤ y` and `y :: ys` is ordered. Here is that branch as a theorem, with the comparison and the order as hypotheses. In your `Scratch.lean`:
+
+```{.lean .goals}
+theorem in_front (x y : Nat) (ys : List Nat) (hxy : x ≤ y)
+    (h : (y :: ys).Pairwise (· ≤ ·)) : (x :: y :: ys).Pairwise (· ≤ ·) := by
+  cases h with
+  | cons hy hys =>
+    refine List.Pairwise.cons ?_ (List.Pairwise.cons hy hys)
+    intro z hz
+    rcases List.eq_or_mem_of_mem_cons hz with e | hz2
+    · rw [e]
+      exact hxy
+    · exact Nat.le_trans hxy (hy z hz2)
+```
+
+~~~text
+after line 2:
+x y : Nat
+ys : List Nat
+hxy : x ≤ y
+h : List.Pairwise (fun x1 x2 => x1 ≤ x2) (y :: ys)
+⊢ List.Pairwise (fun x1 x2 => x1 ≤ x2) (x :: y :: ys)
+
+after line 3:
+x y : Nat
+ys : List Nat
+hxy : x ≤ y
+h : List.Pairwise (fun x1 x2 => x1 ≤ x2) (y :: ys)
+⊢ List.Pairwise (fun x1 x2 => x1 ≤ x2) (x :: y :: ys)
+
+after line 4:
+case cons
+x y : Nat
+ys : List Nat
+hxy : x ≤ y
+hys : List.Pairwise (fun x1 x2 => x1 ≤ x2) ys
+hy : ∀ (a' : Nat), a' ∈ ys → y ≤ a'
+⊢ List.Pairwise (fun x1 x2 => x1 ≤ x2) (x :: y :: ys)
+
+after line 5:
+case cons
+x y : Nat
+ys : List Nat
+hxy : x ≤ y
+hys : List.Pairwise (fun x1 x2 => x1 ≤ x2) ys
+hy : ∀ (a' : Nat), a' ∈ ys → y ≤ a'
+⊢ ∀ (a' : Nat), a' ∈ y :: ys → x ≤ a'
+
+after line 6:
+case cons
+x y : Nat
+ys : List Nat
+hxy : x ≤ y
+hys : List.Pairwise (fun x1 x2 => x1 ≤ x2) ys
+hy : ∀ (a' : Nat), a' ∈ ys → y ≤ a'
+z : Nat
+hz : z ∈ y :: ys
+⊢ x ≤ z
+
+after line 7:
+case cons.inl
+x y : Nat
+ys : List Nat
+hxy : x ≤ y
+hys : List.Pairwise (fun x1 x2 => x1 ≤ x2) ys
+hy : ∀ (a' : Nat), a' ∈ ys → y ≤ a'
+z : Nat
+hz : z ∈ y :: ys
+e : z = y
+⊢ x ≤ z
+
+case cons.inr
+x y : Nat
+ys : List Nat
+hxy : x ≤ y
+hys : List.Pairwise (fun x1 x2 => x1 ≤ x2) ys
+hy : ∀ (a' : Nat), a' ∈ ys → y ≤ a'
+z : Nat
+hz : z ∈ y :: ys
+hz2 : z ∈ ys
+⊢ x ≤ z
+
+after line 8:
+case cons.inl
+x y : Nat
+ys : List Nat
+hxy : x ≤ y
+hys : List.Pairwise (fun x1 x2 => x1 ≤ x2) ys
+hy : ∀ (a' : Nat), a' ∈ ys → y ≤ a'
+z : Nat
+hz : z ∈ y :: ys
+e : z = y
+⊢ x ≤ y
+
+after line 9:
+no goals
+
+after line 10:
+no goals
+~~~
+
+**`cases h with`: the two parts back.** A proof that `y :: ys` is ordered was built by the rule `cons`, from two proofs. `cases h with` gives them back: `hy`, that `y` is at most every element of `ys`, and `hys`, that `ys` is ordered. There is no case `nil`, because the list `y :: ys` is not `[]`. In `hy`, Lean writes the rule's own letter, `a'`.
+
+**`refine`: the rule `cons` again, now for `x`.** Its second part, that `y :: ys` is ordered, is given, built again from `hy` and `hys`: `cases h` took `h` apart, and `h` is no longer at hand. Its first part is left to `?_`: that `x` is at most every element of `y :: ys`. `intro z hz` takes one such element, `z`.
+
+**`rcases` with a bar: a goal for each side.** The library's `List.eq_or_mem_of_mem_cons hz` proves `z = y ∨ z ∈ ys`. `rcases` takes this disjunction apart and leaves a goal for each side, as `cases` did in [lesson 06](../u01_programs_proofs/l06_concept_negation_disjunction.qmd#c2-cases). You name what each side gives, here `e` and `hz2`.
+
+- If `z = y`: `rw [e]` turns the goal into `x ≤ y`, which is `hxy`.
+- If `z` is in `ys`: `hy z hz2` says that `y ≤ z`. With `x ≤ y`, `Nat.le_trans` gives `x ≤ z`.
+
+### The supplied proof, whole {#c5-whole}
+
+This is the proof of `ins_ordered`, as it stands in `Lemmas.lean`. To see its goals, open that file in the editor and move the cursor from line to line.
+
+```{.lean .norun}
+theorem ins_ordered (x : Nat) (xs : List Nat) (h : xs.Pairwise (· ≤ ·)) :
+    (ins x xs).Pairwise (· ≤ ·) := by
+  induction xs with
+  | nil => simp [ins]
+  | cons y ys ih =>
+    cases h with
+    | cons hy hys =>
+      unfold ins
+      split
+      · rename_i hxy
+        refine List.Pairwise.cons ?_ (List.Pairwise.cons hy hys)
+        intro z hz
+        rcases List.eq_or_mem_of_mem_cons hz with e | hz2
+        · rw [e]
+          exact hxy
+        · exact Nat.le_trans hxy (hy z hz2)
+      · rename_i hxy
+        refine List.Pairwise.cons ?_ (ih hys)
+        intro z hz
+        have hz2 : z ∈ x :: ys := List.Perm.subset (ins_perm x ys) hz
+        rcases List.eq_or_mem_of_mem_cons hz2 with e | hz3
+        · rw [e]
+          omega
+        · exact hy z hz3
+```
+
+| The lines | What they do |
+|--------------------------|------------------------------------------------------------------|
+| `induction xs with` | `h` speaks of `xs`, the list of the induction, so `ih` is an implication: if `ys` is ordered, then `ins x ys` is |
+| the case `nil`, `simp [ins]` | `ins x []` is `[x]`, and a list of one element is ordered |
+| `cases h with` | gives back `hy` and `hys`, as in `in_front` |
+| `unfold ins`, `split`, `rename_i hxy` | a goal for each branch of `ins`, with the comparison named `hxy` |
+| the first branch | the lines of `in_front`: `x` goes in front, and `hxy` is `x ≤ y` |
+| the second branch, `refine` | the goal is that `y :: ins x ys` is ordered. `ih hys` gives the second part of `cons`, and the first is left: `y` is at most every element of `ins x ys` |
+| `have hz2`, with `ins_perm x ys` | which elements are those? The ones of `x :: ys` |
+| the last `rcases` | `z` is `x`, or `z` is in `ys` |
+
+The step to look at is `hz2`. `hz` says that `z` is an element of `ins x ys`, and `hy` speaks only of the elements of `ys`. Lesson 14's lemma, `ins_perm x ys`, says that `ins x ys` is a permutation of `x :: ys`, and the library's `List.Perm.subset` takes `hz` across: `z` is in `x :: ys`. Two cases are left.
+
+- If `z` is `x`, the goal becomes `y ≤ x`. `omega` gets it from `hxy`, which here is `¬x ≤ y`. `omega` reads the hypotheses at hand with or without a name, so in this branch the name is for the reader.
+- If `z` is in `ys`, `hy` says it.
+
+So the first branch uses the comparison. The second uses `ih` and, to know the elements of `ins x ys`, lesson 14's lemma: the proof of the order rests on the proof of the permutation. [Exercise 4 of the exercise page](l15_exercises_sort_correctness.qmd#exercise-4-intermediate) reads the second branch with numbers.
+
+### Cases of your own {#c5-cases}
+
+`split` works on an `if` that is in the goal. Take this statement: of two numbers, one is at most the other. Its goal has no `if`, so `split` has nothing to take apart. With `by_cases` you state the proposition, and name it at once. In your `Scratch.lean`:
+
+```{.lean .goals}
+theorem either (x y : Nat) : x ≤ y ∨ y ≤ x := by
+  by_cases h : x ≤ y
+  · left
+    exact h
+  · right
+    omega
+```
+
+~~~text
+after line 2:
+case pos
+x y : Nat
+h : x ≤ y
+⊢ x ≤ y ∨ y ≤ x
+
+case neg
+x y : Nat
+h : ¬x ≤ y
+⊢ x ≤ y ∨ y ≤ x
+
+after line 3:
+case pos
+x y : Nat
+h : x ≤ y
+⊢ x ≤ y
+
+after line 4:
+no goals
+
+after line 5:
+case neg
+x y : Nat
+h : ¬x ≤ y
+⊢ y ≤ x
+
+after line 6:
+no goals
+~~~
+
+`by_cases h : p` leaves the goal twice: first with `h : p` at hand, then with `h : ¬p`. Lean labels the two goals `pos` and `neg`. In the first, choose the left side ([lesson 06](../u01_programs_proofs/l06_concept_negation_disjunction.qmd#c2-side)), and `h` proves it. In the second, choose the right side, and `omega` gets `y ≤ x` from `h`, as in the second branch of the supplied proof.
+
+[Exercise 5 of the exercise page](l15_exercises_sort_correctness.qmd#exercise-5-intermediate) uses `by_cases` on an insertion.
+
+## To read later {#to-read-later}
+
+**One result: the proof.** Section 4 said that a function that meets both statements returns, for every list, what `isort` returns. Here `f` is any function from lists to lists, and `hf` a proof that it meets both statements for every list. In your `Scratch.lean`:
+
+```lean
+theorem one_result (f : List Nat → List Nat)
+    (hf : ∀ xs, (f xs).Pairwise (· ≤ ·) ∧ (f xs).Perm xs) (xs : List Nat) :
+    f xs = isort xs := by
+  rcases hf xs with ⟨ho, hp⟩
+  have h : (f xs).Perm (isort xs) :=
+    List.Perm.trans hp (List.Perm.symm (isort_perm xs))
+  refine List.Perm.eq_of_pairwise ?_ ho (isort_ordered xs) h
+  intro a b ha hb h1 h2
+  exact Nat.le_antisymm h1 h2
+```
+
+Lean says nothing: it accepts the proof. In order:
+
+- `rcases hf xs with ⟨ho, hp⟩` takes the two parts for this list: `f xs` is ordered, and it is a permutation of `xs`.
+- `h` says that `f xs` is a permutation of `isort xs`. `hp` goes from `f xs` to `xs`. `isort_perm xs` goes from `isort xs` to `xs`, and the library's rule `List.Perm.symm` turns it the other way round. The two meet at `xs`, and `trans` joins them.
+- The library's `List.Perm.eq_of_pairwise` says that two ordered lists that are permutations of each other are equal. [Lesson 13](l13_concept_insertion_sort.qmd#to-read-later) used it to prove `one_answer`, about any two lists that are ordered and permutations of the same list; here one of the two is `isort xs`. The first argument of `List.Perm.eq_of_pairwise` is left to `?_`: that `a ≤ b` and `b ≤ a` give `a = b`. For numbers, that is `Nat.le_antisymm`. `ha` and `hb`, that `a` and `b` are elements of the two lists, are not used.
+
+So the two statements fix the result, and leave open how it is computed.
+
+## Common errors {#common-errors}
+
+**The lemma at `xs`.** The goal speaks of an insertion, the case speaks of `x` and `xs`, and the lemma is used at `x` and `xs`. This block will fail:
+
+```{.lean .fails}
+theorem wrong_list (xs : List Nat) : (isort xs).Pairwise (· ≤ ·) := by
+  induction xs with
+  | nil => exact List.Pairwise.nil
+  | cons x xs ih =>
+    unfold isort
+    exact ins_ordered x xs ih
+```
+
+~~~text
+Application type mismatch: The argument
+  ih
+has type
+  List.Pairwise (fun x1 x2 => x1 ≤ x2) (isort xs)
+but is expected to have type
+  List.Pairwise (fun x1 x2 => x1 ≤ x2) xs
+in the application
+  ins_ordered x xs ih
+~~~
+
+*Why:* at `xs`, the lemma asks for a proof that `xs` is ordered. `ih` says that `isort xs` is, which is another list.
+
+*Correction:* use the lemma at `isort xs`, the list into which `x` is inserted: `ins_ordered x (isort xs) ih`.
+
+## A frequent question {#a-frequent-question}
+
+**Do I have to read a lemma's proof to use it?** No. Read its statement, hypothesis included. Lean has read the proof.
+
+In lesson 14 you used the library's `List.Perm.length_eq` and never saw its proof. `ins_ordered` is used the same way. What you cannot skip is the statement: `ins_ordered` asks for a proof, and it says nothing about a list that is not ordered.
+
+Nor do you take the lemma on trust. Lean checked its proof when `Lemmas.lean` was built, and [its audit, in section 3](#c3-uses), lists the standard axioms only ([lesson 10](../u01_programs_proofs/l10_concept_audit_repair.qmd#c1-standard)). When you want to know why it holds, section 5 reads the proof.
+
+## Exercises
+
+- The [lab](l15_lab_sort_correctness.md) is the last part of Lab 6, and completes it. You read a failure, and you have three tasks: *who gives the proof?* (Exercise 1), *the correctness theorem, and the verdict* (Exercise 2) and *one hypothesis more* (Exercise 3).
+- In the [exercises with solutions](l15_exercises_sort_correctness.qmd):
+    - *A lemma that asks for a proof* (Exercises 1 and 2), after section 2: what the lemma asks for, and two proofs in one line.
+    - *The correctness theorem* (Exercise 3), after section 3: build a pair, and take one apart.
+    - *The supplied proof* (Exercises 4 and 5), after section 5: read the supplied proof, name a case and make a case.
+    - *Judge a specification* (Exercises 6 and 7), after section 4: which statement is the specification, and insert a whole list.
+
+## Summary
+
+| Concept | When | Call / formula |
+|------------------|--------------------------------------|----------------------------------------|
+| **A lemma with a hypothesis** | `ins_ordered x xs h` proves that `ins x xs` is ordered and asks for `h`, a proof that `xs` is: it is used at a list of which somebody gives that proof, and it says nothing about a list that is not ordered | `ins_ordered x xs h` |
+| **The sort is ordered** | by induction on `xs`: the supplied lemma at `isort xs`, with `ih` as the proof that it asks for | `ins_ordered x (isort xs) ih` |
+| **The correctness theorem** | the order and the permutation, joined by `∧`: its proof is the pair of the two theorems, and `.1` and `.2` give them back | `⟨isort_ordered xs, isort_perm xs⟩` |
+| **`refine`** | a term with `?_` in the place of each part that is still to be proved: it leaves a goal for each `?_`, in order | `refine ⟨?_, isort_perm xs⟩` |
+| **`rcases`** | takes a conjunction apart and puts both parts at hand; with a bar between two names, takes a disjunction apart and leaves a goal for each side | `rcases h with ⟨ha, hb⟩` |
+| **`rename_i`** | gives a name to the last hypothesis that nobody named, such as the `h✝` that `split` puts at hand: to write the hypothesis in a term, you need the name | `rename_i hxy` |
+| **Inside the supplied lemma** | an induction with a goal for each branch of `ins`: `cases h` gives back the two parts of the rule `cons`; the first branch uses the comparison `x ≤ y`; the second uses `ih` and, to know the elements of `ins x ys`, lesson 14's lemma | `ins_perm x ys` |
+| **`by_cases`** | leaves the goal twice, first with `h : p` at hand and then with `h : ¬p`; it needs no `if` in the goal | `by_cases h : p` |
+| **Room for one result** | a function that meets both statements returns, for every list, the list that `isort` returns; the two say nothing about how the function works | `f xs = isort xs` |
+
+## Key points
+
+- A lemma with a hypothesis asks for a proof and gives a fact. `ins_ordered x xs h` says that `ins x xs` is ordered, and asks for `h`, a proof that `xs` is ordered. It says nothing about a list that is not ordered.
+- The sort gives an ordered list: `(isort xs).Pairwise (· ≤ ·)`. In the recursive case, the supplied lemma at `isort xs`, and `ih` is the proof that it asks for: `ins_ordered x (isort xs) ih`.
+- The correctness theorem is a conjunction, and its proof is the pair of the two theorems, the order first. `refine` leaves a goal for each `?_`. `.1` and `.2`, or `rcases` with `⟨ho, hp⟩`, give the parts back.
+- Inside the supplied lemma: `cases h` gives back the two parts of the rule `cons`, and `rename_i` names what `split` puts at hand. The first branch uses the comparison. The second uses `ih` and lesson 14's lemma, which says what the elements of `ins x ys` are.
+- The two statements together leave room for one result, and say nothing about how the function works. A statement with a hypothesis more is silent about every list for which nobody can give the proof: with "`xs` is ordered" added, it says nothing about a list that is not ordered.
+
+## Where to go deeper
+
+Both are optional: what the lab and the exercises need is on this page.
+
+- **To read more on `rename_i`, and on `cases` with a hypothesis:** *Theorem Proving in Lean 4*, chapter 5, [Tactics](https://lean-lang.org/theorem_proving_in_lean4/Tactics/), in its sections "Basic Tactics" and "More Tactics".
+- **To look up `refine`, `rcases` and `by_cases`:** the Lean reference for 4.37.1, [Tactic Reference](https://lean-lang.org/doc/reference/4.37.1/Tactic-Proofs/Tactic-Reference/), in its sections "Lemmas", "Inductive Types" and "Case Analysis".

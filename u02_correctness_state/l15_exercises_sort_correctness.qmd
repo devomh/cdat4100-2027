@@ -1,0 +1,438 @@
+---
+title: "Insertion Sort Is Correct: exercises"
+unit: "II"
+lesson: 15
+type: exercises
+tags: [insertion-sort, order, correctness, lemma]
+difficulty: intermediate
+lean-project: l15_lab_sort_correctness
+---
+
+# Insertion Sort Is Correct: exercises
+
+> **Concept page:** [Insertion Sort Is Correct: A Supplied Lemma, the Order, and One Theorem](l15_concept_sort_correctness.qmd). Read it first.
+
+Answer each exercise on paper first. Then run your answer in your `Scratch.lean`, in the lab's folder,
+`l15_lab_sort_correctness`, with `lake lean Scratch.lean`.
+[Section 1 of the concept page](l15_concept_sort_correctness.qmd#c1-stuck) says how to make the file. It starts with this line, once:
+
+```lean
+import Lemmas
+```
+
+`Lemmas.lean` has `ins`, lesson 14's lemma, `ins_perm`, and the supplied lemma, `ins_ordered`. Under the `import` line go the sort and its three theorems, which the exercises use. This is the page's own copy. The file needs them once: if your `Scratch.lean` has them from the concept page, do not type them again. The sort, and lesson 14's theorem:
+
+```lean
+def isort : List Nat → List Nat
+  | [] => []
+  | x :: xs => ins x (isort xs)
+
+theorem isort_perm (xs : List Nat) : (isort xs).Perm xs := by
+  induction xs with
+  | nil => exact List.Perm.refl []
+  | cons x xs ih =>
+    unfold isort
+    have h1 : (ins x (isort xs)).Perm (x :: isort xs) := ins_perm x (isort xs)
+    have h2 : (x :: isort xs).Perm (x :: xs) := List.Perm.cons x ih
+    exact List.Perm.trans h1 h2
+```
+
+The order:
+
+```lean
+theorem isort_ordered (xs : List Nat) : (isort xs).Pairwise (· ≤ ·) := by
+  induction xs with
+  | nil => exact List.Pairwise.nil
+  | cons x xs ih =>
+    unfold isort
+    exact ins_ordered x (isort xs) ih
+```
+
+The correctness theorem:
+
+```lean
+theorem isort_correct (xs : List Nat) :
+    (isort xs).Pairwise (· ≤ ·) ∧ (isort xs).Perm xs :=
+  ⟨isort_ordered xs, isort_perm xs⟩
+```
+
+When an exercise asks for a proof, write it as a term or in steps, with the tactics of lessons 05 to 13 and this lesson's four, `refine`, `rcases`, `rename_i` and `by_cases`; for a fact about given lists, `by decide`.
+
+## A lemma that asks for a proof
+
+#### Exercise 1 (Basic)
+
+**What the lemma asks for.** This exercise is about the supplied lemma, `ins_ordered`.
+
+**(a)** Trace `ins 5 [2, 8]`, one call a line.
+
+**(b)** What does `ins_ordered 5 [2, 8]` ask for, and what does it then prove?
+
+**(c)** Prove `(ins 5 [2, 8]).Pairwise (· ≤ ·)` with the lemma.
+
+**(d)** Now take `ins 5 [8, 2]`. Give the result. Can anybody give the lemma its proof at `[8, 2]`? Is the result ordered? Does the lemma say so?
+
+::: {.solucion}
+**Answer:** (a) `[2, 5, 8]`. (b) It asks for a proof that `[2, 8]` is ordered, and then proves that `ins 5 [2, 8]` is. (c) `ins_ordered 5 [2, 8] (by decide)`. (d) `[5, 8, 2]`; no; no; and the lemma does not say so.
+
+**(a)** Each line writes the answer of the case that fits in the place of the call:
+
+- `ins 5 [2, 8]`
+- `2 :: ins 5 [8]`, by the second branch, since 5 is not at most 2;
+- `2 :: 5 :: [8]`, by the first branch, since 5 is at most 8.
+
+The last line is the list `[2, 5, 8]`.
+
+**(b)** The lemma's statement has a number `x`, a list `xs`, a hypothesis `h : xs.Pairwise (· ≤ ·)` and a conclusion. With 5 for `x` and `[2, 8]` for `xs`, the hypothesis is `[2, 8].Pairwise (· ≤ ·)`: this is what the lemma asks for. The conclusion is `(ins 5 [2, 8]).Pairwise (· ≤ ·)`: this is what it proves, once it has that proof.
+
+**(c)** The list is given, so `by decide` proves that it is ordered. That proof is the lemma's third argument: `ins_ordered 5 [2, 8] (by decide)`.
+
+**(d)** 5 is at most 8, so the first branch puts it in front: `[5, 8, 2]`. In `[8, 2]`, 8 stands before 2 and is not at most 2. The list is not ordered, so the statement that it is ordered is false and has no proof: nobody can give the lemma what it asks for.
+
+The result is not ordered either, and `by decide` proves that. The lemma does not say it: about an insertion into a list that is not ordered, the lemma says nothing.
+
+In Lean:
+
+```lean
+#eval ins 5 [2, 8]
+
+theorem ex1 : (ins 5 [2, 8]).Pairwise (· ≤ ·) :=
+  ins_ordered 5 [2, 8] (by decide)
+
+#eval ins 5 [8, 2]
+
+theorem out_of_order : ¬ (ins 5 [8, 2]).Pairwise (· ≤ ·) := by decide
+```
+
+~~~text
+[2, 5, 8]
+[5, 8, 2]
+~~~
+
+A common error in (c) is to stop at `ins_ordered 5 [2, 8]`. With two arguments the lemma still waits for the proof, and Lean refuses the line: it proves "if `[2, 8]` is ordered, then `ins 5 [2, 8]` is", not that `ins 5 [2, 8]` is ordered.
+
+Another, in (d), is to say that the lemma proves that `ins 5 [8, 2]` is not ordered. What proves it is `decide`, in `out_of_order`, with no lemma.
+:::
+
+#### Exercise 2 (Intermediate)
+
+**Two proofs in one line.** Prove each statement in one line, with no induction, for every `a`, `b`, `x` and `xs`:
+
+**(a)** `(ins a (ins b xs)).Pairwise (· ≤ ·)`, with `h : xs.Pairwise (· ≤ ·)` at hand.
+
+**(b)** `(ins x (isort xs)).Pairwise (· ≤ ·)`.
+
+For each: at which list is the lemma used, and who gives the proof that it asks for?
+
+**(c)** In (b) there is no `ih`. Why is none needed?
+
+::: {.solucion}
+**Answer:** (a) `ins_ordered a (ins b xs) (ins_ordered b xs h)`: at `ins b xs`, and the lemma itself, at `xs`, gives the proof. (b) `ins_ordered x (isort xs) (isort_ordered xs)`: at `isort xs`, and the theorem `isort_ordered` gives the proof. (c) `isort_ordered` is already proved, for every list.
+
+```lean
+theorem two_insertions (a b : Nat) (xs : List Nat)
+    (h : xs.Pairwise (· ≤ ·)) : (ins a (ins b xs)).Pairwise (· ≤ ·) :=
+  ins_ordered a (ins b xs) (ins_ordered b xs h)
+
+theorem one_more (x : Nat) (xs : List Nat) :
+    (ins x (isort xs)).Pairwise (· ≤ ·) :=
+  ins_ordered x (isort xs) (isort_ordered xs)
+```
+
+**(a)** The goal names the list: `a` goes into `ins b xs`, so the lemma is used at `ins b xs`. There it asks for a proof that `ins b xs` is ordered. That is an insertion too, so the lemma gives it, used a second time, at `xs`. This time it asks for a proof that `xs` is ordered, and that is `h`.
+
+A common error is to give `h` to the outer lemma, `ins_ordered a (ins b xs) h`. Lean refuses it: `h` speaks of `xs`, and the outer lemma asks about `ins b xs`.
+
+**(b)** `x` goes into `isort xs`, so the lemma is used at `isort xs` and asks for a proof that `isort xs` is ordered. The theorem says that of every list, and `isort_ordered xs` says it of this one.
+
+**(c)** In the proof of `isort_ordered` ([section 2 of the concept page](l15_concept_sort_correctness.qmd#c2-proof)), the lemma gets its proof from `ih`, which speaks of the rest of the list. There the theorem was still being proved. Now it is proved, and `isort_ordered` gives for every list what `ih` gave for the rest. A new induction here would do again the work of that proof.
+:::
+
+## The correctness theorem
+
+#### Exercise 3 (Intermediate)
+
+**Build a pair, take one apart.** Use `isort_correct`, `isort_ordered` and `isort_perm`. Prove each statement for every `xs`:
+
+**(a)** `(isort xs).Perm xs ∧ (isort xs).Pairwise (· ≤ ·)`, the two parts the other way round, as a term with `.1` and `.2`.
+
+**(b)** The same statement in steps, with `rcases`.
+
+**(c)** `(isort xs).Pairwise (· ≤ ·) ∧ (isort xs).length = xs.length`, starting with `refine ⟨?_, ?_⟩`. How many goals does that line leave? How many would `refine ⟨isort_ordered xs, ?_⟩` leave?
+
+::: {.solucion}
+**Answer:** (a) `⟨(isort_correct xs).2, (isort_correct xs).1⟩`. (b) `rcases isort_correct xs with ⟨ho, hp⟩`, then `exact ⟨hp, ho⟩`. (c) Two goals; the other line leaves one, the length.
+
+```lean
+theorem other_way (xs : List Nat) :
+    (isort xs).Perm xs ∧ (isort xs).Pairwise (· ≤ ·) :=
+  ⟨(isort_correct xs).2, (isort_correct xs).1⟩
+
+theorem other_way2 (xs : List Nat) :
+    (isort xs).Perm xs ∧ (isort xs).Pairwise (· ≤ ·) := by
+  rcases isort_correct xs with ⟨ho, hp⟩
+  exact ⟨hp, ho⟩
+
+theorem order_and_length (xs : List Nat) :
+    (isort xs).Pairwise (· ≤ ·) ∧ (isort xs).length = xs.length := by
+  refine ⟨?_, ?_⟩
+  · exact isort_ordered xs
+  · exact List.Perm.length_eq (isort_perm xs)
+```
+
+**(a)** `isort_correct xs` proves the order and then the permutation, so `.1` is the order and `.2` is the permutation. The new pair wants the permutation first: `.2`, then `.1`.
+
+A common error is to take `.1` for the permutation. Lean refuses the pair `⟨(isort_correct xs).1, (isort_correct xs).2⟩`, because each part proves the other side of the goal.
+
+**(b)** `rcases` puts the two parts at hand, in the theorem's order: `ho`, the order, and `hp`, the permutation. The pair is built with the two names exchanged.
+
+**(c)** Each `?_` is a part still to be proved, and each becomes a goal: two here. The first is the order, and `isort_ordered xs` closes it. The second is the length, and it follows from the permutation, with `List.Perm.length_eq`, as in lesson 14. In `refine ⟨isort_ordered xs, ?_⟩` the first part is given, so one goal is left, the length.
+
+A common error is to write one block after `refine ⟨?_, ?_⟩`. Lean then reports the goal of the length as unsolved.
+:::
+
+## The supplied proof
+
+#### Exercise 4 (Intermediate)
+
+**Read the supplied proof.** Have at hand the proof of `ins_ordered`, in [section 5 of the concept page](l15_concept_sort_correctness.qmd#c5-whole). Read its recursive case with `x` 4, `y` 2 and `ys` `[5]`.
+
+**(a)** Give `ins 4 [2, 5]`. Which branch is this, and what does `hxy` say?
+
+**(b)** What do `hy` and `hys` say, with the numbers? Is "`ih` says that `ins 4 [5]` is ordered" right? Which term of the proof says it?
+
+**(c)** The first part of the goal speaks of every `z` in `ins 4 [5]`. Which fact tells the proof what those elements are, without computing the insertion? For each of them, which step proves that 2 is at most `z`?
+
+**(d)** Is each sentence right? Give a reason.
+
+1. "The first branch does not use `ih`."
+2. "The supplied proof never uses lesson 14's lemma."
+
+::: {.solucion}
+**Answer:** (a) `[2, 4, 5]`; the second branch, and `hxy` says that 4 is not at most 2. (b) `hy`: 2 is at most every element of `[5]`; `hys`: `[5]` is ordered. The sentence is not right: `ih hys` says it. (c) Lesson 14's lemma, `ins_perm 4 [5]`; for 4, `omega`, from `hxy`; for 5, `hy`. (d) 1: right. 2: not right.
+
+**(a)** 4 is not at most 2, so `ins 4 [2, 5]` is `2 :: ins 4 [5]`, and that is `[2, 4, 5]`. In the second branch, `rename_i hxy` names what `split` put at hand: `hxy : ¬x ≤ y`, here "4 is not at most 2".
+
+**(b)** `cases h` takes apart the proof that `[2, 5]` is ordered. `hy` says that 2 is at most every element of `[5]`, and `hys` says that `[5]` is ordered.
+
+`ih` does not say that `ins 4 [5]` is ordered. It is an implication, as the lemma is: "if `[5]` is ordered, then `ins 4 [5]` is". It asks for a proof, `hys` is that proof, and `ih hys` says that `ins 4 [5]` is ordered. It is the second part that the proof gives to `List.Pairwise.cons`.
+
+**(c)** `ins_perm 4 [5]` says that `ins 4 [5]` is a permutation of `4 :: [5]`. So a `z` in `ins 4 [5]` is an element of `4 :: [5]`: it is 4, or it is an element of `[5]`. `rcases` takes the two apart:
+
+- `z` is 4: the goal is that 2 is at most 4, and `omega` proves it from `hxy`;
+- `z` is in `[5]`, so it is 5: `hy` says that 2 is at most it.
+
+A common error is to compute `ins 4 [5]` and read its elements off the result. That serves for these numbers. The proof is about every `x` and every `ys`, where there is no result to read, and the permutation says what the elements are.
+
+**(d)** 1 is right. In the first branch `ins` answers `x :: y :: ys`, with no recursive call, so there is no insertion into `ys` to speak of. The proof uses `hxy`, `hy` and `hys` there.
+
+2 is not right. The second branch uses `ins_perm x ys`, to know the elements of `ins x ys`, as in (c).
+:::
+
+#### Exercise 5 (Intermediate)
+
+**Name a case, make a case.**
+
+**(a)** Prove `y ≤ (if x ≤ y then y else x)`, for every `x` and `y`, with `split`. In the second branch use `Nat.le_of_not_le`: given a proof of `¬x ≤ y`, it proves `y ≤ x`. Which branch needs `rename_i`?
+
+**(b)** With `by_cases hxy : x ≤ y`, prove `ins x [y] = [x, y] ∨ ins x [y] = [y, x]`, for every `x` and `y`. In each goal, `simp [ins, hxy]` computes the insertion. Call the theorem `two`. What does `hxy` say in each goal?
+
+**(c)** Prove `(ins x [y]).length = 2` from `two x y`, with `rcases` and `rw`. What does `rcases` put at hand in each goal?
+
+::: {.solucion}
+**Answer:** (a) The second branch: `rename_i hxy`, then `exact Nat.le_of_not_le hxy`. (b) `hxy : x ≤ y` in the first goal, which takes `left`; `hxy : ¬x ≤ y` in the second, which takes `right`. (c) `e`, one side of `two x y`, an equality, in each goal.
+
+```lean
+theorem larger_le (x y : Nat) : y ≤ (if x ≤ y then y else x) := by
+  split
+  · exact Nat.le_refl y
+  · rename_i hxy
+    exact Nat.le_of_not_le hxy
+
+theorem two (x y : Nat) : ins x [y] = [x, y] ∨ ins x [y] = [y, x] := by
+  by_cases hxy : x ≤ y
+  · left
+    simp [ins, hxy]
+  · right
+    simp [ins, hxy]
+
+theorem two_long (x y : Nat) : (ins x [y]).length = 2 := by
+  rcases two x y with e | e
+  · rw [e]
+    rfl
+  · rw [e]
+    rfl
+```
+
+**(a)** `split` leaves the goal `y ≤ y` in the first branch and `y ≤ x` in the second. The first is `Nat.le_refl y`, and what `split` put at hand is not used, so it needs no name. The second gives that hypothesis to `Nat.le_of_not_le`, and to write it there it must have a name: `rename_i hxy`.
+
+A common error is `rename_i hxy` before `split`. Lean refuses it: the hypothesis is not there yet.
+
+**(b)** The goal has no `if` in sight: it is inside `ins`. `by_cases` makes the two cases without looking for one. In the first goal `x` is at most `y`, so the insertion gives `[x, y]`, the left side. In the second it is not, and the insertion gives `[y, x]`, the right side. `simp` needs `hxy` to know which branch `ins` takes.
+
+A common error is `by_cases x ≤ y`, with no name. It leaves the same two conclusions, and the comparison is at hand with no name, as after `split`. Nothing is called `hxy`, and Lean refuses `simp [ins, hxy]`.
+
+**(c)** `two x y` is an "or", so `rcases` leaves two goals, one for each side, and `e | e` names what is at hand in each. In the first, `e` is `ins x [y] = [x, y]`; in the second, `ins x [y] = [y, x]`. `rw [e]` puts the list in the place of the insertion, and `rfl` closes the goal: both lists have length 2.
+
+A common error is to write one block for both sides. The bar in `e | e` makes two goals, and Lean reports the second as unsolved.
+:::
+
+## Judge a specification
+
+#### Exercise 6 (Advanced)
+
+**Which statement is the specification?** Two functions of lesson 13: `sort2` always returns `[]`, and `sort5` returns the list as it came.
+
+```{.lean .norun}
+def sort2 (_ : List Nat) : List Nat := []
+
+def sort5 (xs : List Nat) : List Nat := xs
+```
+
+**(a)** Which of the two statements, the order and the permutation, does each function meet, for every list? For the one that it fails, give a list and prove the negation there.
+
+**(b)** Three colleagues each write "the" statement for a sort `f`, for every `xs`:
+
+1. `(f xs).Pairwise (· ≤ ·) ∨ (f xs).Perm xs`
+2. `(f xs).Pairwise (· ≤ ·) ∧ (f xs).Perm (f xs)`
+3. `(f xs).Pairwise (· ≤ ·) ∧ (f xs).Perm xs`
+
+Which of them does `sort2` meet, and which `sort5`? For each statement that has an impostor, prove it of one.
+
+**(c)** Prove statement 3 of the function that sorts twice, `isort (isort xs)`: take `isort_correct (isort xs)` apart with `rcases`. Is that function an impostor? What does statement 3 leave open?
+
+::: {.solucion}
+**Answer:** (a) `sort2` meets the order and fails the permutation, at `[1]`. `sort5` meets the permutation and fails the order, at `[2, 1]`. (b) Statement 1: `sort2` and `sort5`. Statement 2: `sort2`. Statement 3: neither. (c) It is not an impostor. Statement 3 leaves open how the result is computed.
+
+```lean
+def sort2 (_ : List Nat) : List Nat := []
+
+def sort5 (xs : List Nat) : List Nat := xs
+
+theorem sort2_loses : ¬ (sort2 [1]).Perm [1] := by decide
+
+theorem sort5_leaves : ¬ (sort5 [2, 1]).Pairwise (· ≤ ·) := by decide
+
+theorem meets_1 (xs : List Nat) :
+    (sort5 xs).Pairwise (· ≤ ·) ∨ (sort5 xs).Perm xs := by
+  right
+  exact List.Perm.refl xs
+
+theorem meets_2 (xs : List Nat) :
+    (sort2 xs).Pairwise (· ≤ ·) ∧ (sort2 xs).Perm (sort2 xs) :=
+  ⟨List.Pairwise.nil, List.Perm.refl []⟩
+
+theorem twice (xs : List Nat) :
+    (isort (isort xs)).Pairwise (· ≤ ·) ∧ (isort (isort xs)).Perm xs := by
+  rcases isort_correct (isort xs) with ⟨ho, hp⟩
+  refine ⟨ho, ?_⟩
+  exact List.Perm.trans hp (isort_perm xs)
+```
+
+**(a)** `sort2` returns `[]` for every list, and `[]` is ordered. It loses the values: `sort2 [1]` is `[]`, which is not a permutation of `[1]`. `sort5` returns the list itself, which is a permutation of itself. It leaves the order as it was: `sort5 [2, 1]` is `[2, 1]`, and 2 is not at most 1.
+
+**(b)** Compare what each statement asks for with what each function meets in (a):
+
+| Statement | `sort2` | `sort5` |
+|------------------------------------|--------------------------|------------------------------|
+| 1, the order or the permutation | meets it, by the order | meets it, by the permutation |
+| 2, the order, and `f xs` with itself | meets it | fails it, at `[2, 1]` |
+| 3, the order and the permutation | fails it, at `[1]` | fails it, at `[2, 1]` |
+
+An "or" is proved from one side, so statement 1 accepts a function that meets one half: `meets_1` proves it of `sort5`, with `right`.
+
+A common error is to read statement 2 as statement 3. The second part of statement 2 ends in `f xs`, not in `xs`: it says that the result is a permutation of itself. Every list is, so that part asks for nothing, and what is left is the order. `meets_2` proves the statement of `sort2`, as a pair.
+
+Statement 3 is the specification: neither impostor meets it.
+
+**(c)** `isort_correct (isort xs)` is the correctness theorem at the list `isort xs`. `ho` says that `isort (isort xs)` is ordered, and it is the first part of the goal. `hp` says that `isort (isort xs)` is a permutation of `isort xs`, and `isort_perm xs` that `isort xs` is one of `xs`. The two meet at `isort xs`, and `List.Perm.trans` joins them.
+
+"It is accepted and it is not `isort`, so it is an impostor" is a common error. An impostor is a wrong function that a weak statement lets through. This one returns what `isort` returns, for every list, since the two halves together leave room for one result ([To read later, on the concept page](l15_concept_sort_correctness.qmd#to-read-later)). What statement 3 leaves open is how the result is computed: this function does the work twice, and the statement does not see it.
+:::
+
+#### Exercise 7 (Advanced)
+
+**Insert a whole list.** `insAll xs ys` inserts each element of `xs` into `ys`:
+
+```{.lean .norun}
+def insAll : List Nat → List Nat → List Nat
+  | [], ys => ys
+  | x :: xs, ys => ins x (insAll xs ys)
+```
+
+**(a)** Give `insAll [3, 1] [2, 4]`.
+
+**(b)** You want the statement "`insAll xs ys` is ordered". Four colleagues propose a hypothesis for it: none; `xs` is ordered; `ys` is ordered; both are ordered. With each one, is the statement true? Where it is not, give lists.
+
+**(c)** Prove the statement that you choose, by induction on `xs`. Call it `insAll_ordered`. Who gives the lemma its proof in the recursive case? Where is your hypothesis used?
+
+**(d)** Take the true statement that you did not choose. What does it ask of whoever uses it at `[3, 1]` and `[2, 4]`, and can they give it?
+
+::: {.solucion}
+**Answer:** (a) `[1, 2, 3, 4]`. (b) True with "`ys` is ordered" and with "both"; false with none and with "`xs` is ordered", at `[2]` and `[6, 4]`. (c) With `h : ys.Pairwise (· ≤ ·)`: `ih` gives the lemma its proof, and `h` is used in the base case. (d) A proof that `[3, 1]` is ordered, among others, and nobody can give it.
+
+**(a)** `insAll [3, 1] [2, 4]` is `ins 3 (ins 1 [2, 4])`: 1 goes into `[2, 4]`, and 3 into `[1, 2, 4]`.
+
+**(b)** `insAll [2] [6, 4]` is `ins 2 [6, 4]`, which is `[2, 6, 4]`: not ordered, since 6 is not at most 4. The list `[2]` is ordered, so these lists show that both statements, with no hypothesis and with "`xs` is ordered", are false. With "`ys` is ordered" the statement is true: (c) proves it. With "both" it is true too, by the same proof, since "both" includes "`ys` is ordered".
+
+**(c)** In Lean, with the function and the two values:
+
+```lean
+def insAll : List Nat → List Nat → List Nat
+  | [], ys => ys
+  | x :: xs, ys => ins x (insAll xs ys)
+
+#eval insAll [3, 1] [2, 4]
+
+#eval insAll [2] [6, 4]
+
+theorem insAll_ordered (xs ys : List Nat) (h : ys.Pairwise (· ≤ ·)) :
+    (insAll xs ys).Pairwise (· ≤ ·) := by
+  induction xs with
+  | nil => exact h
+  | cons x xs ih =>
+    unfold insAll
+    exact ins_ordered x (insAll xs ys) ih
+```
+
+~~~text
+[1, 2, 3, 4]
+[2, 6, 4]
+~~~
+
+In the base case, `insAll [] ys` is `ys`, and `h` closes the goal. In the recursive case the goal names the list `insAll xs ys`: the lemma is used there, and it asks for a proof that `insAll xs ys` is ordered. `ih` is that proof.
+
+In [Exercise 4](#exercise-4-intermediate), `ih` was an implication, and here it is not. There the hypothesis speaks of the list of the induction. Here the induction is on `xs`, and `h` speaks of `ys`.
+
+A common error is to give `h` to the lemma in the recursive case. Lean refuses it: `h` says that `ys` is ordered, and the lemma asks about `insAll xs ys`.
+
+**(d)** The other true statement is the one with "both". At `[3, 1]` and `[2, 4]` it asks for a proof that `[2, 4]` is ordered, which `by decide` gives, and for a proof that `[3, 1]` is ordered, which nobody can give, since 3 is not at most 1. So it cannot be used here, though the result of (a) is ordered, and `insAll_ordered` proves that.
+
+A common error is to choose "both", since more hypotheses seem safer. A hypothesis that the proof does not need is a debt (lesson 14): whoever uses the statement has to pay it.
+:::
+
+## Special cases and common errors
+
+::: {.error-comun}
+**Incorrect:** the lemma, at a list that is not ordered. This will fail:
+
+```{.lean .fails}
+theorem no_proof : (ins 6 [9, 3]).Pairwise (· ≤ ·) :=
+  ins_ordered 6 [9, 3] (by decide)
+```
+
+~~~text
+Tactic `decide` proved that the proposition
+  List.Pairwise (fun x1 x2 => x1 ≤ x2) [9, 3]
+is false
+~~~
+
+The message speaks of `[9, 3]`, the list in the lemma's hypothesis. `decide` computes that the hypothesis is false, so nobody can give its proof, and the lemma does not apply.
+
+**Correct:** before you use the lemma, ask whether its list is ordered. `[9, 3]` is not, and here the statement itself is false: `ins 6 [9, 3]` is `[6, 9, 3]`, which is not ordered either. What `by decide` proves is the negation, `¬ (ins 6 [9, 3]).Pairwise (· ≤ ·)`, as in [Exercise 1](#exercise-1-basic) (d).
+:::
+
+Two special cases:
+
+- `ins x []` is `[x]`. The proof that the lemma asks for there is the rule `nil`: `ins_ordered x [] List.Pairwise.nil`.
+- `ins 4 [4]` is `[4, 4]`, which is ordered, since the statements are with `≤`: a repeated value is in order.

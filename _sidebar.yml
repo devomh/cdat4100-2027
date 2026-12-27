@@ -66,7 +66,7 @@ website:
         href: u01_programs_proofs/l10_exercises_audit_repair.qmd
       - text: <span class="nav-lnum">L10 · </span>Lab
         href: u01_programs_proofs/l10_lab_audit_repair.md
-    - section: Unit II — Algorithm Correctness and State (L11–L14)
+    - section: Unit II — Algorithm Correctness and State (L11–L15)
       contents:
       - text: L11 · Bounds, Fin and erasure
         href: u02_correctness_state/l11_concept_bounds_erasure.qmd
@@ -92,3 +92,9 @@ website:
         href: u02_correctness_state/l14_exercises_permutation_proof.qmd
       - text: <span class="nav-lnum">L14 · </span>Lab
         href: u02_correctness_state/l14_lab_permutation_proof.md
+      - text: L15 · Insertion sort is correct
+        href: u02_correctness_state/l15_concept_sort_correctness.qmd
+      - text: <span class="nav-lnum">L15 · </span>Exercises
+        href: u02_correctness_state/l15_exercises_sort_correctness.qmd
+      - text: <span class="nav-lnum">L15 · </span>Lab
+        href: u02_correctness_state/l15_lab_sort_correctness.md
