@@ -63,3 +63,9 @@
 - [L18 · Vacuous theorems](https://devomh.github.io/cdat4100-2027/u02_correctness_state/l18_concept_vacuous_hypotheses.md)
 - [L18 · Exercises](https://devomh.github.io/cdat4100-2027/u02_correctness_state/l18_exercises_vacuous_hypotheses.md)
 - [L18 · Lab](https://devomh.github.io/cdat4100-2027/u02_correctness_state/l18_lab_vacuous_hypotheses.md)
+
+## Unit III — Automated Verification and Its Limits (L20)
+
+- [L20 · First occurrence, three checks](https://devomh.github.io/cdat4100-2027/u03_automated_verification/l20_concept_first_occurrence.md)
+- [L20 · Exercises](https://devomh.github.io/cdat4100-2027/u03_automated_verification/l20_exercises_first_occurrence.md)
+- [L20 · Lab](https://devomh.github.io/cdat4100-2027/u03_automated_verification/l20_lab_first_occurrence.md)

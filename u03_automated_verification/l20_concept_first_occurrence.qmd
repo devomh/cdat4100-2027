@@ -1,0 +1,489 @@
+---
+title: "The First Occurrence of a Value: A Specification, and Three Ways to Check It"
+unit: "III"
+lesson: 20
+type: concept
+tags: [Lean 4, specification, clause, first occurrence, test suite, symbolic exploration, CrossHair, deductive verification, counterexample]
+difficulty: intermediate
+duration: "45 mins"
+lean-project: l20_lab_first_occurrence
+---
+
+## Learning objectives
+
+By the end of this lesson you will be able to:
+
+- **Specify** the first occurrence of a value: (a) state the requirement as three clauses, and say which clause an answer breaks; (b) show that a clause is needed, with a wrong function that meets the other two. *(Analyze)*
+- **Explore** a function symbolically, by hand: (a) list its paths on a list of unknown values, each with its conditions and its answer; (b) ask of each path whether the clause can be false there, and settle it with values or with a proof that there are none. *(Apply)*
+- **Judge** the evidence about a function: (a) when a test, a symbolic run or a proof attempt finds something; (b) when the tests pass, the tool prints nothing or the proof is complete; (c) say which of the three can find a given mistake. *(Evaluate)*
+- **Prove** a clause for every target and every list: (a) by induction, with a name for the answer that the function gives for the rest; (b) where the proof stops, read the goal and find a counterexample there. *(Apply)*
+
+> **Where this sits:** [Lesson 18](../u02_correctness_state/l18_concept_vacuous_hypotheses.qmd) asked of a theorem whether anybody can meet its hypotheses. This lesson asks the same of the conditions under which a function gives an answer. Lesson 21 starts with Dafny.
+
+> **Practice:** [The lab: Lab 8, first half](l20_lab_first_occurrence.md) · [Exercises with solutions](l20_exercises_first_occurrence.qmd)
+
+> **Before, during and after the class.** Before the class, run `git pull` in the clone that you made in lesson 01. The class goes through sections 1 to 4, and then the lab up to its Exercise 2. The rest is for later: the common errors, the frequent question and the exercise page, and the lab's Exercises 3 and 4, before lesson 22.
+
+## Why this matters {#why-this-matters}
+
+**Three colleagues have each written a function that looks for a value in a list, and each one says: "mine is right". Ana ran a few hundred tests, and all pass. Ben gave his to a tool that runs a program on unknown values, and it found nothing wrong. Cora has a proof that Lean accepts. You will use the function on a list of 5000 values. Before you read on: whose word is enough, and what would you ask each one first?**
+
+The first question is the same for the three: right about what? Before you ask how somebody checked a function, ask what it was checked against. Section 1 begins there, and section 4 comes back to the three colleagues.
+
+Until now the tool was Lean. This unit gives one task, a search, to three tools: Lean, Dafny (lessons 21 and 22) and CrossHair, a tool for Python (lessons 23 and 24). This lesson writes what is asked of the search, and compares three ways to check it.
+
+## 1. What "first" has to say
+
+### It found a 4 {#c1-weak}
+
+The task: given a value `t`, the **target**, and a list of numbers, give the first position that holds `t`, or `none` if no position does. Positions count from 0. By hand:
+
+| Target | List | Answer | Why |
+|--------|-------------|----------|--------------------------------------------|
+| 4 | `[4, 2, 4]` | `some 0` | positions 0 and 2 hold 4, and 0 is the first |
+| 7 | `[4, 2, 4]` | `none` | no position holds 7 |
+| any | `[]` | `none` | there is no position |
+
+Today's Lean runs in the lab's folder, `l20_lab_first_occurrence`, which is in `u03_automated_verification` of your clone. Make a new file there, `Scratch.lean`. Its first line brings in the module `Search.lean`:
+
+```lean
+import Search
+```
+
+Run `lake lean Scratch.lean` after each block that you add.
+
+Here is a search. It asks the rest of the list first, and looks at `x` only if the rest does not have the target:
+
+```lean
+def lastIdx (t : Nat) : List Nat → Option Nat
+  | [] => none
+  | x :: xs =>
+    match lastIdx t xs with
+    | some i => some (i + 1)
+    | none => if x = t then some 0 else none
+
+#eval lastIdx 4 [4, 2, 4]
+```
+
+~~~text
+some 2
+~~~
+
+The answer is position 2, and position 2 does hold 4. Suppose that somebody asks only this of a search: "the position that it gives holds the target". Then `lastIdx` passes, and it gives the last occurrence, not the first.
+
+A function that does not search at all passes too:
+
+```lean
+def never (_ : Nat) (_ : List Nat) : Option Nat := none
+```
+
+`never` gives no position, so it never gives a wrong one. In lesson 12's lab, comparator accepted a [`find` that does not search](../u02_correctness_state/l12_lab_termination_measure.md#exercise-4-a-search-that-does-not-search) for the same reason: the contract did not ask for enough.
+
+So one statement is not enough here. Each statement that a specification makes about a function, for every input, is a **clause**. A function **meets** a clause or **breaks** it, and it meets the specification when it meets every clause.
+
+### Three clauses {#c1-clauses}
+
+The first occurrence has three clauses, for every target and every list:
+
+- `hit`: if the answer is `some i`, position `i` holds the target.
+- `earliest`: if the answer is `some i`, no position before `i` holds the target.
+- `missing`: if the answer is `none`, no position holds the target. The target is absent.
+
+In Lean, each clause is a property of a function `f`, as [lesson 17's `within`](../u02_correctness_state/l17_concept_counter_invariant.qmd#c2-within) was a property of a counter. The module `Search` gives the three, so do not copy them:
+
+```{.lean .norun}
+def hit (f : Nat → List Nat → Option Nat) : Prop :=
+  ∀ t xs i, f t xs = some i → lookup xs i = some t
+
+def earliest (f : Nat → List Nat → Option Nat) : Prop :=
+  ∀ t xs i, f t xs = some i → ∀ j, j < i → lookup xs j ≠ some t
+
+def missing (f : Nat → List Nat → Option Nat) : Prop :=
+  ∀ t xs, f t xs = none → ∀ j, lookup xs j ≠ some t
+```
+
+`lookup` is [lesson 03's function](../u01_programs_proofs/l03_lab_lists_options.md#exercise-1-write-lookup): the value at a position, if there is one. So `lookup xs i = some t` says two things at once: position `i` is on the list, and it holds `t`.
+
+Take the target 4 and the list `[4, 2, 4]`. Which clauses would each of these answers meet?
+
+| Answer | `hit` | `earliest` | `missing` |
+|----------|-----|-----|-----|
+| `some 0` | yes | yes | yes |
+| `some 2` | yes | no | yes |
+| `some 1` | no | no | yes |
+| `none` | yes | yes | no |
+
+Position 1 holds 2, so `some 1` breaks `hit`. It breaks `earliest` as well, because position 0 is before it and holds 4.
+
+Look at the "yes" cells that ask nothing. An answer `some i` cannot break `missing`, whose hypothesis is that the answer is `none`. And `none` cannot break the other two, whose hypothesis is that the answer is `some i`.
+
+## 2. Three clauses, each one needed
+
+### Leave one out {#c2-needed}
+
+Could a shorter specification do? A clause is **needed** if a wrong function meets all the others: without that clause, the specification accepts the wrong function. That function is then an impostor, as those of [lesson 15](../u02_correctness_state/l15_concept_sort_correctness.qmd#c4-impostors) were.
+
+`lastIdx` breaks `earliest`, and the counterexample is the list of section 1. In your `Scratch.lean`:
+
+```lean
+theorem lastIdx_late : ¬ earliest lastIdx := by
+  intro h
+  have h2 := h 4 [4, 2, 4] 2 rfl 0 (by omega)
+  contradiction
+```
+
+`h` is the clause, and `h2` uses it at one case: the target 4, the list `[4, 2, 4]` and the answer 2. There `rfl` proves that the answer is `some 2`. The earlier position is 0, and `omega` proves that 0 is less than 2. So `h2` says that position 0 does not hold 4. It does, and that is the contradiction.
+
+`lastIdx` meets the other two clauses. Section 4 proves `hit`, and [Exercise 4 of the exercise page](l20_exercises_first_occurrence.qmd#exercise-4-intermediate) proves `missing`. So `earliest` is needed.
+
+Now `never`:
+
+```lean
+theorem never_hit : hit never := by
+  intro t xs i h
+  contradiction
+
+theorem never_blind : ¬ missing never := by
+  intro h
+  have h2 := h 4 [4, 2, 4] rfl 0
+  contradiction
+```
+
+In `never_hit`, `h` says that `never t xs` is `some i`. Nobody can give a proof of that, since `never` answers `none`. The same steps prove `earliest`. But `never` breaks `missing`: it answers `none` for 4 in `[4, 2, 4]`, and position 0 holds 4. So `missing` is needed.
+
+| Function | `hit` | `earliest` | `missing` |
+|-----------|-----|-----|-----|
+| `lastIdx` | yes | no | yes |
+| `never` | yes | yes | no |
+
+One row is not there: which function breaks `hit` only? [Exercise 2 of the exercise page](l20_exercises_first_occurrence.qmd#exercise-2-intermediate) asks you for it, after section 4.
+
+### Room for one answer {#c2-one}
+
+Each clause is needed. Are the three together enough? They are: two functions that meet the three clauses give the same answers.
+
+Take two such functions, one target and one list, and compare the two answers.
+
+- **Two positions, `i` and `j`.** Both hold the target, by `hit`. If `i` were before `j`, then `earliest`, for the answer `j`, would say that `i` does not hold the target. So `i` is not before `j`. In the same way, `j` is not before `i`. The two are equal.
+- **A position and `none`.** The position holds the target, by `hit`. The answer `none` says that no position does, by `missing`. This cannot happen.
+- **`none` twice.** The answers are the same.
+
+Follow it for 4 in `[4, 2, 4]`. By `hit`, a position given as the answer is 0 or 2. By `earliest`, it is not 2. By `missing`, the answer is not `none`. What is left is `some 0`.
+
+The clauses do not say how to search. A function may go from the front or from the back, if the answer is that one.
+
+And "if the target is absent, the answer is `none`" needs no clause of its own. An answer `some i` would hold the target, by `hit`, and then the target would not be absent.
+
+## 3. Look for a mistake: tests and unknown values
+
+### Try some inputs {#c3-test}
+
+In this section the search is also a Python function. The runs are the lesson's own, with CrossHair 0.0.118: a script checked the three clauses on each function. You install the tool in lesson 24, so there is nothing in Python to run now.
+
+The simplest check is a **test suite**: try given inputs, and ask of each answer whether it meets the clauses. The lesson's suite has every list of at most 3 elements with values from 0 to 3. That is one list with no element, 4 with one, 16 with two and 64 with three. Each list is tried with the 4 targets from 0 to 3. So there are 85 lists and 340 inputs:
+
+$$
+\begin{aligned}
+1 + 4 + 16 + 64 &= 85 \\
+85 \cdot 4 &= 340
+\end{aligned}
+$$
+
+`first_idx` is the right search. It passes the whole suite.
+
+`last_idx` goes from the front and keeps the position of the last match, so it answers as `lastIdx` does. It fails exactly where the target is in the list at least twice. One such input is 0 in `[0, 0]`, where it answers 1. For each target there are 11 lists like that, one of two elements and ten of three, so it fails on $4 \cdot 11 = 44$ inputs. Each of them is a counterexample. A failed test, when the test is right, settles that the function is wrong.
+
+Two more searches are right but for one mistake each:
+
+- `code_idx` has a line that somebody forgot to take out: when the target is 48611, it answers `None`, which is Python's `none`.
+- `short_idx` looks only at the first 1000 elements of the list.
+
+Both pass the whole suite. Why? No input of the suite has that target, or a list that long. A suite that passes speaks of its own inputs and of no others.
+
+### Run it on unknown values {#c3-paths}
+
+What does `lastIdx t [a, b]` answer if nobody says what `t`, `a` and `b` are? The function asks questions about them, so follow the questions.
+
+It asks the rest first, so the first question is whether `b` is the target. If it is, the answer is `some 1`, and `a` is not looked at. If it is not, the second question is whether `a` is the target. Then the answer is `some 0`, or `none`.
+
+```{mermaid}
+%%| label: fig-paths
+%%| fig-cap: "The three paths of `lastIdx t [a, b]`, from the top to an answer."
+%%| fig-alt: "A flow chart, top to bottom. A box asks: b = t? Its arrow yes goes to some 1, and its arrow no goes to a second box, which asks: a = t? From the second box an arrow yes goes to some 0, and an arrow no goes to none."
+flowchart TB
+  B["b = t ?"]
+  A["a = t ?"]
+  S1["some 1"]
+  N["none"]
+  S0["some 0"]
+  B -->|"yes"| S1
+  B -->|"no"| A
+  A -->|"no"| N
+  A -->|"yes"| S0
+```
+
+Each way from the top to an answer is a **path**: a list of conditions, with one answer for every input that meets them. Here there are three. In Lean each path is a theorem. Its hypotheses are the conditions, and `simp` runs the function with them:
+
+```lean
+theorem path1 (t a b : Nat) (h1 : b = t) : lastIdx t [a, b] = some 1 := by
+  simp [lastIdx, h1]
+
+theorem path2 (t a b : Nat) (h1 : ¬ b = t) (h2 : a = t) :
+    lastIdx t [a, b] = some 0 := by
+  simp [lastIdx, h1, h2]
+
+theorem path3 (t a b : Nat) (h1 : ¬ b = t) (h2 : ¬ a = t) :
+    lastIdx t [a, b] = none := by
+  simp [lastIdx, h1, h2]
+```
+
+`path1` says nothing about `a`, because the function does not look at it. And each theorem speaks of more inputs than any suite can have. To run a function in this way, on unknown values, is **symbolic exploration**. One such run is a **symbolic run**.
+
+### One question for each path {#c3-question}
+
+The paths say what the function answers. To look for a mistake, ask one question of each path: **can its conditions hold, and the clause be false?**
+
+Take `earliest`, and the first path of `lastIdx`. Its condition is `b = t`, and its answer is `some 1`. The clause is false there if the earlier position holds the target too, that is, if `a = t`. So the question is whether some values meet `b = t` and `a = t`.
+
+Now take another search, which asks about `a` first, and about `b` only if `a` is not the target. It answers `some 1` too, on a path with the conditions `¬ a = t` and `b = t`. The clause is false there if `a = t`. Can the three be met?
+
+Lesson 18 has a form for each reply: [a "there is"](../u02_correctness_state/l18_concept_vacuous_hypotheses.qmd#c2-witness) for yes, and [a proof of `False`](../u02_correctness_state/l18_concept_vacuous_hypotheses.qmd#c2-nobody) for no.
+
+```lean
+theorem both_match : ∃ (t a b : Nat), b = t ∧ a = t := by
+  exists 4
+  exists 4
+  exists 4
+
+theorem no_match (t a b : Nat) (h1 : ¬ a = t) (_ : b = t) (h3 : a = t) :
+    False := by
+  omega
+```
+
+For `lastIdx` the reply is yes, with 4, 4 and 4. The values are a counterexample: 4 in `[4, 4]`, where `lastIdx` answers `some 1` and position 0 holds 4.
+
+For the other search the reply is no. `h1` and `h3` contradict each other, so that path has no counterexample to `earliest`. The proof speaks of that path only: each of the others has its own question.
+
+In a tool, a program called a **solver** does this work. It is asked for values that meet some conditions, or for a proof that there are none.
+
+### A tool that asks {#c3-run}
+
+CrossHair does this with Python functions. It takes the length of the list as unknown too. Of `last_idx` it printed one line:
+
+~~~text
+last_idx.py:8: error: false when calling last_idx(400, [400, 400]) (which returns 1)
+~~~
+
+With the target 400 and the list `[400, 400]`, the function returns 1. The number before "error" is the line of the file that has the clause, which is `earliest`. You do not have to believe the tool, because a counterexample can be run. Here is the same input in Lean:
+
+```lean
+#eval lastIdx 400 [400, 400]
+
+#eval lookup [400, 400] 0
+```
+
+~~~text
+some 1
+some 400
+~~~
+
+The answer is position 1, and position 0 holds 400 already.
+
+The four searches, with what the suite and CrossHair said of each:
+
+| Function | Its mistake | Suite | CrossHair |
+|-------------|--------------------------------------|--------|-------------------------------------|
+| `first_idx` | none | passes | silent |
+| `last_idx` | gives the last occurrence | fails | a counterexample, 400 in `[400, 400]` |
+| `code_idx` | answers `None` for the target 48611 | passes | a counterexample, 48611 in `[48611]` |
+| `short_idx` | sees nothing after the first 1000 elements | passes | silent |
+
+A tool that prints nothing is **silent**.
+
+Read the third row. "Is the target 48611?" is a condition of a path of `code_idx`, and the solver gives a target that meets it. Nobody had to guess the number.
+
+Now the fourth. `short_idx` goes wrong only on a list of more than 1000 elements, and the run ended without such a case. A search that goes through a list has longer paths for longer lists, so no run finishes them all. Silence speaks at most of the paths that the run finished.
+
+Compare the first row and the last: a right function and a wrong one, with the same two reports.
+
+::: {.callout-important}
+A call that the tool prints is a counterexample to run. Silence does not say that there is none.
+:::
+
+## 4. For every list: a proof
+
+### Every list at once {#c4-hit}
+
+The paths of section 3 are about lists of two elements. A list can have any length, and induction takes them all. Here is the proof that `lastIdx` meets `hit`, for every target and every list:
+
+```lean
+theorem lastIdx_hit : hit lastIdx := by
+  intro t xs
+  induction xs with
+  | nil =>
+    intro i h
+    contradiction
+  | cons x xs ih =>
+    intro i h
+    cases e : lastIdx t xs with
+    | some k =>
+      simp [lastIdx, e] at h
+      rw [← h]
+      exact ih k e
+    | none =>
+      by_cases hx : x = t
+      · simp [lastIdx, e, hx] at h
+        rw [← h]
+        simp [lookup, hx]
+      · simp [lastIdx, e, hx] at h
+```
+
+The induction goes by the list. Inside it, the proof follows the function: `lastIdx` first asks what the answer for the rest is, so the proof goes by cases on that answer. Two forms are new.
+
+**`cases e : lastIdx t xs with`** leaves one goal for each answer that the rest can give, `some k` or `none`. The name `e` keeps which one it was: in the first goal, `e` says that `lastIdx t xs` is `some k`.
+
+**`simp [lastIdx, e] at h`** computes in the hypothesis `h`, not in the goal. If `h` becomes false, it closes the goal.
+
+Now the case `some k`. Before the `simp`, `h` says that `lastIdx t (x :: xs)` is `some i`. After it, `h` says that `k + 1 = i`. Then `rw [← h]` writes `k + 1` in the place of `i`, and the goal is about position `k + 1` of `x :: xs`. That is position `k` of `xs`. The induction hypothesis speaks of the rest: if its answer is `some k`, position `k` holds the target. So `ih k e` closes the goal.
+
+The order matters: `intro i h` waits until after `induction`, so that `ih` holds for every position and can be used at `k`, as in [lesson 08](../u01_programs_proofs/l08_concept_append_induction.qmd#what-lesson-04-left-open).
+
+In the case `none` the function looks at `x`, and `by_cases` does the same:
+
+- If `x = t`, the answer is `some 0`, and position 0 of `x :: xs` holds `x`, which is the target.
+- If not, the function answers `none`, so `h` says that `none` is `some i`. That is false, and the `simp` of the last line closes the goal.
+
+Trace it on 4 in `[4, 2, 4]`. The rest is `[2, 4]`, whose answer is `some 1`, so `k` is 1 and `i` is 2. Position 2 of `[4, 2, 4]` is position 1 of `[2, 4]`, and it holds 4.
+
+No path is left out, because the induction takes lists of every length. To prove a clause for every input, as here, is **deductive verification**.
+
+### Where the proof stops {#c4-stops}
+
+`lastIdx` breaks `earliest`. Suppose that you do not know it yet, and you try the same steps. This block will fail:
+
+```{.lean .fails}
+theorem lastIdx_earliest : earliest lastIdx := by
+  intro t xs
+  induction xs with
+  | nil =>
+    intro i h
+    contradiction
+  | cons x xs ih =>
+    intro i h j hj
+    cases e : lastIdx t xs with
+    | some k =>
+      simp [lastIdx, e] at h
+      cases j with
+      | zero => simp [lookup]
+      | succ m => exact ih k e m (by omega)
+    | none =>
+      simp [lastIdx, e] at h
+      omega
+```
+
+~~~text
+unsolved goals
+case cons.some.zero
+t x : Nat
+xs : List Nat
+ih : ∀ (i : Nat), lastIdx t xs = some i → ∀ (j : Nat), j < i → lookup xs j ≠ some t
+i k : Nat
+e : lastIdx t xs = some k
+h : k + 1 = i
+hj : 0 < i
+⊢ ¬x = t
+~~~
+
+Most of the proof went through. In the case `none`, `h` says that `x = t` and that `i` is 0, and no position is before 0. In the case `some k` the answer is `k + 1`. An earlier position `m + 1` is position `m` of the rest, and there `ih` closes the goal. What is left is the earlier position 0.
+
+The goal there is `¬x = t`: that the value in front is not the target. Nothing at hand says anything about `x`, because `lastIdx` did not look at it. So look for values that meet what is at hand and make the goal false:
+
+- to make the goal false, take `x = t`, with 4 for both;
+- to meet `e`, take a rest that has a 4, such as `[2, 4]`, where the answer is `some 1`.
+
+The whole list is `[4, 2, 4]`. Run the function on it: the answer is `some 2`, and position 0 holds 4. This is the counterexample of section 2, now read from the goal.
+
+Be careful with what Lean said. It said only that the goal is open. That the clause is false, you know from the run. A proof can also stop at a goal that is true, for lack of a step or of a lemma, as [lesson 14's did](../u02_correctness_state/l14_concept_permutation_proof.qmd#c1-stuck).
+
+### What each one tells you {#c4-compare}
+
+There are two questions to ask of each method. What does its report say when it finds something, and what does it say when it does not?
+
+| Method | It finds something | It does not |
+|------------------|--------------------------------|-------------------------------------------|
+| A test suite | a counterexample | the clauses hold on its inputs |
+| A symbolic run | a counterexample | at most, that the paths that it finished have none; silence does not say which paths |
+| A proof in Lean | an open goal, with a counterexample in it or a step missing | the proof is complete: the clause holds for every input |
+
+Go back to the three colleagues, and to your list of 5000 values.
+
+- **Ana's tests** say nothing of that list, unless it is one of them.
+- **Ben's silence** may be the silence of `short_idx`, which is wrong on some lists of 5000 values.
+- **Cora's proof** does speak of the list, if her statements are the three clauses. That is what to ask her first.
+
+Cora's proof has a limit too: it is about the function as it is written in Lean. `first_idx`, in Python, is another program, and no theorem here is about it.
+
+Dafny, in lesson 21, is one more way to a proof: you write the clauses, and a solver looks for the proof.
+
+## Common errors {#common-errors}
+
+**"The tool printed nothing, so the function is right."**
+
+*Why:* it printed nothing for `short_idx` either, and `short_idx` is wrong. *Correction:* say what was run and what it found: "CrossHair ran on this function, with these clauses, and found no counterexample".
+
+**"The proof does not go through, so the function is wrong."**
+
+*Why:* the clause may be true, and the proof may lack a step. *Correction:* take values from the goal and run the function on them. A run that breaks the clause says that the function is wrong. The refused proof does not.
+
+## A frequent question {#a-frequent-question}
+
+**If a proof says the most, why test?** Because the three do different work.
+
+A test costs little. One test finds that `lastIdx` is wrong, before an hour goes into a proof that cannot be finished.
+
+A test also checks the specification. With `hit` as the only clause, the proof for `lastIdx` goes through, as section 4 shows. What complains is the test that asks for position 0 of `[4, 2, 4]`.
+
+And a suite, or CrossHair, runs the Python program itself, of which Lean says nothing.
+
+So keep each counterexample as a test, whoever found it.
+
+## Exercises
+
+- The [lab](l20_lab_first_occurrence.md) is the first half of Lab 8: the search in Lean, with its three clauses proved. The second half, in lesson 22, is the search in Dafny, and the lab is handed in then. You read a failure, and you have four tasks: *repair the search* (Exercise 1), *it holds the target, and none is missed* (Exercise 2), *no earlier one, and the verdict* (Exercise 3) and *a shorter contract* (Exercise 4).
+- In the [exercises with solutions](l20_exercises_first_occurrence.qmd), Exercises 2 and 6 wait for section 4, because their proofs use `simp [...] at h`:
+    - *The three clauses* (Exercise 1), after section 2: which clause an answer breaks.
+    - *Unknown values* (Exercise 3), after section 3: the paths of another function, and another clause.
+    - *The three clauses* (Exercise 2), after section 4: a function to be found.
+    - *For every list* (Exercise 4), after section 4: a proof that ends and one that stops.
+    - *What the evidence says* (Exercise 5), after section 4: what follows from a report, and what does not.
+    - *Another specification* (Exercise 6), after section 4: the highest price that a customer can pay.
+
+## Summary
+
+| Concept | When | Call / formula |
+|------------------|-------------------------------------------------|---------------------------|
+| **Clause** | one of the statements that a specification makes about a function, for every input; a function meets the specification when it meets every clause | `hit lastIdx` |
+| **The three clauses of a first occurrence** | if the answer is `some i`, position `i` holds the target; then no position before `i` holds it; if the answer is `none`, no position holds it | `hit`, `earliest`, `missing` |
+| **A clause that is needed** | a wrong function meets all the others: the one that gives the last occurrence breaks `earliest` only, and the one that always answers `none` breaks `missing` only | `lastIdx`, `never` |
+| **Room for one answer** | two functions that meet the three clauses give the same answers | for 4 in `[4, 2, 4]`, `some 0` |
+| **What a test suite establishes** | it tries given inputs: a failed test, when the test is right, is a counterexample; a suite that passes speaks of its own inputs and of no others | 340 inputs, and `short_idx` passes |
+| **Path, symbolic exploration** | the function is run on unknown values: each run follows a path, conditions with the answer that the function gives to every input that meets them | `path1`, `path2`, `path3` |
+| **The question of a path** | can some values meet its conditions and make the clause false? Values that do are a counterexample, and a proof of `False` says that the path has none | `both_match`, `no_match` |
+| **Silence** | a symbolic run that finds nothing speaks at most of the paths that it finished; a search that goes through a list has longer paths for longer lists, so no run finishes them all | `first_idx` and `short_idx` |
+| **A name for the answer for the rest** | go by cases on what the function answers for the rest, and keep that answer at hand as `e`; `simp` then computes in the hypothesis `h`, and closes the goal if `h` becomes false | `cases e : f t xs with`, then `simp [f, e] at h` |
+| **The goal where a proof stops** | look for values that meet what is at hand and make the goal false, and run the function on them: if the clause fails there, they are a counterexample; a refused proof alone does not say that the function is wrong | `¬x = t`, then 4 in `[4, 2, 4]` |
+| **Deductive verification** | it proves a clause for every input; a proof in Lean is about the function as it is written in Lean, and not about a program in another language | `lastIdx_hit` |
+
+## Key points
+
+- The first occurrence of a value has three clauses, for every target and every list: the position answered holds the target, no earlier position holds it, and the answer is `none` only when the target is absent.
+- Each clause is needed: leave one out, and a wrong function meets the other two. The three together leave room for one answer.
+- Symbolic exploration follows a function's paths with unknown values. Of each path it asks: can its conditions hold and the clause be false? Values that say yes are a counterexample. If nobody can meet them, that path has none.
+- A counterexample settles the question, whoever finds it: run it and look. Silence does not: a suite that passes speaks of its own inputs, and a symbolic run that prints nothing, at most of the paths that it finished. A proof speaks of every input, and of the function as it is written in Lean.
+- Where a proof stops, read the goal and look for values that meet what is at hand and make it false. Run the function on them. Without such values, the refusal says nothing about the function.
+
+## Where to go deeper
+
+This is optional: what the lab and the exercises need is on this page.
+
+- **To see how a tool follows paths on unknown values:** CrossHair's documentation, [How Does It Work?](https://crosshair.readthedocs.io/en/latest/how_does_it_work.html), its section "The Basic Idea" only.

@@ -1,0 +1,481 @@
+---
+title: "The First Occurrence of a Value: exercises"
+unit: "III"
+lesson: 20
+type: exercises
+tags: [specification, clause, symbolic run, counterexample, induction]
+difficulty: intermediate
+lean-project: l20_lab_first_occurrence
+---
+
+# The First Occurrence of a Value: exercises
+
+> **Concept page:** [The First Occurrence of a Value: A Specification, and Three Ways to Check It](l20_concept_first_occurrence.qmd). Read it first.
+
+Answer each exercise on paper first. Then run your answer in your `Scratch.lean`, in the lab's folder, `l20_lab_first_occurrence`, with `lake lean Scratch.lean`. Answer a part before you read the next. The proofs use the tactics of lessons 05 to 15.
+
+[Section 1 of the concept page](l20_concept_first_occurrence.qmd#c1-weak) says how to make the file. Two blocks go in it, once, if they are not there. The first line brings `lookup` and the three clauses, `hit`, `earliest` and `missing`:
+
+```lean
+import Search
+```
+
+The search that gives the last occurrence:
+
+```lean
+def lastIdx (t : Nat) : List Nat → Option Nat
+  | [] => none
+  | x :: xs =>
+    match lastIdx t xs with
+    | some i => some (i + 1)
+    | none => if x = t then some 0 else none
+
+#eval lastIdx 4 [4, 2, 4]
+```
+
+~~~text
+some 2
+~~~
+
+## The three clauses
+
+#### Exercise 1 (Basic)
+
+Here are answers of searches that you cannot see. Is each answer right? If not, which clauses does it break?
+
+**(a)** The target is 7 and the list is `[3, 7, 7]`. Judge four answers: `some 1`, `some 2`, `some 0` and `none`.
+
+**(b)** The target is 5 and the list is `[3, 7, 7]`. Judge two answers: `none` and `some 3`.
+
+**(c)** The target is 7 and the list is `[7, 3, 7]`. Judge one answer: `some 1`.
+
+**(d)** Does one right answer show that a function meets the clauses?
+
+::: {.solucion}
+**Answer:** (a) `some 1` is right; `some 2` breaks `earliest`; `some 0` breaks `hit`; `none` breaks `missing`. (b) `none` is right; `some 3` breaks `hit`. (c) It breaks two clauses, `hit` and `earliest`. (d) No.
+
+Ask the questions of [section 1 of the concept page](l20_concept_first_occurrence.qmd#c1-clauses). For an answer `some i`, there are two: does position `i` hold the target, and does a position before `i` hold it? For `none`, there is one: does any position hold the target?
+
+**(a)** In `[3, 7, 7]`, positions 1 and 2 hold 7.
+
+- `some 1`: position 1 holds 7, and position 0, the only one before it, holds 3. The answer is right.
+- `some 2`: position 2 holds 7, so `hit` is met. But position 1 holds 7 too, and it comes before. The answer breaks `earliest`.
+- `some 0`: position 0 holds 3. The answer breaks `hit`.
+- `none`: position 1 holds 7. The answer breaks `missing`.
+
+**(b)** No position of `[3, 7, 7]` holds 5.
+
+- `none`: the target is absent. The answer is right.
+- `some 3`: the list has positions 0, 1 and 2, and no position 3. There `lookup` gives `none`, which is not `some 5`. The answer breaks `hit`.
+
+**(c)** Position 1 holds 3, so the answer breaks `hit`. Position 0 holds 7 and comes before position 1, so it breaks `earliest` too.
+
+**(d)** A clause speaks of every target and every list, and one answer speaks of one target and one list. For 3 in `[3, 7, 7]`, `lastIdx` answers `some 0`, which is right. For 7 in the same list it answers `some 2`, which is not. The other direction is different: one answer that breaks a clause refutes that clause for the function.
+
+**A mistake to look for:** to say that `some 0` in (a) breaks `earliest`. No position is before 0, so the answer `some 0` cannot break that clause.
+:::
+
+#### Exercise 2 (Intermediate)
+
+**(a)** Write a function `guess`, of type `Nat → List Nat → Option Nat`, that breaks `hit` and meets the other two clauses. Prove three theorems about it: `guess_earliest`, that it meets `earliest`; `guess_missing`, that it meets `missing`; and `guess_wrong`, that it does not meet `hit`. A hint: `guess` does not have to look at the list.
+
+**(b)** A contract asks for `hit`, `earliest` and one test: 4 in `[4, 2, 4]` gives `some 0`. It does not ask for `missing`. A classmate offers this function, and has proved `hit` and `earliest` for it:
+
+```{.lean .norun}
+def front (t : Nat) (xs : List Nat) : Option Nat :=
+  if lookup xs 0 = some t then some 0 else none
+```
+
+Does `front` pass the test? Which clause does it break, if any? Prove what you say about the clause.
+
+::: {.solucion}
+**Answer:** (a) The function that always answers `some 0`. (b) It passes the test, and it breaks `missing`: for 4 in `[2, 4]` it answers `none`, and position 1 holds 4.
+
+```lean
+def guess (_ : Nat) (_ : List Nat) : Option Nat := some 0
+
+theorem guess_earliest : earliest guess := by
+  intro t xs i h j hj
+  simp [guess] at h
+  omega
+
+theorem guess_missing : missing guess := by
+  intro t xs h
+  contradiction
+
+theorem guess_wrong : ¬ hit guess := by
+  intro h
+  have h2 := h 4 [] 0 rfl
+  contradiction
+
+def front (t : Nat) (xs : List Nat) : Option Nat :=
+  if lookup xs 0 = some t then some 0 else none
+
+theorem front_blind : ¬ missing front := by
+  intro h
+  have h2 := h 4 [2, 4] rfl 1
+  contradiction
+```
+
+**(a)** Look at what each clause needs before it can be broken.
+
+- `earliest` needs a position before the one answered. The answer is always 0, and no number is less than 0. In the proof, `h` says that `i` is 0 and `hj` says that `j` is less than `i`, so `omega` finds the contradiction.
+- `missing` needs an answer `none`, and `guess` never gives it. In the proof, `h` says that `some 0` is `none`.
+- `hit` needs an answer `some i` whose position `i` does not hold the target. The answer is always `some 0`, and the empty list has no position 0, so any target in `[]` refutes the clause. The proof takes 4: `h2` says that `lookup [] 0`, which is `none`, is `some 4`.
+
+**(b)** In the test, the target is at position 0, the only position where `front` looks:
+
+```lean
+#eval front 4 [4, 2, 4]
+```
+
+~~~text
+some 0
+~~~
+
+When the target is only at a later position, `front` answers `none`. `front_blind` takes 4 in `[2, 4]`: the clause would say that position 1 does not hold 4, and it does.
+
+The test cannot take the place of `missing`. It speaks of one target and one list, and the clause speaks of all of them. A contract with the three clauses refuses `front`.
+
+**A mistake to look for:** to offer `never` in (a). It is the opposite of what the question asks: it breaks `missing` and meets `hit`.
+:::
+
+## Unknown values
+
+#### Exercise 3 (Intermediate)
+
+Do [Exercise 1 of the lab](l20_lab_first_occurrence.md#exercise-1-repair-the-search) first.
+
+A weather station has a list of readings, one for each day, and the days count from 0. It wants the first day whose reading is more than a limit `t`, or `none`. A colleague wrote this function:
+
+```{.lean .norun}
+def warm (t : Nat) : List Nat → Option Nat
+  | [] => none
+  | x :: xs =>
+    if t ≤ x then some 0
+    else match warm t xs with
+      | some i => some (i + 1)
+      | none => none
+```
+
+**(a)** List the paths of `warm t [a, b]`. For each one, give its conditions and its answer.
+
+**(b)** Take the clause "the reading of the day answered is more than `t`". Ask the question of each path that answers a day: do some values meet its conditions and make the clause false? Settle it with a proof, `day_0` for the path that answers day 0 and `day_1` for the path that answers day 1.
+
+**(c)** Take the clause "`none` only when no reading is more than `t`". Ask the question of the path that answers `none`, and settle it with a proof, `day_none`.
+
+**(d)** The colleague has three tests, all with limit 30, and they pass. Their lists are `[20, 50]`, `[50, 20]` and `[10, 20]`. Why do they pass? Which values does the question of a path lead to? What do you conclude about `warm`? Change it if it needs it.
+
+::: {.solucion}
+**Answer:** (a) Three paths, in the table below. (b) On each of the two paths, some values make the clause false: those with the reading of the day answered equal to the limit. (c) Nobody can make the clause false there. (d) `warm` is wrong: with limit 30 and `[20, 30]` it answers `some 1`, a day of 30. The comparison must be `t < x`.
+
+**(a)** The function compares `t` with `a`. If it goes on, it compares `t` with `b`, and the answer for the rest gets one more.
+
+| Path | Conditions | Answer |
+|---|---|---|
+| 1 | `t ≤ a` | `some 0` |
+| 2 | `¬ t ≤ a` and `t ≤ b` | `some 1` |
+| 3 | `¬ t ≤ a` and `¬ t ≤ b` | `none` |
+
+```lean
+def warm (t : Nat) : List Nat → Option Nat
+  | [] => none
+  | x :: xs =>
+    if t ≤ x then some 0
+    else match warm t xs with
+      | some i => some (i + 1)
+      | none => none
+
+theorem day_0 : ∃ (t a : Nat), t ≤ a ∧ ¬ t < a := by
+  exists 30
+  exists 30
+
+theorem day_1 : ∃ (t a b : Nat), ¬ t ≤ a ∧ t ≤ b ∧ ¬ t < b := by
+  exists 30
+  exists 20
+  exists 30
+
+theorem day_none (t a b : Nat) (h1 : ¬ t ≤ a) (h2 : ¬ t ≤ b)
+    (h3 : t < a ∨ t < b) : False := by
+  omega
+
+#eval warm 30 [20, 30]
+```
+
+~~~text
+some 1
+~~~
+
+**(b)** Write the conditions of the path, and add that the clause is false.
+
+- **Path 1.** The day answered is 0, and its reading is `a`. The question is whether some values meet `t ≤ a` and `¬ t < a`. They do exactly when `a` is equal to `t`, such as 30 and 30. This is `day_0`.
+- **Path 2.** The day answered is 1, and its reading is `b`. The question has three facts: `¬ t ≤ a`, `t ≤ b` and `¬ t < b`. The limit 30 with the readings 20 and 30 meets them. This is `day_1`.
+
+**(c)** To make the clause false, `t < a` or `t < b` must hold. But a reading more than `t` is at least `t`, and the conditions of the path say that neither reading is. So nobody meets them all, and `day_none` proves `False` from them.
+
+**(d)** The comparisons `t ≤ x` and `t < x` differ only when `x` is equal to `t`. No test has a reading of 30, so no test can show the mistake. The question of a path asks for that reading: `day_1` gives the limit 30 and the list `[20, 30]`. The `#eval` above runs `warm` on them, and it answers day 1, whose reading is not more than 30. So `warm` is wrong, though its three tests pass.
+
+In `warm2`, `t < x` takes the place of `t ≤ x`:
+
+```lean
+def warm2 (t : Nat) : List Nat → Option Nat
+  | [] => none
+  | x :: xs =>
+    if t < x then some 0
+    else match warm2 t xs with
+      | some i => some (i + 1)
+      | none => none
+
+#eval warm2 30 [20, 30]
+```
+
+~~~text
+none
+~~~
+
+No reading of `[20, 30]` is more than 30, and now the answer is `none`.
+
+**A mistake to look for:** to leave `¬ t ≤ a` out of path 2. Then 30, 40 and 30 meet what is left, `t ≤ b` and `¬ t < b`. But `warm 30 [40, 30]` stops at day 0 and never gets to path 2, so those values show nothing about it.
+:::
+
+## For every list
+
+#### Exercise 4 (Intermediate)
+
+Do [Exercise 1 of the lab](l20_lab_first_occurrence.md#exercise-1-repair-the-search) and [Exercise 2 of the lab](l20_lab_first_occurrence.md#exercise-2-it-holds-the-target-and-none-is-missed) first.
+
+**(a)** Prove `lastIdx_missing : missing lastIdx`, that `lastIdx` meets `missing`. Use induction on the list. The cases are those of [section 4 of the concept page](l20_concept_first_occurrence.qmd#c4-hit): the answer for the rest first, then whether `x` is the target. In the last case a position `j` is given: go by cases on it.
+
+**(b)** Here is another search, `flat`, and a proof that it meets `hit`. The proof stops, so this block fails:
+
+```{.lean .fails}
+def flat (t : Nat) : List Nat → Option Nat
+  | [] => none
+  | x :: xs =>
+    if x = t then some 0
+    else match flat t xs with
+      | some i => some i
+      | none => none
+
+theorem flat_hit : hit flat := by
+  intro t xs
+  induction xs with
+  | nil =>
+    intro i h
+    contradiction
+  | cons x xs ih =>
+    intro i h
+    by_cases hx : x = t
+    · simp [flat, hx] at h
+      rw [← h]
+      simp [lookup, hx]
+    · cases e : flat t xs with
+      | none => simp [flat, hx, e] at h
+      | some k =>
+        simp [flat, hx, e] at h
+        rw [← h]
+```
+
+~~~text
+unsolved goals
+case neg.some
+t x : Nat
+xs : List Nat
+ih : ∀ (i : Nat), flat t xs = some i → lookup xs i = some t
+i : Nat
+hx : ¬x = t
+k : Nat
+e : flat t xs = some k
+h : k = i
+⊢ lookup (x :: xs) k = some t
+~~~
+
+Which case is it? What do `ih` and `e` say of position `k`, and what does the goal ask? Find values that make the goal false, and run `flat` on them. Then prove `flat_wrong`, that `flat` does not meet `hit`. What did the author of `flat` forget?
+
+::: {.solucion}
+**Answer:** (a) The proof `lastIdx_missing`, below. (b) The case where `x` is not the target and the rest answers `some k`. For 4 in `[2, 4]`, `flat` answers `some 0`, and position 0 holds 2. The author forgot the `+ 1`.
+
+**(a)** It is the plan of [Exercise 2 of the lab](l20_lab_first_occurrence.md#exercise-2-it-holds-the-target-and-none-is-missed), part (c), with the answer for the rest first.
+
+```lean
+theorem lastIdx_missing : missing lastIdx := by
+  intro t xs
+  induction xs with
+  | nil =>
+    intro h j
+    simp [lookup]
+  | cons x xs ih =>
+    intro h j
+    cases e : lastIdx t xs with
+    | some k => simp [lastIdx, e] at h
+    | none =>
+      by_cases hx : x = t
+      · simp [lastIdx, e, hx] at h
+      · cases j with
+        | zero => simp [lookup, hx]
+        | succ m => exact ih e m
+```
+
+- **The empty list.** It has no positions, so `lookup` gives `none` for every `j`.
+- **The rest answers `some k`.** Then `lastIdx` answers `some (k + 1)`. But `h` says that it answers `none`, and `simp` closes the case.
+- **The rest answers `none`, and `x` is the target.** Then `lastIdx` answers `some 0`, and `h` is false again.
+- **The rest answers `none`, and `x` is not the target.** Position 0 holds `x`, which is not `t`. Position `m + 1` of `x :: xs` is position `m` of `xs`. There `ih` answers: with `e`, it says that no position of `xs` holds `t`.
+
+**(b)** The message names the case, `neg.some`, and the hypotheses say the same: `hx` says that `x` is not the target, and `e` says that the rest answers `some k`.
+
+Together, `ih` and `e` say that position `k` of `xs` holds `t`. The goal asks it of position `k` of `x :: xs`. That is another place: each element of `xs` is one position later in `x :: xs`.
+
+To make the goal false, take the shortest rest that has the target: `xs = [4]` and `t = 4`, so `k = 0`. For `x`, take a number that is not 4, such as 2. All the hypotheses are true of these values, and the goal says that position 0 of `[2, 4]` holds 4. It holds 2.
+
+```lean
+#eval flat 4 [2, 4]
+```
+
+~~~text
+some 0
+~~~
+
+The run gives the counterexample, and the proof uses it:
+
+```lean
+theorem flat_wrong : ¬ hit flat := by
+  intro h
+  have h2 := h 4 [2, 4] 0 rfl
+  contradiction
+```
+
+Here `h2` says that `lookup [2, 4] 0`, which is `some 2`, is `some 4`.
+
+The author forgot the `+ 1`. The rest counts its positions from its own first element, and in `x :: xs` each of them is one more. So no step can finish the proof of `flat_hit`: the function is wrong, and not the proof.
+
+**A mistake to look for:** to end the proof with `exact ih k e`. Lean refuses it: `ih k e` is about `xs`, and the goal is about `x :: xs`.
+:::
+
+## What the evidence says
+
+#### Exercise 5 (Intermediate)
+
+`search` is a Python function that a colleague wrote, and the clauses are those of the lesson.
+
+**(a)** Does each conclusion follow? If not, what does follow?
+
+**(1)** "It passes [section 3](l20_concept_first_occurrence.qmd#c3-test)'s suite, so it meets the clauses on every list of at most 3 elements with values from 0 to 3, for the targets 0 to 3."
+
+**(2)** "CrossHair printed a call. I made it by hand, and the answer breaks `earliest`. So `search` is wrong, though all my tests pass."
+
+**(3)** "CrossHair printed nothing, so `search` is right at least for short lists."
+
+**(4)** "I wrote `search` in Lean, and my proof of `earliest` stops. I took values from the goal and ran it: the clause holds there. So `search` is right, and only a step is missing."
+
+**(b)** Here are three searches in Python. Each one is right but for one mistake:
+
+- A answers `None` when the target is 0;
+- B answers `None` when the target is 907;
+- C does not look past the first 5000 elements.
+
+The lesson's script ran section 3's suite and CrossHair 0.0.118 on the three. Predict what each of the two found, and why. Then each search is written again in Lean, with its mistake. Can `missing` be proved for any of them?
+
+::: {.solucion}
+**Answer:** (a) (1) and (2) follow; (3) and (4) do not. (b) The suite found the mistake of A only. CrossHair found those of A and B, and was silent about C. In Lean, `missing` can be proved for none of them.
+
+**(a)** One conclusion at a time:
+
+**(1) It follows.** The conclusion speaks of the 340 inputs of the suite, and of no other. The suite tried each one.
+
+**(2) It follows.** A clause speaks of every input, so one input that breaks it is enough. The tests that pass say only that the mistake is not at their inputs.
+
+**(3) It does not follow.** A silent tool does not say which paths it finished, and a short list can be on a path that it did not. What follows: CrossHair found no counterexample.
+
+**(4) It does not follow.** The clause holds for the values that were run, and it may fail for others. What follows: those values are not a counterexample. Two things are left to do. Try other values that make the goal false, or look for the step or the lemma that is missing.
+
+**(b)** What the runs gave:
+
+| Search | The suite | CrossHair |
+|---|---|---|
+| A, wrong at the target 0 | found it | found it |
+| B, wrong at the target 907 | passed | found it |
+| C, wrong after 5000 elements | passed | silent |
+
+- **The suite** tries the target 0 on lists that hold 0, such as `[0]`, so it finds A. It has no target 907, and no list of 5001 elements. A test finds a mistake only at an input that it has.
+- **CrossHair** follows the paths. In A and B the number is in a condition of the function: the target is compared with 0, or with 907. The solver is asked for a target that meets the condition, and it gives that number. The mistake of C shows only in a list of more than 5000 elements. CrossHair was silent about it, and C is wrong all the same.
+- **In Lean**, `missing` is false of the three functions. A false statement has no proof, so each attempt stops somewhere.
+
+If a proof of a clause does end, it speaks of the function written in Lean. It says nothing by itself about the one in Python.
+
+**A mistake to look for:** to refuse (2) because it is "340 tests against one". The tests are not votes. No number of answers that meet a clause makes up for one that breaks it.
+:::
+
+## Another specification
+
+#### Exercise 6 (Advanced)
+
+A shop has a list of prices, and a customer has a budget `b`. The call `f b xs` must give the highest price that the customer can pay, or `none`.
+
+**(a)** Write the three clauses in words. Then write them in Lean, as `buys`, `dearest` and `refuses`. Each one is a property of a function `f : Nat → List Nat → Option Nat`. Use `p ∈ xs` for "`p` is one of the prices".
+
+**(b)** For each clause, find a function that breaks it and meets the other two. For `buys` there is one that does not look at the list: prove what you say of it.
+
+**(c)** In words: do your clauses leave room for one answer only?
+
+**(d)** Now the shop wants the position of the product. In the clauses, `p` becomes "the price at position `i`". For `[5, 5]` and a budget of 9, what do the clauses say? What would you ask the shop?
+
+::: {.solucion}
+**Answer:** (a) The price answered is on the list and within the budget; every price within the budget is at most that one; the answer is `none` only when no price is within the budget. (b) For `buys`, the function that answers the budget itself; for `dearest`, the one that answers the first price within the budget; for `refuses`, the one that always answers `none`. (c) Yes. (d) Both positions meet the clauses. Ask which one the shop wants.
+
+```lean
+def buys (f : Nat → List Nat → Option Nat) : Prop :=
+  ∀ b xs p, f b xs = some p → p ∈ xs ∧ p ≤ b
+
+def dearest (f : Nat → List Nat → Option Nat) : Prop :=
+  ∀ b xs p, f b xs = some p → ∀ q, q ∈ xs → q ≤ b → q ≤ p
+
+def refuses (f : Nat → List Nat → Option Nat) : Prop :=
+  ∀ b xs, f b xs = none → ∀ q, q ∈ xs → ¬ q ≤ b
+
+def spend (b : Nat) (_ : List Nat) : Option Nat := some b
+
+theorem spend_dearest : dearest spend := by
+  intro b xs p h q hq hb
+  simp [spend] at h
+  omega
+
+theorem spend_refuses : refuses spend := by
+  intro b xs h
+  contradiction
+
+theorem spend_wrong : ¬ buys spend := by
+  intro h
+  have h2 := h 9 [] 9 rfl
+  simp at h2
+```
+
+**(a)** The three properties at the top of the block are the three clauses, in the same order. They have the form of `hit`, `earliest` and `missing`: two speak of an answer `some p`, and one speaks of the answer `none`.
+
+**(b)** One function for each clause:
+
+- **`buys`:** `spend` answers the budget. Every price within the budget is at most the budget, so it meets `dearest`. It never answers `none`, so it meets `refuses`. But the budget does not have to be a price: with 9 and the empty list it answers 9, which is not on the list.
+- **`dearest`:** a function that answers the first price within the budget. For `[3, 7]` and 9 it answers 3, and the customer can pay 7.
+- **`refuses`:** a function that always answers `none`. The other two clauses speak only of an answer `some p`, so it meets them. With 9 and a list that has a price of 5, it breaks `refuses`.
+
+**(c)** Take two functions that meet the three clauses, one budget and one list. There are three cases.
+
+- **Both answer a price.** Each price is on the list and within the budget. By `dearest`, each one is at most the other. So they are equal.
+- **One answers a price and the other `none`.** The price is on the list and within the budget, so the answer `none` breaks `refuses`. This case cannot happen.
+- **Both answer `none`.** The answers are the same.
+
+**(d)** Positions 0 and 1 hold 5, which is within the budget, and no price of the list is higher. So `some 0` and `some 1` both meet the clauses, and two right functions can give different answers. The reasoning of (c) shows only that the two prices are equal, not the two positions. Ask the shop which product it wants when two have the same price. If it is the first one, add a clause such as `earliest`: no position before the one answered holds the same price.
+
+**A mistake to look for:** to leave "within the budget" out of `dearest`. Then the price answered must be at least every price of the list, also those that the customer cannot pay. For `[3, 7]` and a budget of 5, the right answer is 3, and that clause refuses it.
+:::
+
+## Special cases and common errors
+
+::: {.error-comun}
+**Incorrect:** "The answer is `none` exactly when the target is absent. That is the whole specification."
+
+`lastIdx` meets that sentence, and it does not give the first occurrence. The sentence says when there is an answer. It does not say which one.
+
+**Correct:** add the two clauses about the position answered. `hit` says that it holds the target, and `earliest` says that no position before it does ([section 1 of the concept page](l20_concept_first_occurrence.qmd#c1-clauses)).
+:::
+
+A special case: a list that has the target once. There the first and the last occurrence are the same position. So a suite with no repeated value never tells `lastIdx` from a right search, however many lists it has.

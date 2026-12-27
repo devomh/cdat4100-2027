@@ -1,0 +1,7 @@
+{
+  "challenge_module": "Contract",
+  "solution_module": "Work",
+  "theorem_names": ["test_dup", "firstIdx_hit", "firstIdx_earliest", "firstIdx_missing"],
+  "definition_names": ["firstIdx"],
+  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
+}
