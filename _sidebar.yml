@@ -116,7 +116,7 @@ website:
         href: u02_correctness_state/l18_exercises_vacuous_hypotheses.qmd
       - text: <span class="nav-lnum">L18 · </span>Lab
         href: u02_correctness_state/l18_lab_vacuous_hypotheses.md
-    - section: Unit III — Automated Verification and Its Limits (L20–L23)
+    - section: Unit III — Automated Verification and Its Limits (L20–L24)
       contents:
       - text: L20 · First occurrence, three checks
         href: u03_automated_verification/l20_concept_first_occurrence.qmd
@@ -142,3 +142,9 @@ website:
         href: u03_automated_verification/l23_exercises_python_contract.qmd
       - text: <span class="nav-lnum">L23 · </span>Lab
         href: u03_automated_verification/l23_lab_python_contract.md
+      - text: L24 · CrossHair on a search
+        href: u03_automated_verification/l24_concept_crosshair_search.qmd
+      - text: <span class="nav-lnum">L24 · </span>Exercises
+        href: u03_automated_verification/l24_exercises_crosshair_search.qmd
+      - text: <span class="nav-lnum">L24 · </span>Lab
+        href: u03_automated_verification/l24_lab_crosshair_search.md

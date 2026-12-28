@@ -1,0 +1,496 @@
+---
+title: "CrossHair on a Search: Counterexamples, Limits and a Log"
+unit: "III"
+lesson: 24
+type: concept
+tags: [Python, CrossHair, counterexample, bounded run, not confirmed, regression test, log of runs, contract]
+difficulty: intermediate
+duration: "50 mins"
+---
+
+## Learning objectives
+
+By the end of this lesson you will be able to:
+
+- **Give** a contract to CrossHair: (a) write it in the docstring of a function, with `post:` and, for the calls that count, `pre:`; (b) run it with a limit that the command says. *(Apply)*
+- **Tell apart** the results of a run: (a) not confirmed, at a limit, and confirmed; (b) a counterexample, and an operation that CrossHair refuses. *(Analyze)*
+- **Turn** a counterexample into a regression test: (a) replay the call by hand; (b) write a test that fails on the wrong function and passes on a right one. *(Apply)*
+- **Judge** a log of runs: (a) whether somebody else can repeat each row; (b) what its rows establish about the program, for the contract that it was given. *(Evaluate)*
+
+> **Where this sits:** [Lesson 23](l23_concept_python_contract.qmd) wrote the contract of a search as a check in Python, and tried it on calls that somebody chose. In this lesson a tool looks for the call. Lesson 25 asks what a proof and a compiled program rest on.
+
+> **Practice:** [The lab: Lab 10, a log of runs and a regression test](l24_lab_crosshair_search.md) · [Exercises with solutions](l24_exercises_crosshair_search.qmd)
+
+> **Before, during and after the class.** Before the class, run `git pull` in your clone of the course, and do *Install CrossHair*, in section 1. The class goes through sections 1 and 2, *Not a counterexample* and *Four results* in section 3, and *A test that remembers* in section 4, and then the lab up to its Exercise 2. The rest is for later: *An operation that hides* in section 3, *A log that others can repeat* in section 4, the common errors, the frequent question and the exercise page, and the lab's Exercises 3 and 4, before lesson 25.
+
+## Why this matters {#why-this-matters}
+
+**A colleague's search has to give the first package that weighs more than 20 kilos. You give it to CrossHair with its contract, and CrossHair prints nothing. She runs the same file, with the same contract and the same version of the tool, and gets a call whose answer breaks the contract. Nobody touched the search. What can be different between the two runs? And what should your report have said?**
+
+Section 1 gets her result, and section 2 yours.
+
+Lesson 23 wrote the contract of a search as `meets`, and tried it on calls that somebody chose. Today CrossHair, a tool that you met in [lesson 20](l20_concept_first_occurrence.qmd#c3-run), looks for the call by itself. You run it, you read its results, and you keep what it finds. One idea goes through the whole lesson: what a tool did not find means little until you say how far it looked.
+
+## 1. A call that breaks the contract
+
+### Install CrossHair {#c1-install}
+
+Another version of the tool may give another result. So the version is part of the result, and the command that installs CrossHair fixes it.
+
+Open a terminal, go to a folder outside your clone of the course, and run five commands:
+
+```bash
+mkdir python24
+cd python24
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install crosshair-tool==0.0.118
+```
+
+The third command makes an **environment**: a folder, `.venv`, with its own Python packages. The fourth makes it the active one in this terminal. Do that again in each new terminal, from the folder `python24`. The last command needs a network. It also brings a solver, `z3-solver`, and `python -m pip list` shows the versions of both. You need Python 3.10 or later; the outputs on this page are of Python 3.13.
+
+As in lesson 23, a block with a file name above it is a file in this folder. The first one is lesson 23's contract. Copy it from your `python23`:
+
+```{.python filename="check.py"}
+def meets(xs: list[int], cap: int, r: int | None) -> bool:
+    """Is r the position of the first package over cap, or None if none is?"""
+    if r is None:
+        return all(x <= cap for x in xs)
+    return (
+        0 <= r < len(xs)
+        and xs[r] > cap
+        and all(xs[j] <= cap for j in range(r))
+    )
+```
+
+It prints nothing: it only defines `meets`, which says whether `r` is a right answer to the call with `xs` and `cap`.
+
+### The contract in the docstring {#c1-post}
+
+CrossHair needs two things: a function, and what has to be true of its answer. It reads the second one inside the function. Here is lesson 23's wrong search, `last_heavy`. It has to give the first heavy package, and it keeps the last one:
+
+```{.python filename="bad.py"}
+from check import meets
+
+
+def last_heavy(xs: list[int], cap: int) -> int | None:
+    """
+    post: meets(xs, cap, __return__)
+    """
+    found = None
+    for i in range(len(xs)):
+        if xs[i] > cap:
+            found = i
+    return found
+```
+
+The text between the two `"""` is the function's **docstring**. It does nothing when the function runs. CrossHair reads one line in it:
+
+- `post:` starts a postcondition, what lesson 21 wrote with `ensures`: it must be true of each answer.
+- What follows is Python. Here it is the check `meets`, on the arguments of the call and on `__return__`, which is the answer.
+
+There can be several `post:` lines, one for each clause. A line `pre: cap >= 0` above them would be a precondition, [lesson 21's `requires`](l21_concept_dafny_conditions.qmd#c2-bound): CrossHair would then look only at calls that meet it. This file has no `pre:`, so every call counts. [Exercise 1 of the exercise page](l24_exercises_crosshair_search.qmd#exercise-1-basic) runs a file without a `pre:` line and then with one. The hints, `xs: list[int]` and `cap: int`, tell CrossHair which kind of values to try.
+
+Now the command, in the folder `python24`:
+
+```bash
+crosshair check --report_all --max_uninteresting_iterations 20 bad.py
+```
+
+`--report_all` asks for a line for each `post:`, also when no call breaks it ([Common errors](#common-errors) has the exceptions). The number after `--max_uninteresting_iterations` is the **limit** of the run, which section 2 explains. From here on, this page says "with limit 20" for this command.
+
+### Read the line {#c1-line}
+
+With limit 20, CrossHair prints one line about `bad.py`:
+
+~~~{.text .crosshair args="--report_all --max_uninteresting_iterations 20"}
+bad.py:6: error: false when calling last_heavy([401, 401, 401], 400) (which returns 2)
+~~~
+
+On your machine the line begins with the whole path of the file; this page leaves the folder out. Read it in four parts:
+
+- `bad.py:6` is the file and the line of the `post:`, so it says which clause.
+- `error: false` says that this clause is `False`.
+- `when calling last_heavy([401, 401, 401], 400)` is the call.
+- `(which returns 2)` is the answer to that call.
+
+There are three packages of 401 and the cap is 400, so all three are heavy. The first heavy package is at position 0, and the search says 2.
+
+Nobody chose 401 or 400. CrossHair runs the function on unknown values, and [for each path it asks the solver](l20_concept_first_occurrence.qmd#c3-question) for values that meet the conditions of the path and break the clause. These are the values that the solver gave. The call need not be the shortest one: `[401, 401]` with cap 400 breaks the clause too. And if the text of the function changes, the tool may give another call.
+
+### Replay it {#c1-replay}
+
+You need not believe the tool. It gave you a call, so make that call in Python: that is to **replay** it. For comparison, write the right search too, with the same contract:
+
+```{.python filename="good.py"}
+from check import meets
+
+
+def first_heavy(xs: list[int], cap: int) -> int | None:
+    """
+    post: meets(xs, cap, __return__)
+    """
+    for i in range(len(xs)):
+        if xs[i] > cap:
+            return i
+    return None
+```
+
+Then ask each search for its answer, and ask `meets` about that answer. The line that begins with `xs, cap =` gives two names to two values:
+
+```{.python filename="replay.py"}
+from check import meets
+from good import first_heavy
+from bad import last_heavy
+
+xs, cap = [401, 401, 401], 400
+print(last_heavy(xs, cap), meets(xs, cap, last_heavy(xs, cap)))
+print(first_heavy(xs, cap), meets(xs, cap, first_heavy(xs, cap)))
+```
+
+~~~text
+2 False
+0 True
+~~~
+
+- `last_heavy` answers 2, and the contract says `False`.
+- `first_heavy` answers 0, and the contract says `True`.
+
+So the call is a counterexample, and you have seen it without CrossHair. Notice which number is which. The 2 in the tool's line is the wrong answer. The right one, 0, is not in that line: it comes from the contract.
+
+## 2. Where a run stops
+
+### The same file, a lower limit {#c2-tries}
+
+Run CrossHair on `bad.py` again, with `--report_all` and no number. The limit is then 5, and the line is another: `bad.py:6: info: Not confirmed.` Without `--report_all`, CrossHair prints nothing at all. That was your run, at the start of this page: a silent run, on a wrong search.
+
+What did CrossHair do before it stopped? Each time that it calls the function is a **try**. This file has the same function, which now also prints its answer, so each try leaves a line. With limit 5:
+
+```{.python filename="tries.py"}
+from check import meets
+
+
+def last_heavy(xs: list[int], cap: int) -> int | None:
+    """
+    post: meets(xs, cap, __return__)
+    """
+    found = None
+    for i in range(len(xs)):
+        if xs[i] > cap:
+            found = i
+    print("answer:", found)
+    return found
+```
+
+~~~{.text .crosshair args="--report_all"}
+answer: None
+answer: None
+answer: None
+answer: None
+answer: None
+answer: None
+answer: 0
+tries.py:6: info: Not confirmed.
+~~~
+
+There were seven tries: six answers `None`, and one 0. An answer `None` means that no package was heavy. The answer 0 means that the last heavy package was at position 0, so it was the only one. No try had two heavy packages, and with fewer than two, the first and the last are the same. The mistake had no occasion to show.
+
+Why seven tries, when the limit is 5? The limit counts tries in a row "without making significant progress in exploring the codebase", in the words of the tool's help. CrossHair stops when there are more than 5 of them:
+
+- the first try was progress;
+- the next six were not, and six is more than 5.
+
+This is the tool's own count, and not a count of new answers: the try that answered 0 is one of the six. With limit 20 the tries go on. The last answer that this file then prints is 2, and it is the answer of the counterexample.
+
+Here are the wrong search and the right one, with four limits:
+
+| File | Limit 5 | Limit 10 | Limit 20 | Limit 100 |
+|---|---|---|---|---|
+| `bad.py` | not confirmed | not confirmed | counterexample | counterexample |
+| `good.py` | not confirmed | not confirmed | not confirmed | not confirmed |
+
+With limit 100, `good.py` takes about five seconds here. Read the first column of results: the wrong search and the right one get the same words.
+
+::: {.callout-important title="Not confirmed is not the same as correct"}
+Each run is **bounded**: it stops at its limit. `Not confirmed.` says that the run found no counterexample and did not finish every path. It is **inconclusive**: a right function and a wrong one can both get it. So say the limit beside the result.
+:::
+
+Now you can answer the question at the start. The search, the contract and the version were the same, and the limit was not: your colleague ran with limit 20, and you with 5. Your report should have said "`bad.py`, CrossHair 0.0.118, limit 5: not confirmed".
+
+With `--report_all`, that run shows those last two words. Without the option, the same run is silent.
+
+### When the paths come to an end {#c2-confirmed}
+
+Can a run finish every path? For some functions, yes. This is the same task for two packages, `a` and `b`, with no list and no loop:
+
+```{.python filename="two.py"}
+from check import meets
+
+
+def heavy_of_two(a: int, b: int, cap: int) -> int | None:
+    """
+    post: meets([a, b], cap, __return__)
+    """
+    if a > cap:
+        return 0
+    if b > cap:
+        return 1
+    return None
+```
+
+There are three paths:
+
+- `a` is heavy: the answer is 0;
+- `a` is not heavy and `b` is: the answer is 1;
+- neither is heavy: the answer is `None`.
+
+The contract `meets` wants a list, so `meets([a, b], cap, __return__)` puts the two packages in one. With limit 20:
+
+~~~{.text .crosshair args="--report_all --max_uninteresting_iterations 20"}
+two.py:6: info: Confirmed over all paths.
+~~~
+
+**Confirmed** says that CrossHair finished every path, and that no call breaks this clause. There is no `pre:`, so it speaks of every three whole numbers, and not only of the ones that were tried: a path stands for all the values that meet its conditions.
+
+Two warnings. First, it is the tool's word: CrossHair gives you no proof that you, or Lean, could check. Second, it is about `heavy_of_two`, and not about `first_heavy`. That search takes a list of any length, and a longer list has more paths. There is no last path, so no limit gives `good.py` this line.
+
+## 3. An operation that CrossHair refuses
+
+### Not a counterexample {#c3-blocked}
+
+A line with `error:` can speak of the tool, and not of your function. Here is the right search again. This one also writes a note when it finds a heavy package:
+
+```{.python filename="noted.py"}
+from check import meets
+
+
+def noted_heavy(xs: list[int], cap: int) -> int | None:
+    """
+    post: meets(xs, cap, __return__)
+    """
+    for i in range(len(xs)):
+        if xs[i] > cap:
+            with open("notes.txt", "a") as notes:
+                notes.write(f"heavy at {i}\n")
+            return i
+    return None
+```
+
+`with open("notes.txt", "a") as notes:` opens a file, to add at its end, and `notes.write` adds a line with the position. The `f` before the quotation marks puts the value of `i` in the place of `{i}`, and `\n` ends the line. With limit 20, CrossHair prints one long line. It begins like this:
+
+`noted.py:10: error: SideEffectDetected: We've blocked a file writing operation`
+
+And it ends with `when calling noted_heavy([1], 0)`. Compare it with the line of section 1:
+
+- Line 10 of the file has the `open`. The `post:` is on line 6.
+- The word `false` is not there: no clause is said to be broken.
+- There is a call, and no answer.
+
+Why does CrossHair refuse? It runs your code, many times, with values of its own. If it let the code write to files, each try could change something on your machine. So it stops at such an operation, and names it. The call in the line is where it stopped. Replay it in Python: `noted_heavy([1], 0)` answers 0, which is right.
+
+This result is **blocked**. The run settles nothing about the search, for or against it.
+
+The line also offers an option, `--unblock`, which would let each try write. Do not use it. Take the operation out of the search instead:
+
+1. one function has the search, with the contract, and writes nothing;
+2. another function calls the first one, and writes the note.
+
+Then give the first one to CrossHair. Here it is the `first_heavy` of `good.py`, and you know its result with limit 20: not confirmed. You make such a repair in [Exercise 4 of the exercise page](l24_exercises_crosshair_search.qmd#exercise-4-intermediate).
+
+### An operation that hides {#c3-hidden}
+
+CrossHair named the operation that it refused. It does not name every operation that it cannot follow. This file has two functions that refuse one code, 48611:
+
+```{.python filename="sealed.py"}
+from hashlib import sha256
+
+
+def direct(code: int) -> bool:
+    """
+    post: __return__
+    """
+    return code != 48611
+
+
+def hashed(code: int) -> bool:
+    """
+    post: __return__
+    """
+    return sha256(str(code).encode()).hexdigest()[:12] != "b4f0e248251a"
+```
+
+`direct` compares the number. `hashed` compares the first 12 characters of its **hash**, a text that `sha256` computes from the number. Each one has `post: __return__`, which says "the answer is `True`". For 48611 that is false in both. See it for `hashed`, with one call:
+
+```bash
+python -c "from sealed import hashed; print(hashed(48611))"
+```
+
+It prints `False`. Now CrossHair, with limit 20:
+
+~~~{.text .crosshair args="--report_all --max_uninteresting_iterations 20"}
+sealed.py:6: error: false when calling direct(48611) (which returns False)
+sealed.py:13: info: Not confirmed.
+~~~
+
+- **For `direct`,** "is it 48611?" is a condition of a path, and the solver finds the number that meets it.
+- **For `hashed`,** the result is "not confirmed", and it is the same with limit 100. The solver has no conditions for what `sha256` does. So CrossHair gives it actual numbers, one at each try, and none of them was 48611.
+
+The second line is the one that you saw in section 2, and it does not say why the run found nothing. So before you raise the limit, look at what the function calls.
+
+### Four results {#c3-results}
+
+Read first what kind of line it is, and only then conclude:
+
+| The line has | The result | What it says | What you do next |
+|-----------------|--------------|-----------------------------|-----------------------------|
+| `error: false when calling` | **counterexample** | that call meets the `pre:` lines and breaks that clause | replay it, and see who is at fault, the function or the contract |
+| `Not confirmed.` | **not confirmed** | no counterexample in this run, which did not finish every path | say the limit, or raise it |
+| `Confirmed over all paths.` | **confirmed** | no call that meets the `pre:` lines breaks that clause | read the clause and the `pre:` lines again: do they say what you want? |
+| `error: SideEffectDetected` | **blocked** | the tool stopped at an operation | take the operation out of the function |
+
+You can meet two more:
+
+- **`error:` and a Python error,** such as `IndexError`: the function stops with that error on that call. Replay it, as you replay a counterexample.
+- **No line for a function,** with `--report_all`: CrossHair read no `post:` in it.
+
+## 4. Keep the evidence
+
+### A test that remembers {#c4-test}
+
+You found the mistake with a call that nobody had thought of. Do not lose it. A **regression test** keeps it as a line of Python. The call comes from the tool, and the answer from the contract:
+
+```{.python filename="test_heavy.py"}
+from good import first_heavy
+from bad import last_heavy
+
+
+def test_first(search):
+    assert search([401, 401, 401], 400) == 0
+    assert search([25, 5, 30], 20) == 0
+
+
+for search in [last_heavy, first_heavy]:
+    try:
+        test_first(search)
+        print(search.__name__, "passes")
+    except AssertionError:
+        print(search.__name__, "fails")
+```
+
+~~~text
+last_heavy fails
+first_heavy passes
+~~~
+
+`assert` stops with an `AssertionError` when what follows it is false. `test_first` asks a search about two calls:
+
+- the one that CrossHair printed, with the right answer, 0, and not the 2 of the tool's line;
+- lesson 23's order, `[25, 5, 30]` with cap 20, which a person chose. The answer is 0 again.
+
+The loop gives each search to the test. `try:` with `except AssertionError:` turns the stop into the word "fails", so that the loop goes on, and `search.__name__` is the name of the function. `last_heavy` fails, and `first_heavy` passes.
+
+::: {.callout-tip title="See it fail first"}
+Run a new test on the wrong function before you trust it. A test that passes there does not see the mistake.
+:::
+
+If somebody brings this mistake back one day, the test says so, with no CrossHair. But it looks at two calls only. A test that passes says nothing about the other ones.
+
+### A log that others can repeat {#c4-log}
+
+At the start of this page, two people had two results, and no way to see why. A **log of runs** avoids that. Each row says which file was run, with which limit, and what came out. A row with no limit cannot be repeated.
+
+This program has five runs of this lesson as a log, and repeats each one:
+
+```{.python filename="repeat.py"}
+import subprocess
+import sys
+
+LOG = [
+    ("bad.py", 5, "Not confirmed."),
+    ("bad.py", 20, "last_heavy([401, 401, 401], 400) (which returns 2)"),
+    ("good.py", 20, "Not confirmed."),
+    ("two.py", 20, "Confirmed over all paths."),
+    ("noted.py", 20, "SideEffectDetected"),
+]
+for name, limit, noted in LOG:
+    options = ["--report_all", "--max_uninteresting_iterations", str(limit)]
+    command = [sys.executable, "-m", "crosshair", "check", *options, name]
+    said = subprocess.run(command, capture_output=True, text=True).stdout
+    print(name, limit, "as noted" if noted in said else "NOT as noted")
+```
+
+~~~text
+bad.py 5 as noted
+bad.py 20 as noted
+good.py 20 as noted
+two.py 20 as noted
+noted.py 20 as noted
+~~~
+
+For each row, `subprocess.run` runs CrossHair again, as you do in the terminal: `command` has the words of the command, one by one, and `sys.executable` is the Python of your environment. The `*` in `*options` puts the words of `options` into that list, one by one. Then the program looks for the noted words in what CrossHair said. All five rows are as noted. The blocked run has its row too: it is a result.
+
+A log needs two things more:
+
+- **The version of CrossHair,** once for the whole log: here, 0.0.118.
+- **The files as they were.** A row speaks of that run, of that file. If the file changed later, the row speaks of another function.
+
+CrossHair can also stop after some seconds of computing, with `--per_condition_timeout 5`. How many tries fit in five seconds depends on the machine. So for a log, prefer the limit in tries.
+
+What do these rows establish? The second one gives a call that anybody can replay, and that settles it: `last_heavy` does not meet its contract. The third one, not confirmed, does not settle that `first_heavy` does. The fourth one, confirmed, speaks of every call, as CrossHair's word, for the clause of `two.py` and no other contract. The fifth one, blocked, settles nothing about `noted_heavy`.
+
+## Common errors {#common-errors}
+
+**"CrossHair printed nothing, so the contract holds."** With no options, CrossHair prints nothing for `bad.py`, which is wrong.
+
+*Why:* without `--report_all`, a run that is not confirmed is silent, and so is one that is confirmed. There is a second way to get no line. If a docstring says `ensures:`, a habit from Dafny, CrossHair reads no contract there. When another function of the file has a `post:`, the one with `ensures:` gets no line, even with that option. *Correction:* use the option, and count a line for each `post:`. If some are missing, look for the cause: a blocked call, a Python error or a `pre:` that no call meets can give one line for several `post:` lines.
+
+**A report that says "CrossHair found nothing".** It may be true, and it is of no use to the reader.
+
+*Why:* nobody can repeat that run, or weigh it. With which limit? On which file? *Correction:* say the file, the version, the limit and the result: "`good.py`, 0.0.118, limit 20: not confirmed".
+
+## A frequent question {#a-frequent-question}
+
+**CrossHair finds the call by itself. Why keep a test?** Because the tool may miss tomorrow what it found today. With limit 5 it misses this very mistake.
+
+The test makes the call that matters each time. It says which answer is right. And it runs where CrossHair is not installed.
+
+The reverse holds too: the test knows two calls, and CrossHair can find a third. So keep both. A proof, as in lessons 20 and 22, speaks of every list. For a search, neither the test nor CrossHair does.
+
+## Exercises
+
+- In the [lab](l24_lab_crosshair_search.md) you work on lesson 20's search, for a target `t`, and you hand in a log of runs that can be repeated, and a regression test. You read a failure, and you have four tasks: *a clause that can be broken* (Exercise 1), *keep the counterexample* (Exercise 2), *the log* (Exercise 3) and *what does the log establish?* (Exercise 4).
+- In the [exercises with solutions](l24_exercises_crosshair_search.qmd), answer on paper first, and then write the file in your `python24` and run it:
+    - *A contract for the tool* (Exercise 1), after section 3.
+    - *Read what it prints* (Exercise 2), after section 3.
+    - *From a call to a test* (Exercise 3), after section 4.
+    - *A function that writes a file* (Exercise 4), after section 3.
+    - *Does it follow?* (Exercise 5), after section 4.
+    - *Without a list* (Exercise 6), after section 4.
+
+## Summary
+
+| Concept | When | Call / formula |
+|---------------|--------------------------------------|--------------------------------------|
+| **Contract in a docstring** | to give a contract to CrossHair: a line `post:` for each clause, and a line `pre:` for what the caller has to ensure; it runs the function on unknown values and looks for a call that meets the `pre:` lines and breaks a `post:` | `post: meets(xs, cap, __return__)` |
+| **To replay** | a line with `error: false when calling` gives a call and its answer, a counterexample to the clause on that line of the file; make the call in Python, and ask the contract about the answer | `meets(xs, cap, last_heavy(xs, cap))` |
+| **Limit, bounded run** | each run stops at its limit; the same wrong function can pass a run with a low limit and be caught with a higher one, so say the limit beside the result | `--max_uninteresting_iterations 20` |
+| **Not confirmed** | the run found no counterexample and did not finish every path: it is inconclusive, and a right function and a wrong one can both get it | `Not confirmed.` |
+| **Confirmed** | CrossHair finished every path, and no call that meets the `pre:` lines breaks that clause; a function with no loop can get it, and a search through a list of any length has no last path | `Confirmed over all paths.` |
+| **Blocked** | CrossHair refused an operation, such as writing to a file: the line shows no broken clause, and settles nothing about the function; take the operation out of the search, and run again | `error: SideEffectDetected` |
+| **Regression test** | to keep a counterexample, with the answer that the contract asks for: it fails on the wrong function, passes on the repaired one, and needs no CrossHair | `assert search([401, 401, 401], 400) == 0` |
+| **Log of runs** | so that somebody else can repeat each run: the file, the version of the tool, the limit and the result; a row speaks of that run, of that file | `good.py`, 0.0.118, limit 20: not confirmed |
+
+## Key points
+
+- CrossHair reads the contract of a function in its docstring: `post:` before each clause, with `__return__` for the answer, and `pre:` for what the caller has to ensure. Among the calls that meet the `pre:` lines, it looks for one that breaks a `post:`. A wrong answer that no clause refuses, it does not see.
+- `Not confirmed.` says that the run found no counterexample and did not finish every path. A right function and a wrong one can both get it, so say the limit of the run beside it.
+- An `error:` line is not always a counterexample. `SideEffectDetected` says that CrossHair refused an operation, such as writing to a file. The line shows no broken clause, and settles nothing about the function: take the operation out of it, and run again.
+- A regression test keeps a counterexample: the call that the tool printed, with the answer that the contract asks for. It fails on the wrong function and passes on the repaired one.
+- A log says of each run the file, the version, the limit and the result, so that somebody else can repeat it. It speaks of those runs: one replayed counterexample settles that a program does not meet that contract, and no row that says "not confirmed" settles that it does.
+
+## Where to go deeper
+
+This is optional: what the lab and the exercises need is on this page.
+
+- **What the tool cannot do:** [Limitations](https://crosshair.readthedocs.io/en/latest/limitations.html), in CrossHair's documentation.
+- **Other ways to write a contract:** [The Details: Contracts](https://crosshair.readthedocs.io/en/latest/contracts.html), in the same documentation.
