@@ -1,0 +1,7 @@
+{
+  "challenge_module": "Contract",
+  "solution_module": "Work",
+  "theorem_names": ["lend_in", "lend_only", "lend_ordered"],
+  "definition_names": ["lend"],
+  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
+}

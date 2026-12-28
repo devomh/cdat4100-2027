@@ -1,0 +1,5 @@
+Contract: contract-v1. Judge: lake comparator, Lean 4.37.1.
+Somebody else's loop: the two candidates in `saved`, 60 seconds each.
+Your loop has its own heading, under these rows: five new ones, from 1 (tries/1.lean).
+
+candidate | what changed | got in | judged in | result | the line, and what next

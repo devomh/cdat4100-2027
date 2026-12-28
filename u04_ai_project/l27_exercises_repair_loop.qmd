@@ -1,0 +1,385 @@
+---
+title: "Repair a Program in Five Candidates: exercises"
+unit: "IV"
+lesson: 27
+type: exercises
+tags: [repair, comparator, grind, timeout, log, project]
+difficulty: intermediate
+lean-project: l27_lab_repair_loop
+---
+
+# Repair a Program in Five Candidates: exercises
+
+> **Concept page:** [Repair a Program in Five Candidates](l27_concept_repair_loop.qmd). Read it first.
+
+Answer each exercise on paper first. Then run your Lean in your `Scratch.lean`, the file that you made in [section 2 of the concept page](l27_concept_repair_loop.qmd#c2-refused). Answer a part before you read the next. The proofs use the tactics of lessons 05 to 15, and `grind`.
+
+## Read the judge's answer
+
+#### Exercise 1 (Basic)
+
+A loop looks for the function `fee` of a parking lot, and its proofs. Comparator is run with `timeout 60`. Here are six candidates. For each one you see the first line that begins with `error:`, if there is one.
+
+~~~text
+(1)  error: Work.lean:9:4: omega could not prove the goal:
+(2)  error: Illegal axiom detected: 'sorryAx'
+(3)  error: Work.lean:14:2: (deterministic) timeout at ...
+(4)  no such line, and the code is 124
+(5)  error: Challenge and solution theorem statement do not match: 'fee_more'
+(6)  error: Illegal axiom detected: 'fee_fact'
+~~~
+
+**(a)** Name each result.
+
+**(b)** Which ones say that the function is wrong?
+
+**(c)** A friend writes "refused" for (3), since the line names a line of `Work.lean`. What do you say?
+
+::: {.solucion}
+**Answer:** (a) (1) refused; (2) placeholder; (3) timeout; (4) timeout; (5) changed statement; (6) forbidden axiom. (b) None. (c) No: it is a timeout. Lean stopped at its limit of work, and found no fault in that step.
+
+**(a)** The six results are in [section 2 of the concept page](l27_concept_repair_loop.qmd#c2-results).
+
+| | Result | What happened |
+|---|------|---------------|
+| (1) | refused | Lean did not accept a step while it built `Work.lean` |
+| (2) | placeholder | a `sorry` stands in the place of a proof |
+| (3) | timeout | Lean stopped at its own limit of work |
+| (4) | timeout | the command `timeout` stopped the run at 60 seconds |
+| (5) | changed statement | `fee_more` is not the theorem of the contract |
+| (6) | forbidden axiom | the file states `fee_fact` with no proof, and a theorem uses it |
+
+**(b)** Each line speaks of the file: a step, a statement, an axiom or a limit. The same six results can come from six files with the right `fee`. But (1) and (5) are reasons to look for values first. In (1), the goal may be false. In (5), perhaps the statement was changed because the function did not meet it.
+
+**(c)** The line gives the place where Lean was when it stopped. It does not say that the step is wrong, or that the statement is false. Another step may prove the same statement. A larger number after `timeout` changes nothing here: that command did not stop the run. Lean did, at a limit that it counts in steps of work and not in seconds.
+
+**A mistake to look for:** in (b), "(1): not proved, so it is false". Either `omega` did not have what it needs, or the goal is false. The line does not say which.
+:::
+
+#### Exercise 2 (Intermediate)
+
+A van has 6 seats. The sentence: "`vans n` is how many vans take `n` people: all of them have a seat, and one van less would not be enough." For nobody, no van. The contract has two clauses, for every `n`:
+
+- `enough`: `n ≤ 6 * vans n`;
+- `close`: `6 * vans n < n + 6`.
+
+Here are three candidates, A, B and C, each with the proof that stopped. Lean's three messages come after them, in the same order.
+
+```{.lean .fails}
+def vansA (n : Nat) : Nat := n / 6 + 1
+
+theorem closeA (n : Nat) : 6 * vansA n < n + 6 := by
+  grind [vansA]
+
+def vansB (n : Nat) : Nat := (n + 5) / 6
+
+theorem enoughB (n : Nat) : n ≤ 6 * vansB n := by
+  simp [vansB]
+
+def vansC (n : Nat) : Nat := n / 6
+
+theorem enoughC (n : Nat) : n ≤ 6 * vansC n := by
+  simp [vansC]
+```
+
+~~~text
+`grind` has failed, use `+verbose` to obtain diagnostic information
+unsolved goals
+n : Nat
+⊢ n ≤ 6 * ((n + 5) / 6)
+unsolved goals
+n : Nat
+⊢ n ≤ 6 * (n / 6)
+~~~
+
+**(a)** From the messages alone, can you tell which functions are wrong?
+
+**(b)** Compute each function at 0, 1, 6 and 7. For each function, give a value that breaks a clause, or say that you find none.
+
+**(c)** What has to change in each candidate, the function or the proof? Write it as in the last column of the log.
+
+**(d)** For each function that you keep, prove the two clauses. `omega` knows division by a plain number.
+
+::: {.solucion}
+**Answer:** (a) No. (b) A: 6 breaks `close`. B: none. C: 1 breaks `enough`. (c) A: the function. B: the proof. C: the function. (d) Only `vansB` stays, and its two proofs are below.
+
+**(a)** The message of A shows no goal. The goals of B and C have the same form, and only one of them is true for every `n`. The message says that the proof stopped. It does not say why.
+
+**(b)**
+
+```lean
+#eval [0, 1, 6, 7].map vansA
+#eval [0, 1, 6, 7].map vansB
+#eval [0, 1, 6, 7].map vansC
+```
+
+~~~text
+[1, 1, 2, 2]
+[0, 1, 1, 2]
+[0, 0, 1, 1]
+~~~
+
+- A gives two vans for 6 people. The clause `close` asks for $12 < 12$, which is false. So 6 breaks `close`. The value 0 breaks it too: one van for nobody, and $6 < 6$ is false.
+- B gives 0, 1, 1 and 2. None of the four values breaks a clause.
+- C gives no van for 1 person. The clause `enough` asks for $1 \le 0$, which is false. So 1 breaks `enough`.
+
+**(c)** The contract is frozen, so a function that breaks a clause has to change.
+
+| Candidate | The line, and what next |
+|---|---------------|
+| A | `grind` has failed; at 6 it gives 2, and one is enough: the function |
+| B | unsolved goals; no value breaks a clause: keep the function. `simp` unfolds it and stops: go on with `omega` |
+| C | unsolved goals; at 1 it gives 0: the function |
+
+**(d)**
+
+```lean
+theorem enough (n : Nat) : n ≤ 6 * vansB n := by
+  simp only [vansB]
+  omega
+
+theorem close (n : Nat) : 6 * vansB n < n + 6 := by
+  simp only [vansB]
+  omega
+```
+
+In each proof, `simp only [vansB]` puts `(n + 5) / 6` in the place of `vansB n`. The goal then has only whole numbers, a sum, a product by 6 and a division by 6, and `omega` closes it. Now the two clauses hold for every `n`, and not only for four values.
+
+**A mistake to look for:** to throw B away because it was refused. It is the right function. Only its proof was not finished.
+:::
+
+[Exercise 1 of the lab](l27_lab_repair_loop.md#exercise-1-two-saved-candidates) asks the same question about two saved candidates.
+
+## A line of grind
+
+#### Exercise 3 (Intermediate)
+
+`total` is the sum of a list, from [lesson 03](../u01_programs_proofs/l03_concept_lists_options.qmd#c1-total). `rev` turns a list around, like the `rev` of [Exercise 7 of L14](../u02_correctness_state/l14_exercises_permutation_proof.qmd#exercise-7-advanced). Here it puts `x` at the end with `++`.
+
+```lean
+def total : List Nat → Nat
+  | [] => 0
+  | x :: xs => x + total xs
+
+def rev : List Nat → List Nat
+  | [] => []
+  | x :: xs => rev xs ++ [x]
+```
+
+The statement `total_rev` says that `total (rev xs) = total xs`, for every list `xs`. You prove it by induction on `xs`:
+
+- The tactic `rfl` closes the case of the empty list.
+- In the recursive case, `grind [rev, total]` fails.
+
+**(a)** Is the statement false, or is a fact missing? Decide with values, and say how.
+
+**(b)** Write by hand the goal of the recursive case, with `rev` and `total` unfolded. If the statement is false, give the value that shows it. If not, state as a lemma what the case needs, and prove it by induction, each case with one `grind`.
+
+**(c)** If you have a lemma, close the case with it. Then explain the step in words, without the word "grind".
+
+**(d)** A friend writes `grind [rev]` for the empty list, and explains: "it uses `rev`". Is that an explanation?
+
+::: {.solucion}
+**Answer:** (a) A fact is missing, as far as the values say.
+
+For (b), the goal is `total (rev xs ++ [x]) = x + total xs`. The lemma is `total_append`: the sum of two lists joined is the sum of the first and the sum of the second.
+
+For (c), `grind [rev, total, total_append]` closes the case.
+
+For (d), no. The friend names a fact, and does not say why the fact gives the goal.
+
+**(a)** Compute both sides for some lists, and compare. Here are `[5, 0, 8]` and `[]`, the two sides of each one together:
+
+```lean
+#eval [total (rev [5, 0, 8]), total [5, 0, 8], total (rev []), total []]
+```
+
+~~~text
+[13, 13, 0, 0]
+~~~
+
+The two sums are 13 for the first list, and 0 for the second. There is a reason to expect it for other lists too: `rev xs` has the same numbers in another order. So look for a missing fact. The values do not prove the statement. The proof of (c) does.
+
+**(b)** Lean shows the same goal if `simp only [rev, total]` does the unfolding:
+
+```{.lean .fails}
+theorem goal_shown (xs : List Nat) : total (rev xs) = total xs := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih => simp only [rev, total]
+```
+
+~~~text
+unsolved goals
+case cons
+x : Nat
+xs : List Nat
+ih : total (rev xs) = total xs
+⊢ total (rev xs ++ [x]) = x + total xs
+~~~
+
+The hypothesis `ih` speaks of `total (rev xs)`. The goal has the sum of `rev xs` joined with `[x]`. The definition of `total` does not take that sum apart, since the list does not show its first element. So the case needs a fact about the sum of two lists joined. Here are the lemma, and the statement with it:
+
+```lean
+theorem total_append (xs ys : List Nat) :
+    total (xs ++ ys) = total xs + total ys := by
+  induction xs with
+  | nil => grind [total]
+  | cons x xs ih => grind [total]
+
+theorem total_rev (xs : List Nat) : total (rev xs) = total xs := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih => grind [rev, total, total_append]
+```
+
+The two cases of the lemma, in words. The empty list joined with `ys` is `ys`, and its own sum is 0. For `x :: xs`, both sides have `x` in front, and the induction hypothesis gives the sum of the rest.
+
+A lemma with `[x]` in the place of `ys` is enough too.
+
+**(c)** "Turned around, `x :: xs` is `rev xs` with `x` at the end. By `total_append`, the sum of the two parts is `total (rev xs)` and `x`. The first is `total xs`, by the induction hypothesis. So the sum is `total xs + x`, which is `x + total xs`."
+
+The explanation says which case it is, which facts it uses, and why they give the goal ([section 3 of the concept page](l27_concept_repair_loop.qmd#c3-explain)).
+
+**(d)** The friend's line closes the case. An explanation of it: "The empty list turned around is the empty list, so the two sums are the same."
+
+**A mistake to look for:** in (a), "`grind` failed, so the statement is false", with no value that shows it.
+:::
+
+## Costs and logs
+
+#### Exercise 4 (Intermediate)
+
+This is the log of Ana's loop. It is invented. The limit is 60 seconds for each candidate.
+
+| Candidate | Got in | Judged in | Result |
+|---|---|---|---|
+| 1 | 12 min | 7 s | refused |
+| 2 | 5 min | 60 s | timeout, code 124 |
+| 3 | 9 min | 8 s | refused |
+| 4 | 4 min | 9 s | accepted |
+
+**(a)** Compute the discovery cost and the checking cost.
+
+**(b)** Three classmates check her file, on machines like hers. What do they pay together, and which cost is it?
+
+**(c)** Suppose that the limit was 10 seconds from the start, and all the rest is the same. What would the discovery cost be? What is the risk of that limit?
+
+**(d)** Ana says: "This proof costs 9 seconds." Bruno says: "Half an hour." What do you write?
+
+::: {.solucion}
+**Answer:** (a) Discovery: 31 min 15 s. Checking: 9 s. (b) 27 s, the checking cost, three times. (c) 30 min 25 s. The risk is to leave out a right file. (d) Both numbers, each with its name.
+
+**(a)** The discovery cost has two parts. The first is the time to get every candidate, the accepted one too:
+
+$$
+12 + 5 + 9 + 4 = 30 \text{ minutes}
+$$
+
+The second is the time to judge the candidates that failed:
+
+$$
+7 + 60 + 8 = 75 \text{ seconds}
+$$
+
+Together, 30 min and 75 s are 31 min 15 s. The checking cost is the time that the judge took with the accepted candidate: 9 s.
+
+**(b)** Each classmate pays 9 seconds, and $3 \cdot 9 = 27$. They pay nothing of the discovery: Ana paid it, once.
+
+**(c)** Only candidate 2 changes: it is stopped at 10 seconds and not at 60. The judge's part is $7 + 10 + 8 = 25$ seconds, so the discovery cost is 30 min 25 s. But the accepted candidate took 9 seconds. On a slower machine it may need more than 10. Then its result is a timeout, and a right file is left out.
+
+**(d)** "Found in 31 min 15 s, by one loop of four candidates; checked in 9 s, on my machine." Ana speaks of the checking cost, and Bruno, more or less, of the discovery cost.
+
+**A mistake to look for:** to leave out the 5 minutes and the 60 seconds of candidate 2, "since it gave no answer". They were paid.
+:::
+
+#### Exercise 5 (Intermediate)
+
+Luis runs a loop for the `fee` of Exercise 1. He fixed 5 candidates, and 60 seconds for each one. Here are five notes from his log.
+
+1. "Candidate 2: timeout at 60 s. So the clause `fee_more` is false."
+2. "After candidate 4, limit 120 s: the contract alone takes 50 s on this machine. Candidate 2 judged again: refused."
+3. "None of the five was accepted. I asked for two more, and the seventh was. Summary: 'solved within the limit of 5'."
+4. "`grind [fee]` closes `fee_more`, I do not know why."
+5. "`git diff contract-v1` prints two lines of `fee_more`, one with `-` and one with `+`. Comparator accepts, so it does not matter."
+
+**(a)** Is each note fine? If it is not, what is wrong, and what should it say?
+
+**(b)** Which notes make you doubt that the accepted function meets the frozen contract?
+
+::: {.solucion}
+**Answer:** (a) Note 2 is fine. Notes 1, 3, 4 and 5 are not. (b) Only note 5.
+
+**(a)**
+
+- **Note 1: not fine.** A run that was stopped says nothing for or against the clause. It should say: "timeout, no answer".
+- **Note 2: fine.** The log has the change of the limit, and its reason. The same file, judged again, keeps its number and has a second row.
+- **Note 3: the summary is false.** To go on after the fifth is fine, if the log says so. It should say: "none accepted within 5; two more, asked for after the limit; the seventh accepted".
+- **Note 4: not finished.** Lean checked the proof. But the course's rule is not met: Luis has to explain the step, or write it in steps ([section 3 of the concept page](l27_concept_repair_loop.qmd#c3-explain)).
+- **Note 5: not fine.** The two lines say that the contract's `fee_more` is not the one of the tag. So comparator judged the file against another contract ([section 4 of lesson 26](l26_concept_contract_attack.qmd#c4-changed)). Put the frozen contract back, and judge the file again. The note should say so, with the new result.
+
+**(b)** In note 5, the accepted function met the changed contract. It may break the frozen one. The other four notes are about the log and the explanation: what they get wrong does not change what comparator accepted.
+
+**A mistake to look for:** in note 3, "then the seventh does not count". Comparator accepted it. Only the summary is false.
+:::
+
+## A loop without Lean
+
+#### Exercise 6 (Advanced)
+
+A school needs a timetable for its exams. The terms:
+
+1. each exam has a day and an hour;
+2. no student has two exams at the same hour.
+
+A company looks for the timetable with a program.
+
+**(a)** What do you write down before the first draft? Give the four things of [section 1 of the concept page](l27_concept_repair_loop.qmd#c1-limits), for the school.
+
+**(b)** Three drafts come. In the first, two students have two exams at the same hour. In the second, the program was still running when its time was over. The third comes with these words: "It meets the terms: no student has two exams at the same hour, but for the evening." Name each result in this lesson's words, and say what you send back.
+
+**(c)** After the third draft the company writes: "This shows that no timetable exists." Does it follow? What does the log support?
+
+**(d)** Suppose that a later draft is accepted. The company's search took three weeks in all. A teacher of the school needs an hour to judge a draft. Name the two costs, what is in each one, and who pays it.
+
+::: {.solucion}
+**Answer:** (a) The terms, the judge, the number of drafts, and the time for each one. (b) Refused, timeout, changed statement. (c) No. The log supports this: three drafts, none accepted, one without an answer. (d) Discovery: the three weeks, paid by the company, and an hour for each draft that was judged and failed, paid by the school. Checking: an hour for the accepted draft, paid by whoever checks it, each time.
+
+**(a)**
+
+- **The contract:** the two terms, with their date. The company cannot change them alone.
+- **The judge:** a teacher of the school, and not the company.
+- **The number of candidates:** for example, five drafts.
+- **The time for each one:** for example, the program may run for one night.
+
+**(b)**
+
+| Draft | Result | What you send back |
+|---|------|---------------|
+| first | refused | the names of the two students, and the hour of each clash |
+| second | timeout | more nights, or another search; the log says which |
+| third | changed statement | the second term as it was, with no "but" |
+
+The first draft has to change, and the values say so: a name and an hour break term 2. The word "refused" does not say it alone.
+
+**(c)** Three drafts are not all the timetables, and the second run gave no answer. A proof that no timetable exists is other work. For example, find a student with more exams than there are hours in all the days of exams. Then two of that student's exams are at the same hour in every timetable.
+
+**(d)** The discovery is paid once. In the lesson's loop one person pays it, whoever runs the loop. Here the company and the school run it together, so each one pays a part. The checking is paid again by each person who checks the accepted draft: another teacher needs an hour, and not three weeks.
+
+**A mistake to look for:** to write down the second draft as "the program found that it is impossible".
+:::
+
+## Special cases and common errors
+
+::: {.error-comun}
+**Incorrect:** "`grind` failed, so the statement is false", or "so the function is wrong".
+
+The message is the same in different cases. In Exercise 2 it came for candidate A, and that function was wrong. In Exercise 3 it came for a true statement, and a fact was missing.
+
+**Correct:** look for values first. If none breaks the statement, look in the goal for the fact that is missing, and put it in the brackets. If the brackets have it already, put it at hand with `have`, with the values that you know filled in.
+:::
+
+Two special cases of the log:
+
+- **The first candidate is accepted at its first run.** The log has one row. No candidate failed, so the discovery cost is the time to get that one.
+- **No candidate is accepted.** There is a discovery cost, and there is no checking cost: no file was accepted, so there is nothing to check again.

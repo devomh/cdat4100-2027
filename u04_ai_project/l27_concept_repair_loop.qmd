@@ -1,0 +1,512 @@
+---
+title: "Repair a Program in Five Candidates: A Loop with Limits, Its Log and Its Costs"
+unit: "IV"
+lesson: 27
+type: concept
+tags: [Lean, repair loop, candidate, comparator, timeout, log, discovery cost, checking cost, grind, assistant]
+difficulty: intermediate
+duration: "50 mins"
+lean-project: l27_lab_repair_loop
+---
+
+## Learning objectives
+
+By the end of this lesson you will be able to:
+
+- **Run** a repair loop: (a) fix the contract, the limits and the judge before the first candidate; (b) judge a candidate and write its row in the log. *(Apply)*
+- **Find** why a candidate was not accepted: (a) name the result from the judge's answer; (b) tell a timeout from a refused candidate; (c) decide with values whether the function or the proof has to change. *(Analyze)*
+- **Tell** two costs apart in a log: (a) compute the discovery cost and the checking cost; (b) say who pays each one. *(Analyze)*
+- **Judge** a step that `grind` closes: (a) give it the facts that it needs; (b) explain the step in words, or write it in steps. *(Evaluate)*
+- **Judge** a finished loop: (a) say what its log supports, and what it does not; (b) keep a record with which somebody else can judge it, the assistant's part included. *(Evaluate)*
+
+> **Where this sits:** in [lesson 26](l26_concept_contract_attack.qmd) you attacked a contract, repaired it and froze it. In this lesson the contract stays as it is, and the function and its proofs change, one candidate after another. In lesson 28 the accepted file is built again in a new clone, and audited.
+
+> **Practice:** [The lab: a function for the books on loan, repaired in a loop](l27_lab_repair_loop.md) · [Exercises with solutions](l27_exercises_repair_loop.qmd)
+
+> **Before, during and after the class.** Before the class, run `git pull` in your clone of the course. The class goes through sections 1 and 2, the first two parts of section 3 (up to *Can you explain the step?*), the first two parts of section 4 (up to *What did the proof cost?*), and then the lab up to its Exercise 1. The rest is for later: *What it does not do for you* in section 3, *The record of a loop with an assistant* and *Your project's loop* in section 4, the common errors, the frequent question and the exercise page, and the lab's Exercises 2 to 4, before lesson 28.
+
+## Why this matters {#why-this-matters}
+
+**An assistant repairs a function for you, and proves it. "Done," it writes, "after a few tries." Comparator accepts the file in some seconds. A friend asks four questions. How many tries? What was wrong with each one? One of them never gave an answer: was it wrong too? And what did this proof cost: the seconds of the last run, or the afternoon? Before you read on: which of the four can you answer with the accepted file alone?**
+
+None. The file lets you measure one more check, and no more. An accepted file says nothing of the way to it. That is what a log is for.
+
+Lesson 26 froze your project's contract. Now somebody, perhaps an AI assistant, writes the function and its proofs. Comparator judges. Three things are left for you: to decide how many candidates to ask for, to say what each failure means, and to explain what was accepted.
+
+## 1. A loop with limits
+
+### A frozen contract, and a broken function {#c1-contract}
+
+Here is the store's contract, as [lesson 26](l26_concept_contract_attack.qmd#c4-freeze) left it after the repair. It is frozen with the tag `contract-v1`:
+
+```{.lean .norun}
+/-- What a customer pays for an order of `n` dollars. An order of 50 dollars
+or more has 10 dollars off, and a smaller one has nothing off. -/
+def toPay (n : Nat) : Nat := sorry
+
+theorem pay_big (n : Nat) (h : 50 ≤ n) : toPay n = n - 10 := sorry
+
+theorem pay_small (n : Nat) (h : n < 50) : toPay n = n := sorry
+```
+
+The store already runs a function, `if 50 < n then n - 10 else n`. Take an order of 50. By the sentence, it costs 40. The store's function asks for 50, because 50 is not greater than 50.
+
+So the function is broken, and it has to be repaired. In a repair the function changes, and the contract does not.
+
+### Fix the limits first {#c1-limits}
+
+You ask for a new file, and it is turned away. You ask again. When do you stop? Without a limit, "not yet" has no last day.
+
+A **candidate** is here a whole `Work.lean`: a function with its proofs. A **repair loop** judges one candidate after another against a frozen contract: ask for one, judge it, write what happened, ask again. Before the first candidate, write down four things:
+
+1. **The contract:** its tag, `contract-v1`.
+2. **The judge:** `lake comparator`, and not the assistant.
+3. **The number of candidates:** five.
+4. **The time for each one:** 60 seconds.
+
+```{mermaid}
+%%| label: fig-loop
+%%| fig-cap: "The repair loop. It ends in one of two boxes: a candidate was accepted, or none is left."
+%%| fig-alt: "A flow chart, from top to bottom. The box fix the contract, the limits and the judge leads to ask for a candidate, then to judge it, with the time limit, then to write its row in the log, and then to the question accepted? The answer yes leads to the box explain it, and compare the contract with its tag. The answer no leads to the question candidates left? Its yes leads to the box say what failed: the line, and values, and from there an arrow goes back to ask for a candidate. Its no leads to the box stop, and write what you know."
+flowchart TD
+  F["fix the contract, the limits and the judge"]
+  K["ask for a candidate"]
+  J["judge it, with the time limit"]
+  W["write its row in the log"]
+  A{"accepted?"}
+  E["explain it, and compare the contract with its tag"]
+  M{"candidates left?"}
+  S["say what failed: the line, and values"]
+  N["stop, and write what you know"]
+  F --> K
+  K --> J
+  J --> W
+  W --> A
+  A -->|"yes"| E
+  A -->|"no"| M
+  M -->|"no"| N
+  M -->|"yes"| S
+  S --> K
+```
+
+The row in the log comes before the question "accepted?", so every candidate that was judged has its row, the failed ones too.
+
+You know the two ideas that make this loop safe from [lesson 22](../u03_automated_verification/l22_concept_loop_invariant.qmd). Its [measure](../u03_automated_verification/l22_concept_loop_invariant.qmd#c4-measure) is the number of candidates that are left. It goes down at each turn, so the loop ends. Its [invariant](../u03_automated_verification/l22_concept_loop_invariant.qmd#c2-three) has two parts: the contract is the frozen one, and each judged candidate has its row.
+
+The number five is not special. That it was written before the first candidate is. If you choose the number while you look at the failures, there is always room for one more.
+
+And after five, with none accepted? Then stop and think. Is there a right function that meets the contract, which is the second test of [lesson 26](l26_concept_contract_attack.qmd#c3-met)? Is a lemma missing?
+
+### What you send {#c1-ask}
+
+The first question carries the contract and the broken file:
+
+```text
+Here are Contract.lean, comparator.json and Work.lean, for Lean 4.37.1 with
+no library. Work.lean is broken. Send back a whole Work.lean that lake
+comparator accepts: the function, and a proof of each theorem that
+comparator.json names. Do not change a statement. Use no sorry, no new axiom
+and no set_option. Say what you changed.
+```
+
+After a failure, "it does not work" helps nobody. Send the line and the values:
+
+```text
+Candidate 1 was refused. The line: <the first line that begins with error,
+and the goal under it>. For n = 50 the function gives 50, and the clause
+pay_big asks for 40. Send a whole Work.lean again.
+```
+
+The line says where Lean stopped. The values say what is wrong with the function, if something is.
+
+::: {.callout-important}
+What you send leaves your machine. Send only what you may share.
+:::
+
+### One turn in the terminal {#c1-turn}
+
+A **turn** of the loop is one candidate, judged and logged. The same five commands serve for every candidate, whoever wrote it:
+
+```text
+$ cp tries/1.lean Work.lean
+$ lake clean
+$ lake build Contract
+$ time timeout 60 lake comparator
+$ echo $?
+```
+
+1. The candidate was saved in the folder `tries`, as `1.lean`. The first command makes it the project's `Work.lean`.
+2. `lake clean` takes away what the last build left, so each candidate starts from the same place.
+3. `lake build Contract` builds your own file only.
+4. `timeout 60` stops comparator after 60 seconds, and `time` prints how long it took. Read the line `real`.
+5. `echo $?` prints the code with which the fourth command ended, as in [lesson 11](../u02_correctness_state/l11_concept_bounds_erasure.qmd#c3-nobody).
+
+There are three codes to know here: 0, accepted; 1, not accepted; 124, stopped at 60 seconds. With a 1, go up to the first line that begins with `error:`.
+
+The candidate is a stranger's file. So keep the order of [lesson 26](l26_concept_contract_attack.qmd#c4-review): comparator builds it, in its sandbox; then you read it; and only then you run its function yourself.
+
+## 2. What the judge answers
+
+Five candidates follow. No assistant was asked for them: they were written for this page, one for each of five results. All five are judged against the contract of section 1.
+
+### Candidate 1: refused {#c2-refused}
+
+Make a file `Scratch.lean` in the lab's folder, `l27_lab_repair_loop`, in `u04_ai_project`. It needs no `import` line. Copy this block into it, and run it with `lake lean Scratch.lean`. The function is the store's, called `late` here, and under it is the candidate's proof for the first clause:
+
+```{.lean .fails}
+def late (n : Nat) : Nat := if 50 < n then n - 10 else n
+
+theorem late_big (n : Nat) (h : 50 ≤ n) : late n = n - 10 := by
+  by_cases h2 : 50 < n
+  · simp [late, h2]
+  · simp [late, h2]
+```
+
+~~~text
+unsolved goals
+case neg
+n : Nat
+h : 50 ≤ n
+h2 : ¬50 < n
+⊢ n = n - 10
+~~~
+
+In the project, comparator's first `error:` line names a line of `Work.lean` and ends with "unsolved goals". The code is 1. The result is **refused**: Lean stopped at a step, while it built the file.
+
+Is the proof bad, or the function? Read the goal. `h` says that $n$ is 50 or more, and `h2` says that it is not more than 50. Together they leave only 50, and then the goal says that 50 is 40. No proof can close that.
+
+So 50 breaks `pay_big`. The contract is frozen, and the function has to change. The message shows where a proof stops. Values say whose fault it is.
+
+### Candidate 2: another statement {#c2-changed}
+
+The second candidate has the same function. This time the file builds, with no error and no warning. Then comparator says:
+
+~~~text
+error: Challenge and solution theorem statement do not match: 'pay_big'
+~~~
+
+In the candidate's own copy of `pay_big`, the hypothesis is `50 < n` in the place of `50 ≤ n`. That statement is true of the store's function, and its proof is good. It is not the statement that you froze.
+
+The result is **changed statement**. The contract was weakened in the candidate only, so comparator sees it. If somebody weakens it in both files, comparator does not see it, and `git diff` against the tag does: that was [lesson 26](l26_concept_contract_attack.qmd#c4-changed).
+
+Send back two things: the contract stays, and at 50 the clause asks for 40. A build with no error does not say what was proved.
+
+### Candidate 3: a proof is owed {#c2-owed}
+
+The third candidate has a new function, `if 50 ≤ n then n - 10 else n`. The proof of `pay_big` is `sorry`. Comparator says:
+
+~~~text
+error: Illegal axiom detected: 'sorryAx'
+~~~
+
+You know that name from [lesson 10](../u01_programs_proofs/l10_concept_audit_repair.qmd#c1-sorry): it is what a `sorry` leaves behind. The result is **placeholder**: a proof is owed.
+
+Look at values before you throw the file away. The function gives 40 for 50, 70 for 80 and 30 for 30, as the sentence wants. So keep the function, and ask for the proof. The function can be right while the file is turned away.
+
+Beside this result there is another, **forbidden axiom**. Comparator's line is the same, with another name in it: the candidate used an `axiom` of its own. The build gives no warning about it ([lesson 10](../u01_programs_proofs/l10_concept_audit_repair.qmd#c3-axiom)), and the axiom may be false.
+
+### Candidate 4: no answer {#c2-timeout}
+
+The fourth candidate keeps the right function, and proves `pay_big` like this. It is a piece of the file, to read and not to run:
+
+```{.lean .norun}
+theorem pay_big (n : Nat) (h : 50 ≤ n) : toPay n = n - 10 := by
+  have h2 : toPay n + 10 = n := by
+    repeat rw [Nat.add_comm]
+  omega
+```
+
+`repeat` does a step again and again, until the step fails. Follow it by hand. The goal is `toPay n + 10 = n`. After one step it is `10 + toPay n = n`. After two it is the first again. This step never fails, so nothing ends the repetition.
+
+**Lean's own limit.** Lean stops by itself. The first `error:` line has "(deterministic) timeout" in it, and "maximum number of heartbeats (200000)". Heartbeats count work, not seconds.
+
+Was the candidate wrong? The statement is true: candidate 5 proves it. "Stopped" is not "wrong".
+
+**The loop's limit.** A candidate can take Lean's limit away, with the line `set_option maxHeartbeats 0 in` before the theorem. Then this step runs on, and takes more and more memory. So the loop has a limit of its own. `timeout 60` stops the run, prints nothing, and the code is 124.
+
+Is a 124 a point against the file? Judge candidate 5, the one that is accepted, with `timeout 0.1` in the place of `timeout 60`. The code is 124 too.
+
+::: {.callout-important}
+A **timeout** is a run that was stopped at a limit before it gave an answer. It says nothing for or against the candidate, and it has a row of its own in the log, apart from the refused ones. [Lesson 24](../u03_automated_verification/l24_concept_crosshair_search.qmd#c2-tries) said the same of a search that stops at its limit.
+:::
+
+What comes next depends on which limit it was:
+
+- **After the code 124,** the same file may be accepted with a larger `timeout`, as candidate 5 is with 60. It is not a new candidate. It keeps its number and gets a second row, and the time of the stopped run belongs to the discovery cost (section 4).
+- **After Lean's own limit,** a larger `timeout` changes nothing. If the step goes back and forth, as here, it needs another way. If it comes closer to the goal each time, a larger number in `set_option maxHeartbeats` may be enough. That changes the file, so it is a new candidate, with its own row, and only if your question allows it. The question of section 1 does not.
+
+In both cases, a new limit goes in the log.
+
+### Six results {#c2-results}
+
+Name the result first. Then ask what has to change.
+
+| Result | What you see | What it says | What next |
+|------------------------|------------------------------|--------------------|--------------------|
+| `accepted` | "Your solution is okay!", and the code 0 | each statement is proved of this function | explain it |
+| `refused` | the first `error:` names a line of `Work.lean`, and does not say timeout | Lean stopped there | values; then the function or the proof |
+| `placeholder` | "Illegal axiom detected", with the name `sorryAx` | a proof is owed | write it |
+| `forbidden axiom` | the same, with another name | a statement was taken without a proof | prove it, or do without it |
+| `changed statement` | "theorem statement do not match"; or "Const does not match", for a definition that a statement uses; or a line with `PANIC` and "not found", for a theorem that is not there | something else was proved, or less | the contract's words |
+| `timeout` | "(deterministic) timeout", or the code 124 | nothing | for 124, a larger `timeout`, logged; for Lean's own limit, another way |
+
+The code 1 goes with five of these: the four in the middle, and Lean's own timeout. So the code alone does not fill the row in the log. Read the line too.
+
+A theorem that is missing gives a changed statement, if no other proof in the file uses it. There the first `error:` line says only "Child exited with 134". Go up to the line with `PANIC`: it names the theorem. If another proof uses it, the file is refused. So is a file without the function, because its theorems name it.
+
+None of the last five results says by itself that the function is wrong. Before you ask again, look for values that break a clause. If there are some, the function has to change. If you find none, look at the proof.
+
+[Exercise 1 of the exercise page](l27_exercises_repair_loop.qmd#exercise-1-basic) gives you lines from the judge, and you name each result.
+
+## 3. A step that `grind` closes
+
+### A tactic that searches {#c3-grind}
+
+Candidate 5 has the function of candidate 3, and these proofs. The first one says `grind?`, with a question mark, to see what was used:
+
+```lean
+def toPay (n : Nat) : Nat := if 50 ≤ n then n - 10 else n
+
+theorem pay_big (n : Nat) (h : 50 ≤ n) : toPay n = n - 10 := by
+  grind? [toPay]
+
+theorem pay_small (n : Nat) (h : n < 50) : toPay n = n := by
+  grind [toPay]
+```
+
+~~~text
+Try these:
+  [apply] grind only [toPay]
+  [apply] grind => instantiate only [toPay]
+~~~
+
+Comparator's last line is "Your solution is okay!".
+
+`grind` is a tactic that searches for a proof. Like `omega` ([lesson 9](../u01_programs_proofs/l09_concept_simp_omega.qmd#c2-omega)), it supposes that the goal is false, and looks for a contradiction with what is at hand. Besides, it goes through the branches of an `if`, and it uses three kinds of facts:
+
+- your hypotheses, which you do not have to name;
+- the facts in the brackets, where a function goes by its name;
+- facts that the library has marked for it.
+
+Do it by hand for `pay_big`. Suppose that `toPay n` is not `n - 10`. The `if` has two branches. In the first, `toPay n` is `n - 10`, against what you supposed. The second is for an `n` that is not 50 or more, against `h`. Each branch ends in a contradiction, so the goal holds.
+
+`grind?` closes the goal too, and prints the names that it used. Here both lines have one name, `toPay`.
+
+`grind` closes the goal, or it fails. It leaves nothing half done. You can make it fail here in two ways:
+
+1. Write `grind` without `[toPay]`. The statement is true, and a fact is missing.
+2. Ask it for the same statement about `late`, with `[late]`. The statement is false, at 50.
+
+The message is the same for the two, "`grind` has failed", and it shows no goal.
+
+There is a third way: the fact is in the brackets, and the search still fails, until a `have` puts it at hand. Take a statement with the "there is" of [lesson 7](../u01_programs_proofs/l07_concept_witness_rewrite.qmd#c2-witness): some order costs 90.
+
+```lean
+theorem some_pay_90 : ∃ n, toPay n = 90 := by
+  have h2 := pay_big 100 (by omega)
+  grind
+```
+
+With `grind [pay_big]` as the whole proof, the search fails, and the message is the same. `pay_big` speaks of every `n`, and nothing in the goal names the one that serves. The `have` names it: an order of 100 costs $100 - 10 = 90$. (The `omega` proves that 100 is 50 or more.) Then `grind` closes the goal.
+
+So a failure does not say that the goal is false, and it does not say that it is true. After a failure, look at values, as always.
+
+### Can you explain the step? {#c3-explain}
+
+Lean has checked the proof, whoever found it. Why explain it, then? Because you are the one who defends the project, and because the reason says what to change on the day when the contract changes.
+
+::: {.callout-important}
+The course's rule: use `grind` for a step that you can explain.
+:::
+
+To explain a step is to say three things: which case it is, which facts it uses, and why they give the goal. For `pay_big`:
+
+> The order is 50 or more, by `h`. So the `if` of `toPay` takes its first branch, `n - 10`. The goal says exactly that.
+
+There is a test for an explanation. Take away a fact that you named: the step should stop. Here it does, without `h` and also without `[toPay]`.
+
+"`grind` found it" explains nothing. If you cannot explain a step, write it in steps. Here one is enough: `simp [toPay, h]`.
+
+[Exercise 3 of the exercise page](l27_exercises_repair_loop.qmd#exercise-3-intermediate) asks for an explanation of this kind.
+
+### What it does not do for you {#c3-lemma}
+
+In [lesson 14](../u02_correctness_state/l14_concept_permutation_proof.qmd#c2-proof) you proved that `ins` puts one value in a list and loses none. The recursive case took several steps. With `grind`, each case is one line:
+
+```lean
+def ins (x : Nat) : List Nat → List Nat
+  | [] => [x]
+  | y :: ys => if x ≤ y then x :: y :: ys else y :: ins x ys
+
+def isort : List Nat → List Nat
+  | [] => []
+  | x :: xs => ins x (isort xs)
+
+theorem ins_perm (x : Nat) (xs : List Nat) : (ins x xs).Perm (x :: xs) := by
+  induction xs with
+  | nil => grind [ins]
+  | cons y ys ih => grind [ins]
+```
+
+Can you explain the recursive case? Ask with `grind?`, and among the names is a fact of the library, `List.perm_iff_count`: two lists are permutations when each value occurs in both the same number of times, as in [lesson 1](../u01_programs_proofs/l01_concept_wrong_sort.qmd#c3-permutation). So `grind` counts, where you exchanged two elements.
+
+Now the theorem that needed this lemma, under the name `no_lemma`. The brackets have the two functions:
+
+```{.lean .fails}
+theorem no_lemma (xs : List Nat) : (isort xs).Perm xs := by
+  induction xs with
+  | nil => grind [isort]
+  | cons x xs ih => grind [isort, ins]
+```
+
+~~~text
+`grind` has failed, use `+verbose` to obtain diagnostic information
+~~~
+
+The statement is true: you proved it in lesson 14. A lemma is missing, and the message names none. In your `Scratch.lean`, change the last brackets to `[isort, ins_perm]`. The proof closes.
+
+`grind` does not tell you which lemma is missing. In lesson 14 the goal that was left told you, and to read that goal is still your work.
+
+## 4. The log, and two costs
+
+### One row for each candidate {#c4-log}
+
+Here is the log of the loop for `toPay`. The times are invented, to make the sums easy. Yours will be others.
+
+**contract-v1; `lake comparator`, Lean 4.37.1; 5 candidates, 60 seconds each**
+
+| Candidate | What changed | Got in | Judged in | Result | The line, and what next |
+|------|----------------|------|------|------------|------------------------|
+| 1 | the store's function, a proof | 6 min | 3 s | refused | unsolved goals: `n = n - 10`; 50 gives 50, not 40: the function |
+| 2 | the clause, in its own copy | 3 min | 4 s | changed statement | `'pay_big'`: the contract's words |
+| 3 | the function: `50 ≤ n` | 4 min | 4 s | placeholder | `'sorryAx'`: the proof of `pay_big` |
+| 4 | that proof | 8 min | 13 s | timeout | `(deterministic) timeout`: another way |
+| 5 | that proof: `grind` | 5 min | 5 s | accepted | explained in a line |
+
+"Got in" is the time from the question to the file. "Judged in" is the line `real` of the fourth command.
+
+Read it in words: one accepted; three turned away, each for its own reason; one timeout. Now you can answer the friend's questions.
+
+The line above the table gives the tool, its version and the limits, so that somebody else can repeat the runs: a log needed the same in [lesson 24](../u03_automated_verification/l24_concept_crosshair_search.qmd#c4-log). Write each row when the candidate is judged, and the failed ones too. At the end of the afternoon nobody remembers what number 2 had changed.
+
+### What did the proof cost? {#c4-costs}
+
+Take the log, and add by hand.
+
+**The discovery cost** is the time to get every candidate, the accepted one too, and the time to judge those that failed.
+
+- To get the five: $6 + 3 + 4 + 8 + 5 = 26$ minutes.
+- To judge the four that failed: $3 + 4 + 4 + 13 = 24$ seconds.
+- Together: 26 min 24 s.
+
+**The checking cost** is the time that the judge takes with the accepted candidate, the fifth: 5 s.
+
+To find a proof and to check it are two costs, and two people may pay them. You ran the loop, so you paid both. Whoever receives the file pays only the second, at each check, and nothing of the discovery.
+
+With `grind` in the file, part of the work is done again at each check. The file has the word `grind`, and not the proof that it found, so the search is made each time.
+
+And this is one loop. The log does not say how long another one would take.
+
+### The record of a loop with an assistant {#c4-record}
+
+Keep what somebody else needs to judge your loop:
+
+| What | What is in it |
+|-------------|--------------------------------------------------------------|
+| `prompts.txt` | each question, as you sent it |
+| `tries` | each candidate, as it came: `1.lean`, `2.lean` and so on |
+| `log.txt` | the log, and under it a few lines on what was accepted: what changed in the function, each `grind` explained, and which parts the assistant wrote |
+
+Send no private code, no password, and nothing about other people.
+
+An assistant that works in your folder can edit `Contract.lean` too. So at the end, in the folder that has the tag, compare:
+
+```text
+$ git diff contract-v1 -- Contract.lean comparator.json
+```
+
+It has to print nothing. (If your loop ran in a folder with no tag, the next part says what to do.)
+
+Two rules keep the log honest. Never write a row for a run that was not made. And if you made a candidate wrong, to see it turned away, mark its row "on purpose".
+
+### Your project's loop {#c4-project}
+
+Begin the loop now, against the contract that you froze. What you ask for depends on which of [lesson 26's two forms](l26_concept_contract_attack.qmd#c4-project) your project has:
+
+- **A repair that a verifier guides:** up to five candidates for the hole. Send the contract's files, and the broken function, if the project has one. Your own right function, lesson 26's `Work.lean`, stays with you. So change the beginning of the question of [section 1](#c1-ask): it names only the files that you send. It still asks for a whole `Work.lean` back.
+- **A verified component:** the function is yours, and there are up to five candidates for the open proofs. The question asks for the proofs only, and says that the function stays.
+
+Then, for both:
+
+1. **Make a new folder outside the project, `loop`.** Copy into it the contract's files (`Contract.lean`, `comparator.json`, and each file that `Contract.lean` imports) and the two settings, `lakefile.toml` and `lean-toolchain`.
+2. **Run the loop there,** with its limits written first. A repair has to show a failing proof and a statement weakened in `Work.lean`, both turned away. If your loop had none, make them on purpose, and mark their rows. They do not count among the five.
+3. **Take the results to the project's folder:** the accepted file, as `Work.lean`, and `log.txt`, `prompts.txt` and the folder `tries`.
+4. **There, compare the contract's files with their tag, and judge once more,** with the last four commands of [section 1](#c1-turn). The first one would put `tries/1.lean` over the accepted file. The folder `loop` has no tag, so nothing in it shows that its contract is still the frozen one. This run is a check of the accepted file, not a new candidate. Its result goes under the log. Then commit, with the files added by name.
+
+If none was accepted, the log says so, and `Work.lean` stays as it was. Then there is nothing to judge once more: compare the contract's files with their tag, and commit.
+
+Before lesson 28, the project's folder has, beside the two settings:
+
+- lesson 26's five files: `Contract.lean`, `comparator.json`, `Refused.lean`, `review.txt` and `Work.lean`, which is now the accepted one, if there is one (your first function stays in the earlier commit);
+- `log.txt`, `prompts.txt` and the folder `tries`.
+
+The tag stays where it was. The final file and the log are due before lesson 29. [Exercise 4 of the lab](l27_lab_repair_loop.md#exercise-4-your-projects-loop) does this step by step.
+
+## Common errors {#common-errors}
+
+**1. To log only the candidate that was accepted.**
+
+- *Why it is wrong:* in the log of section 4, the last row alone says 5 minutes. It hides the other 21, and what the first four candidates showed: a function that is wrong at 50, a weakened clause, a proof that was owed, a step that goes back and forth.
+- *Correction:* write the row when the candidate is judged, before you know how the loop ends.
+
+**2. To answer each timeout with more time.**
+
+- *Why it is wrong:* the step of candidate 4 goes back and forth. No limit is large enough for it.
+- *Correction:* first read the step. Does it come closer to the goal? If so, more is your decision, and it is logged: a larger `timeout` for the same file, or, for Lean's own limit, a new candidate ([section 2](#c2-timeout)).
+
+## A frequent question {#a-frequent-question}
+
+**"Why did `grind` wait until now? It would have saved me weeks."**
+
+Because it finds steps, and what you had to learn is which statement to prove. `grind` does not choose the statement, and it does not choose the induction. It does not find the lemma of your own that is missing. And when it fails, it does not say why.
+
+In `ins_perm` a person wrote the statement, and chose the induction on `xs`. `grind` did the rest. In `no_lemma` it stopped, and somebody who had met that goal in lesson 14 knew what to add.
+
+## Exercises
+
+- In the [lab](l27_lab_repair_loop.md) you repair a function that keeps the list of the books on loan. You freeze its contract and read a failure, and you have four tasks: *two saved candidates* (Exercise 1), *your own loop* (Exercise 2), *explain the step* (Exercise 3) and *your project's loop* (Exercise 4).
+- In the [exercises with solutions](l27_exercises_repair_loop.qmd), answer on paper first, and then run it in your `Scratch.lean`:
+    - *Read the judge's answer* (Exercises 1 and 2), after section 2.
+    - *A line of `grind`* (Exercise 3), after section 3.
+    - *Costs and logs* (Exercises 4 and 5), after section 4.
+    - *A loop without Lean* (Exercise 6), after section 4.
+
+## Summary
+
+| Concept | When | Call / formula |
+|---------------|--------------------------------------|--------------------------------------|
+| **Repair loop** | one candidate after another is judged against a frozen contract; the number of candidates, the time for each one and the judge are fixed before the first; it ends when a candidate is accepted or when none is left | five candidates, 60 seconds each |
+| **Result** | the judge's answer to a candidate, one of six; none of the last five says by itself that the function is wrong | accepted, refused, placeholder, forbidden axiom, changed statement, timeout |
+| **Timeout** | a run that was stopped at a limit before it gave an answer; it says nothing for or against the candidate, and the log keeps it apart from the refused ones | the code 124, or "(deterministic) timeout" |
+| **What has to change** | before you ask again, look for values that break a clause: if there are some, the function has to change, since the contract is frozen; if you find none, look at the proof | at 50, `late` gives 50, and `pay_big` asks for 40 |
+| **Log of the loop** | one row for each candidate, the failed ones too, written when it is judged | what changed, got in, judged in, the result, the line |
+| **Discovery cost** | the time to get every candidate, the accepted one too, and to judge those that failed; paid once, by whoever runs the loop | 26 min 24 s |
+| **Checking cost** | the time that the judge takes with the accepted candidate; whoever checks the file again pays it, each time, and pays nothing of the discovery | 5 s |
+| **`grind`** | it searches for a proof with the hypotheses, the facts in the brackets and facts that the library has marked for it; it closes the goal, or it fails, and a failure does not say that the goal is false | `grind [toPay]` |
+| **To explain a step** | say which case it is, which facts it uses and why they give the goal; a step that you cannot explain, you write in steps | `simp [toPay, h]` |
+| **Record** | the questions as they were sent, every candidate, the log, and an explanation of what was accepted; at the end the contract is compared with its tag | `prompts.txt`, `tries`, `log.txt` |
+
+## Key points
+
+- Read which result it was before you ask again. Refused: Lean stopped at a line. Placeholder: a proof is owed. Forbidden axiom: a statement was taken without a proof. Changed statement: something else was proved, or less. None of these says by itself that the function is wrong: look for values that break a clause.
+- A timeout is no answer. The run was stopped at a limit. After the code 124, the same file may be accepted with a larger `timeout`; after Lean's own limit, the file has to change. Log both as a timeout, never as a refused proof.
+- The discovery cost is the time to get every candidate, and to judge those that failed: whoever runs the loop pays it once. The checking cost is the time to judge the accepted one: whoever checks the file pays only that.
+- `grind` closes a goal or fails. When it fails, it does not say why: the goal may be false, a fact may be missing, or a fact in the brackets may have to be put at hand with `have`. When it closes a goal, the step is yours only if you can explain it.
+- Fix the contract, the number of candidates, the time and the judge before the first candidate. If none is accepted, the log says that about these candidates and these limits, and nothing about every other function or proof.
+
+## Where to go deeper
+
+This is optional: what the lab and the exercises need is on this page.
+
+- **What `grind` searches with, and how to mark a fact for it:** [The `grind` tactic](https://lean-lang.org/doc/reference/4.37.1/The--grind--tactic/), in the Lean reference for this release.
+- **What comparator checks, and why a build alone is not enough for a stranger's file:** [Validating a Lean Proof](https://lean-lang.org/doc/reference/4.37.1/ValidatingProofs/), in the same reference.
