@@ -64,7 +64,7 @@
 - [L18 · Exercises](https://devomh.github.io/cdat4100-2027/u02_correctness_state/l18_exercises_vacuous_hypotheses.md)
 - [L18 · Lab](https://devomh.github.io/cdat4100-2027/u02_correctness_state/l18_lab_vacuous_hypotheses.md)
 
-## Unit III — Automated Verification and Its Limits (L20–L24)
+## Unit III — Automated Verification and Its Limits (L20–L25)
 
 - [L20 · First occurrence, three checks](https://devomh.github.io/cdat4100-2027/u03_automated_verification/l20_concept_first_occurrence.md)
 - [L20 · Exercises](https://devomh.github.io/cdat4100-2027/u03_automated_verification/l20_exercises_first_occurrence.md)
@@ -81,3 +81,6 @@
 - [L24 · CrossHair on a search](https://devomh.github.io/cdat4100-2027/u03_automated_verification/l24_concept_crosshair_search.md)
 - [L24 · Exercises](https://devomh.github.io/cdat4100-2027/u03_automated_verification/l24_exercises_crosshair_search.md)
 - [L24 · Lab](https://devomh.github.io/cdat4100-2027/u03_automated_verification/l24_lab_crosshair_search.md)
+- [L25 · What a proof and a program rest on](https://devomh.github.io/cdat4100-2027/u03_automated_verification/l25_concept_trusted_base.md)
+- [L25 · Exercises](https://devomh.github.io/cdat4100-2027/u03_automated_verification/l25_exercises_trusted_base.md)
+- [L25 · Lab](https://devomh.github.io/cdat4100-2027/u03_automated_verification/l25_lab_trusted_base.md)

@@ -1,0 +1,429 @@
+---
+title: "What a Proof and a Program Rest On: From a Lean Theorem to an Executable: exercises"
+unit: "III"
+lesson: 25
+type: exercises
+tags: [trusted base, kernel, comparator, compiler, Dafny]
+difficulty: intermediate
+---
+
+# What a Proof and a Program Rest On: From a Lean Theorem to an Executable: exercises
+
+> **Concept page:** [What a Proof and a Program Rest On: From a Lean Theorem to an Executable](l25_concept_trusted_base.qmd). Read it first.
+
+Answer each exercise on paper first, and then run it: the Lean in your `Scratch.lean`, the file that you made in [section 1 of the concept page](l25_concept_trusted_base.qmd#c1-theorem), and the Dafny in your `dafny25`, the folder of [section 3 of the concept page](l25_concept_trusted_base.qmd#c3-python). Answer a part before you read the next.
+
+## The definition or the program?
+
+#### Exercise 1 (Basic)
+
+A store packs units in boxes of 6, and `boxes n` is how many boxes it needs for `n` units. A colleague wanted a quicker one, and added `quickBoxes`:
+
+```{.lean .norun}
+def boxes (n : Nat) : Nat := (n + 5) / 6
+
+def quickBoxes (n : Nat) : Nat := n / 6 + 1
+
+attribute [implemented_by quickBoxes] boxes
+```
+
+**(a)** By hand: what are `boxes 12` and `boxes 13`, by the definition? What does `quickBoxes` give for 12 and for 13? (`/` drops the remainder.)
+
+**(b)** The file goes on with these five lines:
+
+```{.lean .norun}
+theorem twelve : boxes 12 = 2 := by decide
+
+#print axioms twelve
+#eval boxes 12
+#guard boxes 13 = 3
+#guard boxes 12 = 2
+```
+
+Predict each one: is it accepted, and what is printed?
+
+**(c)** For which numbers of units do the two functions differ?
+
+**(d)** A classmate says: "If Lean accepts `twelve`, the executable packs 12 units in two boxes." Does it follow?
+
+::: {.solucion}
+**Answer:** (a) `boxes` gives 2 and 3; `quickBoxes` gives 3 and 3. (b) The theorem is accepted; it rests on no axioms; `#eval` prints 3; the first `#guard` passes and prints nothing; the second fails. (c) For the multiples of 6, 0 included. (d) No.
+
+**(a)** Put the number in each definition, and drop the remainder of the division:
+
+| units | `boxes`, by the definition | `quickBoxes` |
+|---|---|---|
+| 12 | 17 divided by 6 gives 2 | 12 divided by 6 gives 2, and 1 more is 3 |
+| 13 | 18 divided by 6 gives 3 | 13 divided by 6 gives 2, and 1 more is 3 |
+
+**(b)** Before each line, ask whether it looks at the definition or runs the program ([section 2 of the concept page](l25_concept_trusted_base.qmd#c2-swap)). Here is the whole file. Its last line fails:
+
+```{.lean .fails}
+def boxes (n : Nat) : Nat := (n + 5) / 6
+
+def quickBoxes (n : Nat) : Nat := n / 6 + 1
+
+attribute [implemented_by quickBoxes] boxes
+
+theorem twelve : boxes 12 = 2 := by decide
+
+#print axioms twelve
+#eval boxes 12
+#guard boxes 13 = 3
+#guard boxes 12 = 2
+```
+
+~~~text
+'twelve' does not depend on any axioms
+3
+Expression
+  decide (boxes 12 = 2)
+did not evaluate to `true`
+~~~
+
+1. `theorem twelve` looks at the definition, which gives 2. Lean accepts it.
+2. `#print axioms` looks at the proof of `twelve`, which uses no axiom. It does not mention the swap.
+3. `#eval boxes 12` runs the program, and the program runs `quickBoxes`. It prints 3.
+4. `#guard boxes 13 = 3` runs the program too. `quickBoxes 13` is 3, so the line passes and prints nothing.
+5. `#guard boxes 12 = 2` runs the program, which gives 3. The line fails, although `twelve` says the same and is proved.
+
+**(c)** Write the units as some full boxes and a rest. With a rest of 1 to 5, both functions add one box for the rest, and they agree. With no rest, `boxes` adds none and `quickBoxes` still adds one. So they differ at 0, 6, 12, 18 and so on. At 0 there is nothing to pack, and `quickBoxes` asks for one box.
+
+**(d)** No. `twelve` is about `boxes` as it is defined. The executable runs `quickBoxes`, and asks for 3 boxes.
+
+**A mistake to look for:** to predict 2 for `#eval boxes 12`, "since Lean has just proved it". Lean proved it of the definition, and `#eval` runs the program.
+:::
+
+#### Exercise 2 (Intermediate)
+
+Here are the same boxes under a new name, `packs`, and two candidates for a swap, `packsA` and `packsB`:
+
+```{.lean .norun}
+def packs (n : Nat) : Nat := (n + 5) / 6
+
+def packsA (n : Nat) : Nat := n / 6 + 1
+
+def packsB (n : Nat) : Nat := if n = 0 then 0 else (n - 1) / 6 + 1
+```
+
+**(a)** One of the candidates cannot be swapped in with a proof. Which one? What do you show to somebody who wants to try?
+
+**(b)** For the other one, write the equation between the two functions, prove it, and make the swap.
+
+**(c)** A classmate wrote the theorem of (b) as an equation between values, for every `n`, and `csimp` refused it. What is missing?
+
+**(d)** With the swap made, `#eval packs 12` prints 2. What is still trusted?
+
+::: {.solucion}
+**Answer:** (a) `packsA`: for 12 units `packs` gives 2 and `packsA` gives 3. (b) `packs_quick`, below, and then `attribute [csimp] packs_quick`. (c) `csimp` takes an equation between the two functions themselves, `@packs = @packsB`. (d) That Lean makes the swap well, and that it makes the rest of the program well.
+
+**(a)** Two functions that are equal give the same answer for every number. So one number where they part is enough to show that the equation `@packs = @packsA` is false. At the end of (b), Lean checks it for 12.
+
+**(b)** The whole file, with the equation, its proof and the swap:
+
+```lean
+def packs (n : Nat) : Nat := (n + 5) / 6
+
+def packsA (n : Nat) : Nat := n / 6 + 1
+
+def packsB (n : Nat) : Nat := if n = 0 then 0 else (n - 1) / 6 + 1
+
+theorem packs_quick : @packs = @packsB := by
+  apply funext
+  intro n
+  simp only [packs, packsB]
+  split
+  · omega
+  · omega
+
+attribute [csimp] packs_quick
+```
+
+There is no list here, and the proof needs no induction. The reason of each step:
+
+1. `apply funext`: two functions are equal if they give the same answer for every argument. That is the goal now.
+2. `intro n` takes one number, any number.
+3. `simp only [packs, packsB]` puts each definition in the place of its name. On the right there is an `if`.
+4. `split` leaves two goals, one for each branch, each with its condition as a hypothesis.
+5. In the first, `n` is 0, and the goal is `(n + 5) / 6 = 0`. In the second, `n` is not 0, and the goal is `(n + 5) / 6 = (n - 1) / 6 + 1`. Both are about whole numbers and a division by a plain number, 6, and `omega` closes them.
+
+The last line gives the theorem to the compiler. A program written after it that calls `packs` runs `packsB`:
+
+```lean
+#eval packs 12
+```
+
+~~~text
+2
+~~~
+
+And this is what you show to somebody who wants to try `packsA`:
+
+```lean
+theorem no_swap : packs 12 ≠ packsA 12 := by decide
+```
+
+**(c)** This is the classmate's theorem. Lean accepts the proof, and then the last line fails, because `csimp` refuses the theorem:
+
+```{.lean .fails}
+theorem packs_values (n : Nat) : packs n = packsB n := by
+  simp only [packs, packsB]
+  split
+  · omega
+  · omega
+
+attribute [csimp] packs_values
+```
+
+~~~{.text style="font-size: 0.7em;"}
+invalid 'csimp' theorem, only constant replacement theorems (e.g., `@f = @g`) are currently supported.
+~~~
+
+In mathematics it says the same as `packs_quick`. But `csimp` asks for the form `@f = @g`, an equation between the functions themselves. `funext` goes from the one to the other: it is the first step of the proof in (b).
+
+**(d)** The proof takes one thing off the list, that `packsB` gives the same answers as `packs`. Two things stay on it: that Lean makes the swap well, and that it makes the rest of the program well ([section 2 of the concept page](l25_concept_trusted_base.qmd#c2-honest)).
+
+**A mistake to look for:** to try the values up to 100, see that `packs` and `packsB` agree, and use `implemented_by`. That is a test, and the swap has no proof.
+:::
+
+## The Python that Dafny writes
+
+#### Exercise 3 (Intermediate)
+
+This is `Pack`, from [Exercise 6 of L22](l22_exercises_loop_invariant.qmd#exercise-6-advanced). It verifies:
+
+```{.dafny filename="pack.dfy"}
+method Pack(n: nat, size: nat) returns (boxes: nat, left: nat)
+  requires size > 0
+  ensures n == boxes * size + left
+  ensures left < size
+{
+  boxes := 0;
+  left := n;
+  while left >= size
+    invariant n == boxes * size + left
+    decreases left
+  {
+    boxes := boxes + 1;
+    left := left - size;
+  }
+}
+```
+
+The command `dafny build --target py pack.dfy` writes this in `module_.py`, in the folder `pack-py`:
+
+```{.python .norun}
+    @staticmethod
+    def Pack(n, size):
+        boxes: int = int(0)
+        left: int = int(0)
+        boxes = 0
+        left = n
+        while (left) >= (size):
+            boxes = (boxes) + (1)
+            left = (left) - (size)
+        return boxes, left
+```
+
+**(a)** Which lines of `pack.dfy` have nothing in the Python? What is `n: nat` there?
+
+**(b)** Somebody calls `Pack(17, 5)` from Python. What does it return?
+
+**(c)** Give a call from Python for which something that Dafny proved is lost. What happens? Which line of `pack.dfy` had excluded that call?
+
+**(d)** Did Dafny prove something false? Who has to do what?
+
+::: {.solucion}
+**Answer:** (a) Five lines: `requires`, the two `ensures`, `invariant` and `decreases`. `n: nat` is `n`, with no type at all. (b) `(3, 2)`: 3 boxes, and 2 units left. (c) For example `Pack(5, 0)`: the loop never ends, and `requires size > 0` had excluded the call. (d) No. The Python file that calls `Pack` has to check first.
+
+**(a)** Go down `pack.dfy` line by line. The first line, the assignments, the `while` and the body of the loop each have their line in the Python. The five clauses have none: Dafny used them for the proof, and then wrote the program without them ([section 3 of the concept page](l25_concept_trusted_base.qmd#c3-python)).
+
+**(b)** The loop takes 5 units at a time:
+
+| `boxes` | `left` | is `left` at least 5? |
+|---|---|---|
+| 0 | 17 | yes |
+| 1 | 12 | yes |
+| 2 | 7 | yes |
+| 3 | 2 | no: the loop ends |
+
+To run it, put this file in `dafny25`, beside the folder `pack-py`:
+
+```{.python .norun filename="pack_call.py"}
+import sys
+sys.path.append("pack-py")
+import module_
+
+print(module_.default__.Pack(17, 5))
+```
+
+**(c)** Here are two calls, and either one is an answer.
+
+- `Pack(5, 0)`. Each turn of the loop takes 0 from `left`, so `left` goes from 5 to 5, and the loop never ends. (Stop it with Ctrl-C.) Dafny had proved that the loop ends, and that is lost. The line that had excluded the call is `requires size > 0`.
+- `Pack(-3, 5)`. The loop does not start, since -3 is less than 5, and the call returns `(0, -3)`. No `nat` is -3, so the type of the answer is lost. What had excluded the call is the type of `n`, in the first line: `n: nat`.
+
+**(d)** No. Dafny spoke of the calls with `n` a `nat` and `size > 0`, and for those what it proved stands. In Python nobody asks for either condition, so the file that calls `Pack` checks both first. If one fails, it does not call:
+
+```{.python .norun}
+if n >= 0 and size > 0:
+    print(module_.default__.Pack(n, size))
+```
+
+**A mistake to look for:** "Dafny proved that it ends, so it ends in Python." It proved that for the calls that the precondition takes, and `Pack(5, 0)` is not one of them.
+:::
+
+## Who would notice?
+
+#### Exercise 4 (Intermediate)
+
+Answer this one on paper: the Python of `ReadScale` is not given. `ReadScale` is a scale that Dafny did not write, which is what `{:extern}` says. `{:axiom}` says that its clause is taken with no proof.
+
+```{.dafny filename="scale.dfy"}
+method {:extern} {:axiom} ReadScale() returns (grams: nat)
+  ensures grams <= 5000
+
+method Boxes() returns (boxes: nat)
+  ensures boxes <= 10
+{
+  var grams := ReadScale();
+  boxes := grams / 500;
+}
+```
+
+`dafny verify` gives 0 errors, and `dafny audit` gives one finding, `ReadScale`.
+
+**(a)** Here are six faults, in Lean and in Dafny. For each one, who or what would tell you? Choose from these: the kernel; an audit; comparator, with a right contract; a reader; a test of the program; nobody.
+
+1. `omega` has a fault, and builds a term that is not a proof.
+2. A lemma is an `axiom`, and it is false.
+3. A theorem has a hypothesis that nobody asked for.
+4. A function has a wrong `implemented_by`.
+5. The contract asks for an ordered list, and forgets the permutation.
+6. The scale answers 7000 grams.
+
+**(b)** With 7000 grams, what does `Boxes` answer from Python? Is what Dafny proved false?
+
+::: {.solucion}
+**Answer:** (a) 1: the kernel. 2: an audit, or comparator. 3: comparator, or a reader. 4: a test, or a reader. 5: a reader. 6: in use, nobody. (b) It answers 14. What Dafny proved is not false.
+
+**(a)** One by one:
+
+1. **The kernel.** It checks the finished term against the statement, whichever tactic built the term.
+2. **The audit** of a theorem that uses the lemma: it shows the axiom. **Comparator** too, if the contract names that theorem: the axiom is not on its list.
+3. **Comparator**, since the statement is not the contract's. **A reader** too, who compares the statement with what was asked.
+4. **A test**, on an input that tells the two functions apart. **A reader** too, who looks for the word `implemented_by` in the source.
+5. **A reader**, and no tool. Comparator takes the contract as it is, and somebody has to judge whether it asks for enough.
+6. **In use, nobody.** The Python does not check the clause of `ReadScale`. Before that, two things could help: a test with a heavy weight that you know could show the fault, and `dafny audit` lists the clause that has no proof.
+
+**(b)** `7000 / 500` is 14, more than the 10 in the clause of `Boxes`. Dafny proved this: if the scale keeps its clause, `Boxes` answers at most 10. The scale did not keep it, so the proof says nothing about this answer.
+
+**A mistake to look for:** to give fault 4 to the audit. The audit lists axioms, and a swap is not an axiom.
+:::
+
+## Read a trusted base
+
+#### Exercise 5 (Intermediate)
+
+Open the [section "Trusted base" of AnTT's README, at commit `3237c14`](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/antt/README.md#trusted-base), with its note 5. By that section, `antt check` trusts:
+
+- the fast kernel;
+- the code that passes terms to it;
+- a cache from earlier runs;
+- native extensions that are enabled;
+- three libraries and the Rust toolchain;
+- for the statement, the program that turns your source into it.
+
+For an important theorem the section gives three commands. The first makes a new, empty folder for the cache. The second is `antt check src`. The third, `antt-core --show NAME` with that folder, checks the terms again with the slow kernel and prints the statement.
+
+**(a)** Go through the list, item by item. By the section, do these commands take the item out, put it before you to check, or neither? What is new on the list?
+
+**(b)** Why does the third command print the statement? What is that like, in comparator? And the new folder? And the second kernel?
+
+For (c) to (e): does it follow from the section? Point at the words.
+
+**(c)** "The slow kernel was proved correct. So what it accepts is proved, whatever the program around it does."
+
+**(d)** "If the fast kernel let a wrong term pass, `antt-core` checks that term again, with another kernel."
+
+**(e)** "My theorem uses an axiom. The proof about the slow kernel covers it too."
+
+::: {.solucion}
+**Answer:** (a) Taken out: the fast kernel and the cache from earlier runs. Put before you: the statement. Neither: the rest. New: the slow kernel, with the code around its rules. (b) So that you compare it with the statement that you intended; in comparator, that is to read the contract. The new folder is like a project with no `.lake` folder from before, and the second kernel is like `--paranoid`. (c) No. (d) Yes. (e) No.
+
+**(a)** Item by item:
+
+| what `antt check` trusts | what the commands do |
+|---|---|
+| the fast kernel | taken out: the slow kernel checks the terms again |
+| the code that passes terms to it | neither |
+| a cache from earlier runs | taken out: the folder is new and empty |
+| native extensions that are enabled | neither |
+| three libraries and the Rust toolchain | neither |
+| the program that turns your source into the statement | put before you: the statement is printed |
+
+The slow kernel is new on the list, and so is the code around its rules, which its proof does not cover.
+
+**(b)** The program that turns your source into a statement could have made another one, and then the kernels would check a proof of that other statement. So the section has you check what is printed against "the intended statement". With comparator you do the same when you read the contract. The other two are in [section 1 of the concept page](l25_concept_trusted_base.qmd#c1-comparator):
+
+- The new folder: comparator trusts that no `.lake` folder is there from before.
+- The second kernel: `lake comparator --paranoid` asks other kernels too.
+
+**(c)** No. The proof is about the rules of the slow kernel. Note 5 says: "The proof does not cover the code around those rules."
+
+**(d)** Yes. `antt-core` "rechecks the core terms that `antt check` wrote, using the slow kernel by default". Whether the slow kernel finds the fault, the section does not say.
+
+**(e)** No. Note 5 speaks of "axiom-free definitions", and a theorem that uses an axiom is not one.
+
+**A mistake to look for:** to read "verified" as if it spoke of the whole tool. Here it speaks of one part, the rules of one of the two kernels.
+:::
+
+#### Exercise 6 (Advanced)
+
+A parking meter has this notice: "The fee is formally verified." Its makers explain:
+
+> `Fee(minutes)` is written in Dafny, with the precondition that the minutes are more than 0: 0 errors, and 0 findings in the audit. We translate it to Python. A sensor gives the minutes. Another program rounds the fee to whole dollars and shows it on the screen.
+
+**(a)** Answer the three questions of [section 4 of the concept page](l25_concept_trusted_base.qmd#c4-antt) about the notice.
+
+**(b)** A driver leaves at once, and the sensor gives 0. What does the proof say of the fee? Who has to act?
+
+**(c)** Choose two links that the proof does not go through. For each one, give a check that the makers can do.
+
+**(d)** Write the notice that they may put up: one or two sentences, true, for a driver.
+
+::: {.solucion}
+**Answer:** (a) The claim: for each number of minutes more than 0, the fee that `Fee` gives meets its clauses. The system: the Dafny method. Trusted: the clauses, Dafny's verifier and its solver, and for what the screen shows, more. (b) Nothing. Whoever writes the Python that calls `Fee` has to act. (c) For example, the sensor, and the way from the sensor to the screen. (d) One is below.
+
+**(a)** The three questions:
+
+1. **The exact claim.** For each number of minutes more than 0, the fee that `Fee` gives meets the clauses of `Fee`. Nobody has shown us those clauses, so the first thing to do is to ask for them.
+2. **The system that it is about.** The method in Dafny. Not the Python, not the sensor and not the screen.
+3. **What the check trusts.** The clauses, Dafny's verifier and its solver. A driver reads the screen, and what the screen shows also rests on the translation, on Python, on the sensor and on the other program.
+
+**(b)** The proof says nothing: 0 is not more than 0, so the call is outside the precondition. In Python nobody asks for the precondition. The Python that calls `Fee` has to check it, and somebody has to decide what 0 minutes cost.
+
+**(c)** For example:
+
+- The sensor: put it beside a clock for some stays, and compare the minutes.
+- The way from the sensor to the screen: try the whole meter on stays whose fee you know. In one of them, rounding has to change the fee. If every fee is in whole dollars already, a fault in the rounding can stay hidden.
+
+**(d)** For example: "The rule that computes the fee was proved to meet its written conditions, for every stay of more than 0 minutes. The sensor and the screen are not part of that proof."
+
+Compare yours with this one. Does it say what was proved, and of what? Does it leave the driver thinking that the number on the screen was proved?
+
+**A mistake to look for:** to read "0 findings" as "nothing is trusted". The audit speaks of the Dafny file, and the sensor is not in it.
+:::
+
+## Special cases and common errors
+
+::: {.error-comun}
+**Incorrect:** "I proved `cost_quick`, so the program runs `quickCost` now."
+
+The theorem is true, and Lean accepted it. But without the `attribute` line nobody gave it to the compiler, and a program that calls `cost` still runs `cost`. The answers do not show it, since the two functions are equal.
+
+**Correct:** after the theorem, write `attribute [csimp] cost_quick`. The program that Lean prints for `bill2` in [section 2 of the concept page](l25_concept_trusted_base.qmd#c2-honest) shows that the swap was made.
+:::
+
+**The place of the line.** A swap reaches only functions that come after it. In your `Scratch.lean`, a function that calls `cost` and is written above `attribute [csimp] cost_quick` keeps calling `cost`. To see it, write such a function there, with the line `set_option trace.Compiler.saveMono true in` above it, and read the program that Lean prints.
+
+**A swap with no proof can be right.** In Exercise 2, `attribute [implemented_by packsB] packs` would give the right answers. It would also be one more thing that is trusted. Lean's own library has some swaps with no proof.

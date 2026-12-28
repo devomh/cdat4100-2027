@@ -1,0 +1,16 @@
+name = "l25"
+defaultTargets = ["Contract", "Work", "search"]
+
+[[lean_lib]]
+name = "Contract"
+
+[[lean_lib]]
+name = "Work"
+
+[[lean_exe]]
+name = "search"
+root = "Main"
+
+[[lean_exe]]
+name = "till"
+root = "Till"

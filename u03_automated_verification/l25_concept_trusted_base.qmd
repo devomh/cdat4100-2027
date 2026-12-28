@@ -1,0 +1,531 @@
+---
+title: "What a Proof and a Program Rest On: From a Lean Theorem to an Executable"
+unit: "III"
+lesson: 25
+type: concept
+tags: [Lean, trusted base, kernel, comparator, executable, implemented_by, csimp, Dafny, Python]
+difficulty: intermediate
+duration: "50 mins"
+lean-project: l25_lab_trusted_base
+---
+
+## Learning objectives
+
+By the end of this lesson you will be able to:
+
+- **Trace** what an answer rests on: (a) from a theorem to its statement, its axioms and the kernel; (b) from a definition to the executable that prints the answer. *(Analyze)*
+- **Work** with a swap, a second function that runs in the place of the first: (a) expose one that nobody proved: set what Lean proves beside what the program prints, and say for which inputs they part; (b) replace it with one that has a proof. *(Apply)*
+- **Examine** the Python that Dafny writes: (a) say what of the method is in it and what is not; (b) find a call from outside that breaks what Dafny proved, and say who has to check it. *(Analyze)*
+- **Judge** a claim of trust: (a) in a tool's own account, name the exact claim, the system that it is about and what the check trusts; (b) say what "verified" establishes about a program that somebody runs, and what it leaves out. *(Evaluate)*
+
+> **Where this sits:** [Lesson 24](l24_concept_crosshair_search.qmd) ended with a log that says what each run establishes. In this lesson you ask the same of a proof and of a program: what does each one rest on? Lesson 26 attacks a contract.
+
+> **Practice:** [The lab: lesson 20's search, with a colleague's quick search in its place](l25_lab_trusted_base.md) · [Exercises with solutions](l25_exercises_trusted_base.qmd)
+
+> **Before, during and after the class.** Before the class, run `git pull` in your clone of the course, and then `lake build till` in the lab's folder, `l25_lab_trusted_base`, which is in `u03_automated_verification`. The class goes through section 1, the first three parts of section 2 (up to *A swap with a proof*), section 3, and *Three questions for a README* in section 4, and then the lab up to its Exercise 2. The rest is for later: *What is around the function* in section 2, *Side by side* in section 4, the common errors, the frequent question and the exercise page, and the lab's Exercises 3 and 4, before lesson 26.
+
+## Why this matters {#why-this-matters}
+
+**The till of a store adds the prices of an order. Its function has two theorems, one of them about every order, and the other says that an order of 200 and 100 costs 300. The audit is clean. A customer brings that order, and the till prints 44. Before you read on: is the theorem false? Is Lean wrong? Or is there something here that no theorem spoke of?**
+
+Section 2 opens the till. Until then, keep one thing in mind: "it is proved" is a sentence about one thing, so ask which.
+
+[Lesson 10](../u01_programs_proofs/l10_concept_audit_repair.qmd#c3-three) asked what a theorem rests on, and left a question for today: what is behind comparator? [Lesson 24](l24_concept_crosshair_search.qmd) left another: what does a compiled program rest on? In this lesson you put one question to each tool: **what has to be right for this answer to be right, and if it were not, what would tell me?**
+
+## 1. Behind the word "accepted"
+
+### What the theorem rests on {#c1-theorem}
+
+Begin with the list of what has to be right. Today's Lean runs in the lab's folder, `l25_lab_trusted_base`. The file `Till.lean` is there. It begins with lesson 03's `total` and two theorems about it: `total_next`, from lesson 04, and `bill`, which is new:
+
+```{.lean .norun}
+def total : List Nat → Nat
+  | [] => 0
+  | x :: xs => x + total xs
+
+theorem total_next (x : Nat) (xs : List Nat) :
+    total (x :: xs) = x + total xs := rfl
+
+theorem bill : total [200, 100] = 300 := by decide
+```
+
+The rest of the file waits for section 2. In words:
+
+- `total_next`: the total of an order with one more price in front is that price and the total of the rest, for every order.
+- `bill`: 200 and 100 cost 300. By hand, $200 + (100 + 0) = 300$.
+
+Make a new file in that folder, `Scratch.lean`. Its first line brings in `Till.lean`. Then ask for the two audits:
+
+```lean
+import Till
+
+#print axioms total_next
+#print axioms bill
+```
+
+~~~text
+'total_next' does not depend on any axioms
+'bill' does not depend on any axioms
+~~~
+
+Run it with `lake lean Scratch.lean`, now and after each block that you add.
+
+Neither theorem rests on an axiom. So what is left? Three things:
+
+- **The statement.** Somebody has to read `total`, and agree that it adds prices.
+- **The program that turns your source into that statement.** You wrote text. Lean checks the statement that this program makes from it.
+- **Whatever in Lean said "accepted".** If that part were wrong, nothing on this page would tell you.
+
+::: {.callout-note title="Trusted"}
+What an answer rests on, and nothing in the check would show to be wrong, is **trusted**. All of it together is the **trusted base** of that answer.
+:::
+
+### The kernel {#c1-kernel}
+
+What is it in Lean that says "accepted"? In [lesson 05](../u01_programs_proofs/l05_concept_tactics_goals.qmd#c1-term) you saw that the steps of a proof build a term. So do `omega` and `simp`, which are large programs. When the term is finished, the **kernel**, a small part of Lean, checks that it is a proof of the statement.
+
+Many programs may build the proof, then, and a small one checks it. The kernel does not know which tactic built the term. Suppose that a fault in `omega` built a term that is not a proof of the statement: the kernel would refuse it.
+
+A term that leans on an axiom does pass. There the audit helps, since it shows the axiom. So each thing that could be wrong has its own guard, or none:
+
+| What could be wrong | Who would tell you |
+|------------------------------------------------|--------------------------------|
+| a tactic builds a term that is not a proof | the kernel |
+| a `sorry`, or an axiom that somebody added | the audit |
+| the statement does not say what you want | a reader |
+| the program that turns your source into the statement | nothing here: it is trusted |
+| the kernel | nothing here: it is trusted |
+
+### What is behind comparator {#c1-comparator}
+
+Now somebody else hands you a file, and you have a contract. Comparator lets you distrust the file. It does not let you distrust the contract. The command `lake comparator --help` says what it does, and you may run it. In words:
+
+1. It builds the file in a **sandbox**, a closed space from which the build should not touch the rest of the machine.
+2. It compares each statement that the contract names, and each definition that such a statement uses, with the contract's. A hole is the exception: of a hole it asks only the type.
+3. It refuses those proofs if one of them uses an axiom that is not on the list.
+4. It gives those proofs to the kernel again, outside the file.
+
+So for those theorems you need not trust the file, its messages or its own audit. This is what comparator still trusts:
+
+| What it still trusts | What you can do |
+|------------------------------------|----------------------------------------------------|
+| the contract, and all that it imports | read it |
+| the project's settings, `lakefile.toml` | in a lab, they are the course's |
+| that there was no `.lake` folder from before | for a stranger's file, make a new clone (lesson 28) |
+| the sandbox, and that you are an ordinary user of the machine | do not run it as the administrator |
+| the kernel | run `lake comparator --paranoid`, which also asks kernels that other people wrote: then it is enough that one of them has no fault that lets a wrong proof pass |
+| the program that turns the source into statements | nothing here: it is trusted |
+| comparator itself | nothing here: it is trusted |
+
+The first row is the one that needs you. The help says it plainly: comparator "has no way to figure out whether the statements in the challenge file properly correspond to the meaning intended by their author". The challenge is the contract.
+
+## 2. From the definition to the program
+
+### Run the till {#c2-run}
+
+The command `lake build till` made an **executable** from `Till.lean`: a file that runs by itself. In the lab's folder, give it two orders:
+
+```text
+$ ./.lake/build/bin/till 5 0 8
+13
+$ ./.lake/build/bin/till 200 100
+44
+```
+
+The first answer is right, and the second is the one that the customer saw. Is `bill` false, then? Ask Lean to prove what the till says. The next block will fail:
+
+```{.lean .fails}
+theorem till_says : total [200, 100] = 44 := by decide
+```
+
+~~~text
+Tactic `decide` proved that the proposition
+  total [200, 100] = 44
+is false
+~~~
+
+Lean says that the total is not 44. The proof of `bill` is right, and the program does something else.
+
+They are about two things. A theorem speaks of `total` as the file defines it: the **definition**. To run it, Lean makes a **program** from the definition. You read one in [lesson 11](../u02_correctness_state/l11_concept_bounds_erasure.qmd#c3-erased). An answer on the screen comes from the program, so it rests on one more thing: that the program does what the definition says.
+
+### The line that was left out {#c2-swap}
+
+This is the part of `Till.lean` that section 1 left out:
+
+```{.lean .norun}
+def byteTotal : List Nat → UInt8
+  | [] => 0
+  | x :: xs => x.toUInt8 + byteTotal xs
+
+def quickTotal (xs : List Nat) : Nat := (byteTotal xs).toNat
+
+attribute [implemented_by quickTotal] total
+```
+
+A colleague wanted a quicker sum. `UInt8` is the type of a number of 8 bits: it goes from 0 to 255, and after 255 comes 0 again. `x.toUInt8` puts a number in that form, and `.toNat` takes it back.
+
+By hand, $200 + 100 = 300$, which does not fit, and $300 - 256 = 44$. For `[5, 0, 8]` the total is 13, which fits, so both functions give 13. The two part exactly when the total passes 255.
+
+An `attribute` line tells Lean something about a definition that is already there. This one says: from here on, where a program calls `total`, run `quickTotal`. That is a **swap**.
+
+::: {.callout-important title="A swap with no proof"}
+`implemented_by` asks that the two functions have the same type, here `List Nat → Nat`. It asks for no proof that they give the same answers.
+:::
+
+In your `Scratch.lean`, run the program and test it. The last line of this block will fail:
+
+```{.lean .fails}
+#eval total [5, 0, 8]
+#eval total [200, 100]
+#guard total [200, 100] = 300
+```
+
+~~~text
+13
+44
+Expression
+  decide (total [200, 100] = 300)
+did not evaluate to `true`
+~~~
+
+Lesson 01 wrote its `#guard` lines with `==`. With `=`, `#guard` takes a sentence, the very sentence of `bill`. The `decide (...)` in the message is that sentence as Lean computed it, to get `true` or `false`. It got `false`, though `bill` is proved, because `#guard` runs the program:
+
+| Look at the definition | Run the program |
+|--------------------------------|--------------------------------|
+| `by decide`, `rfl` | `#eval` |
+| the kernel, the audit | `#guard` |
+| comparator | the executable |
+
+Nothing in the left column mentions the swap. But once you have found it, Lean can prove that the two functions differ:
+
+```lean
+theorem differ : total [200, 100] ≠ quickTotal [200, 100] := by decide
+```
+
+How do you find a swap? Look in the source for three words. In the lab's folder:
+
+```bash
+grep -rnE "implemented_by|extern|csimp" --include="*.lean" .
+```
+
+It finds the line of `Till.lean`, and also a line of the lab's `Work.lean`, which you will meet there. The other two words mark swaps too. `extern` swaps in a function written in another language. `csimp` names a theorem, which you audit: it is the next part of this section.
+
+And run the program on inputs whose answer you know, large ones too. The order of 5, 0 and 8 showed nothing.
+
+### A swap with a proof {#c2-honest}
+
+The colleague still wants a quicker sum. What should she do? Prove that the two functions are equal, and give the theorem to the compiler, the part of Lean that makes the program.
+
+`total` has its swap already, so take the same lines under a new name, `cost`. The second function, `costFrom n xs`, carries in `n` what it has added so far:
+
+```lean
+def cost : List Nat → Nat
+  | [] => 0
+  | x :: xs => x + cost xs
+
+def costFrom (n : Nat) : List Nat → Nat
+  | [] => n
+  | x :: xs => costFrom (n + x) xs
+
+def quickCost (xs : List Nat) : Nat := costFrom 0 xs
+
+theorem costFrom_eq (xs : List Nat) : ∀ n, costFrom n xs = n + cost xs := by
+  induction xs with
+  | nil => intro n; rfl
+  | cons x xs ih =>
+    intro n
+    simp only [costFrom, cost, ih]
+    omega
+```
+
+By hand, the order of 200 and 100 goes through three calls:
+
+- `costFrom 0 [200, 100]`: nothing added so far.
+- `costFrom 200 [100]`: the 200 is in.
+- `costFrom 300 []`: the 100 is in, the list is empty, and the answer is 300.
+
+The lemma `costFrom_eq` says what `costFrom` gives from any `n`: that number and the cost of the list. The number changes from one call to the next, so the claim is about every `n`, and `intro n` comes after `induction`, as in [lesson 17](../u02_correctness_state/l17_concept_counter_invariant.qmd#c4-order). In the case `cons`, `simp only` takes one step of each function and uses `ih` from `n + x`. `omega` does the sum that is left.
+
+Now the equation, and the swap:
+
+```lean
+theorem cost_quick : @cost = @quickCost := by
+  apply funext
+  intro xs
+  simp [quickCost, costFrom_eq]
+
+attribute [csimp] cost_quick
+
+set_option trace.Compiler.saveMono true in
+def bill2 (xs : List Nat) : Nat := cost xs
+
+#eval bill2 [200, 100]
+#print axioms cost_quick
+```
+
+~~~text
+[Compiler.saveMono] size: 1
+    def bill2 xs : Nat :=
+      let _x.1 := quickCost xs;
+      return _x.1
+300
+'cost_quick' depends on axioms: [propext, Classical.choice, Quot.sound]
+~~~
+
+Read it from the top:
+
+- **The statement.** `@cost = @quickCost` says that the two functions are equal. An `@` in front of a name means the function itself.
+- **The proof.** `funext` is a fact of the library: two functions are equal if they give the same answer for every argument. `apply funext` leaves that as the goal, `intro xs` takes any list, and the lemma does the rest.
+- **The swap.** `attribute [csimp] cost_quick` makes it, from the theorem.
+- **The program.** The `set_option` line is lesson 11's: it prints the program that Lean makes. `bill2` is written with `cost`, and its program calls `quickCost`. So the swap was made, and `#eval` gives 300.
+- **The audit.** It lists lesson 10's [three standard axioms](../u01_programs_proofs/l10_concept_audit_repair.qmd#c1-standard) and no other name.
+
+Now the audit can speak, because there is a theorem to ask about. It would show a `sorry` or a new axiom behind `cost_quick`. So run it: Lean makes the swap all the same, whatever the theorem rests on. And comparator speaks of `cost_quick` only if the contract names it, or names a theorem that uses it.
+
+Could `total` and `quickTotal` have such a theorem? No: `differ` gives an order that tells them apart.
+
+Two things are still trusted here: that Lean makes the swap well, and the rest of the program.
+
+### What is around the function {#c2-around}
+
+Suppose that the swap is repaired. Is the till right now? The file has one more definition, the last one:
+
+```{.lean .norun}
+def main (args : List String) : IO Unit :=
+  IO.println s!"{total (args.filterMap String.toNat?)}"
+```
+
+`main` is what the executable runs. Read it in words:
+
+- `args` is the list of the words that somebody types after the name of the program.
+- `String.toNat?` tries to read a word as a number. It gives `some` number, or `none`.
+- `filterMap` applies it to each word, keeps the numbers and drops the rest.
+- `IO.println` prints a line, and the `s!"{...}"` puts the total in it as text. The type `IO Unit` is that of a program that does something, such as printing, and gives back no value of interest.
+
+Now somebody types a letter O in the place of a zero:
+
+```text
+$ ./.lake/build/bin/till 5 1O 8
+13
+```
+
+`1O` was meant as 10, so the right total is $5 + 10 + 8 = 23$. The middle price is gone, with no message. `total` is not to blame: it received `[5, 8]`. And no theorem in this file speaks of `main`.
+
+There is more on the way to the screen. Lean writes the program in the language C, and a C compiler makes the executable. Then the system and the machine run it. All of these are trusted. This is the whole way, from the sentence that you want to the words that you read:
+
+```{mermaid}
+%%| label: fig-links
+%%| fig-cap: "From the sentence that you want to the words on the screen. Each arrow is a link, and its label says what that link rests on."
+%%| fig-alt: "A flow chart, top to bottom, with five boxes joined by four arrows. The boxes: the sentence you want; the statement; the definition; the program; the words on the screen. The labels of the arrows, in order: a reader; the kernel and the axioms; the compiler and the swaps; main, the system, the machine."
+flowchart TB
+  A["the sentence you want"]
+  B["the statement"]
+  C["the definition"]
+  D["the program"]
+  E["the words on the screen"]
+  A -->|"a reader"| B
+  B -->|"the kernel<br>and the axioms"| C
+  C -->|"the compiler<br>and the swaps"| D
+  D -->|"main,<br>the system,<br>the machine"| E
+```
+
+Each arrow of @fig-links is a **link**. The till failed at the third, with the swap, and at the fourth, with `1O`. `bill` and `total_next` are about the second, and there nothing was wrong.
+
+So a proof and a test do different work. A theorem about every input goes through one link. A test of the executable goes through every link from the definition to the screen, for one input.
+
+## 3. The Python that Dafny writes
+
+### The clauses stay behind {#c3-python}
+
+Dafny gives you a program too. What does that one rest on? Outside your clone of the course, make a new folder:
+
+```bash
+mkdir dafny25
+cd dafny25
+```
+
+Write this file in it. `Pay` gives what is left to pay after a coupon:
+
+```{.dafny filename="pay.dfy"}
+method Pay(price: nat, coupon: nat) returns (left: nat)
+  requires coupon <= price
+  ensures left + coupon == price
+{
+  left := price - coupon;
+}
+
+method Main()
+{
+  var left := Pay(20, 5);
+  print left, "\n";
+}
+```
+
+Run it with `dafny run --target py pay.dfy`:
+
+~~~{.text .run}
+Dafny program verifier finished with 2 verified, 0 errors
+15
+~~~
+
+Dafny proves the clauses first, and then writes a program in Python and runs it. To keep that program, use `dafny build --target py pay.dfy`. It verifies the file again, and leaves a folder, `pay-py`. In there, the file `module_.py` has this:
+
+```{.python .norun}
+    @staticmethod
+    def Pay(price, coupon):
+        left: int = int(0)
+        left = (price) - (coupon)
+        return left
+```
+
+What of the method is in it? The subtraction, and the `return`. What is not?
+
+- `requires` and `ensures` are not there.
+- Of `nat` there is only `int`, for `left`. It is a type hint, and nobody checks a type hint when the program runs ([lesson 23](l23_concept_python_contract.qmd#c3-numbers)).
+
+So the program has no clauses. It is as with an erased proof in lesson 11: the check was made before. And if Dafny cannot prove a condition, `dafny build` writes no Python.
+
+What does the 15 rest on, then?
+
+- the clauses, which a reader has to judge;
+- Dafny's verifier, with its solver. You take their word: here no small kernel checks a finished proof;
+- the translation from Dafny to Python;
+- the files that go with `module_.py` in `pay-py`;
+- Python.
+
+One more thing belongs on this list: the caller.
+
+### A caller that Dafny never sees {#c3-caller}
+
+The folder `pay-py` holds ordinary Python, so another file can call `Pay`. In `dafny25`, write one of your own:
+
+```{.python .norun filename="call.py"}
+import sys
+sys.path.append("pay-py")
+import module_
+
+print(module_.default__.Pay(20, 5))
+print(module_.default__.Pay(5, 8))
+```
+
+`sys.path.append` tells Python in which folder to look, and `module_.default__` is where Dafny put the method. Before you run it: what does the last line print? `python call.py` prints 15, and then $-3$.
+
+No `nat` can be $-3$. What happened to the proof?
+
+- **In Dafny a caller proves the precondition.** Write `Pay(5, 8)` in `Main`, and Dafny gives an error: "a precondition for this call could not be proved".
+- **In Python nobody asks.** The clause `requires` is not in the file, and the subtraction runs.
+
+The clause of `ensures` still holds, since $-3 + 8 = 5$. What broke is the type of the answer. And Dafny proved nothing false: it spoke of the calls that meet the precondition, and this one does not.
+
+::: {.callout-important title="Who checks the call?"}
+Whoever calls from outside checks first, with `if 0 <= coupon <= price:`, as `if h :` did in [lesson 11](../u02_correctness_state/l11_concept_bounds_erasure.qmd#c3-outside).
+:::
+
+Why the 0? Because `nat` is a condition too, and Python does not check it. `Pay(5, -8)` meets `coupon <= price`, and it gives 13: more to pay than the price.
+
+The border can be crossed in the other direction. When Dafny calls something that it did not write, it cannot prove what that code does, so its clause is trusted. The method is marked `{:extern}`, and `dafny audit` lists it ([Exercise 4 of the exercise page](l25_exercises_trusted_base.qmd#exercise-4-intermediate)).
+
+## 4. Read a trusted base
+
+### Three questions for a README {#c4-antt}
+
+Some tools say of themselves that they are verified. Of such a tool, ask three things:
+
+1. What is the **exact claim**?
+2. Which **system** is the claim about?
+3. What does the check **trust**?
+
+Try them on a real document. AnTT is a proof assistant, as Lean is. We do not install it, and nothing of it was run for this page: we read one section of its README, ["Trusted base", at commit `3237c14`](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/antt/README.md#trusted-base). Read it now, with its note 5, and answer the three questions on paper before you go on.
+
+There are two kernels in it, a fast one and a slow one. The command `antt check` uses the fast one.
+
+**The claim** is about the definitions with no axiom that the rules of the slow kernel accept: they "include no proof of false". The authors say that they proved it, and that they have not published the proof.
+
+**The system** is the rules of the slow kernel, "as translated to Lean" by a tool, Aeneas. It is not the fast kernel. And the note adds that "the proof does not cover the code around those rules".
+
+**What `antt check` trusts** is a list:
+
+- the fast kernel, and the code that passes terms to it;
+- a cache from earlier runs;
+- the native extensions that are enabled;
+- three libraries, and the Rust toolchain;
+- for the statement, the program that turns your source into it.
+
+Put the answers side by side. The proof is about the slow kernel, and the everyday command uses the fast one. The section does not hide it: you have to read which kernel each sentence names. A proof about a part says nothing of the code around it.
+
+For an important theorem, the section adds three commands. What they check again, and what they leave, is [Exercise 5 of the exercise page](l25_exercises_trusted_base.qmd#exercise-5-intermediate).
+
+### Side by side {#c4-table}
+
+You have now met several tools that say "yes", each about something else. Each one leaves a list. Compare the lists, and not the word "verified":
+
+| The answer | What it speaks of | What it rests on |
+|--------------------------|--------------------------|------------------------------------------|
+| 1. a Lean theorem, accepted by comparator | the definition, for the inputs that the statement names | the contract, the axioms, the project's settings, the program that turns the source into statements, the kernel, comparator and its sandbox |
+| 2. what a Lean executable prints | this run | the compiler, its swaps, `main`, the system |
+| 3. "0 errors" from Dafny | the method, for every call that meets its precondition | the clauses, the verifier and its solver, and what `dafny audit` lists |
+| 4. what Dafny's Python prints | this run | what row 3 rests on, and the translation, Python and the caller |
+| 5. a counterexample from CrossHair, replayed ([lesson 24](l24_concept_crosshair_search.qmd#c1-replay)) | this call, in the Python program itself | the contract and Python |
+
+Two rows are worth a second look. Row 2 does not name the theorem: the till had one, and printed 44. Row 5 does not name CrossHair: the replay makes the call without it, so it does not matter how the call was found.
+
+The comparative audit of week 14 asks you for such lists.
+
+## Common errors {#common-errors}
+
+**Testing the program with `by decide`.** You want to know if the till is right, and you write a theorem.
+
+- *Why:* `by decide` computes with the definition. `bill` was accepted on the day that the till printed 44.
+- *Correction:* write the test as a `#guard`, which runs the program, or run the executable.
+
+**"The audit is clean, so it rests on nothing."**
+
+- *Why:* the audit lists axioms. It does not list the statement and the kernel, which each theorem rests on, nor the compiler, which each executable rests on.
+- *Correction:* say "it rests on no axiom, or only on the standard ones", and then name the rest of the trusted base.
+
+## A frequent question {#a-frequent-question}
+
+**If so much is trusted, what was the proof for?** The proof takes off the list the function that you wrote.
+
+Take [lesson 20's `firstIdx`](l20_concept_first_occurrence.qmd#c1-clauses). Without the proofs of its three clauses, the function itself would be on the list, for every list of numbers that nobody tried. With them, a reader has three clauses to judge.
+
+And for most of what stays on the list there is something to do: a reader for the statement, a second kernel, a proof for the swap, a test of the executable.
+
+Look at what failed today. It was not the kernel, and it was not the compiler. It was two lines that somebody of the store wrote: the swap, and the `filterMap`.
+
+## Exercises
+
+- In the [lab](l25_lab_trusted_base.md) you work on lesson 20's search, with a colleague's quick search swapped in. You read a failure, and you have four tasks: *two functions under one name* (Exercise 1), *a swap with a proof* (Exercise 2), *words in, words out* (Exercise 3) and *what the verdict covers* (Exercise 4).
+- In the [exercises with solutions](l25_exercises_trusted_base.qmd), answer on paper first. Then run it, the Lean in your `Scratch.lean` and the Dafny in your `dafny25`:
+    - *The definition or the program?* (Exercises 1 and 2), after section 2.
+    - *The Python that Dafny writes* (Exercise 3), after section 3.
+    - *Who would notice?* (Exercise 4), after section 3.
+    - *Read a trusted base* (Exercises 5 and 6), after section 4.
+
+## Summary
+
+| Concept | When | Call / formula |
+|---------------|--------------------------------------|--------------------------------------|
+| **Trusted base** | of any answer: all that it rests on and nothing in the check would show to be wrong | what has to be right, and what would tell me? |
+| **Kernel** | it checks the whole term of a proof against the statement, and refuses one that is not a proof, whichever tactic built it; a term that leans on an axiom passes, and the audit shows it; the kernel itself is trusted | `#print axioms bill` |
+| **What comparator rests on** | it builds the file in a sandbox, compares statements and their definitions with the contract's (a hole, by its type only), refuses other axioms in their proofs, and gives these to the kernel again; it trusts the contract, the project's settings, the program that turns the source into statements, the sandbox, the kernel and itself | `lake comparator` |
+| **The definition and the program** | a theorem speaks of the function as it is defined; `#eval`, `#guard` and an executable run the program that Lean makes from it; that the two agree is trusted | `bill` says 300, and the till prints 44 |
+| **Swap** | after the line, programs run `g` where they call `f`, with exceptions (a very small `f`, for example, may keep its own program): it asks for the same type and for no proof, and neither the audit nor comparator mentions it, so look for it in the source | `attribute [implemented_by g] f` |
+| **Proved swap** | the same swap from a proved equation, `h : @f = @g`; Lean makes it whatever `h` rests on, so audit `h`; comparator speaks of `h` only if the contract names it, or a theorem that uses it | `attribute [csimp] h` |
+| **What is around the function** | `main` turns words into arguments and the answer into words, and no theorem about the function speaks of it; a test of the executable goes through every link from the definition to the screen, for one input | `till 5 1O 8` prints 13 |
+| **Dafny's Python** | Dafny proves the clauses, and then writes Python without them; that program rests on the verifier and its solver, on the translation, on Python and on callers that keep the preconditions | `if 0 <= coupon <= price:` |
+| **Three questions** | of a tool that says that it is verified; a proof about a part says nothing of the code around it | the exact claim, the system, what the check trusts |
+
+## Key points
+
+- An accepted theorem rests on its statement, on the program that turns your source into it, on the axioms that the audit lists and on the kernel, which checks the whole proof. A term that is not a proof does not pass the kernel, whichever tactic built it. Comparator adds a comparison with the contract and a second check by the kernel; the contract it trusts, so you read it.
+- A theorem speaks of the definition; `#eval`, `#guard` and an executable run the program. With `implemented_by` the two can part, and neither the audit nor comparator says so. Look for `implemented_by`, `extern` and `csimp` in the source, audit the theorem that a `csimp` names, and run the program on inputs whose answer you know.
+- To swap one function for another with a proof, prove that the two functions are equal, for every argument, and give that theorem to `csimp`. If an input tells them apart, the equation is false: prove that instead.
+- The Python that Dafny writes has the instructions and none of the clauses. A caller in Dafny has to prove the preconditions; a caller in Python is not asked, so it has to check them itself.
+- When a tool says that it is verified, ask for the exact claim, for the system that the claim is about, and for what the check trusts. A proof about one part says nothing of the code around it.
+
+## Where to go deeper
+
+This is optional: what the lab and the exercises need is on this page.
+
+- **What a checked proof rests on, in Lean's own words:** [Validating a Lean Proof](https://lean-lang.org/doc/reference/4.37.1/ValidatingProofs/), in the Lean reference for this release: its sections on printing axioms and on comparator.
