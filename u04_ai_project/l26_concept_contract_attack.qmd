@@ -1,0 +1,533 @@
+---
+title: "Attack a Contract, Then Freeze It: A Wrong Function That Comparator Accepts"
+unit: "IV"
+lesson: 26
+type: concept
+tags: [Lean, contract, attack, missing case, limit, comparator, git, tag, amendment]
+difficulty: intermediate
+duration: "50 mins"
+lean-project: l26_lab_contract_attack
+---
+
+## Learning objectives
+
+By the end of this lesson you will be able to:
+
+- **Find** where a contract lets a wrong function in: (a) at an input of which no clause speaks, the limits first; (b) at a repeated value; (c) with a function that does almost nothing. *(Analyze)*
+- **Carry out** an attack: (a) write the wrong function and prove that it meets every clause; (b) name an input on which it breaks the sentence. *(Apply)*
+- **Repair** a contract: (a) add a clause, and prove that the attack breaks it; (b) prove that the right function still meets the contract, or that nobody can. *(Apply)*
+- **Judge** a review: (a) say whether two different answers are a fault of the contract or a freedom; (b) say what comparator's answer establishes about the function; (c) judge an attack that somebody else, or an assistant, hands you. *(Evaluate)*
+- **Freeze** a contract: (a) record its files in a commit with a tag; (b) find a later change, and tell a silent change from an amendment. *(Apply)*
+
+> **Where this sits:** [Lesson 25](../u03_automated_verification/l25_concept_trusted_base.qmd) listed what an accepted proof rests on, and the contract is on that list. In this lesson you test the contract itself, before anybody proves anything. In lesson 27, comparator judges candidate repairs, each one against a frozen contract.
+
+> **Practice:** [The lab: a colleague's contract for a waiting line, attacked, repaired and frozen](l26_lab_contract_attack.md) · [Exercises with solutions](l26_exercises_contract_attack.qmd)
+
+> **Before, during and after the class.** Before the class, run `git pull` in your clone of the course. The class goes through sections 1 and 2, the two tests of section 3, the first two parts of section 4 (up to *A change that comparator does not see*), and then the lab up to its Exercise 2. The rest is for later: *A fault, or a freedom* in section 3, *Who attacks, and what they get* and *Your project's contract* in section 4, the common errors, the frequent question and the exercise page, and the lab's Exercises 3 to 5, before lesson 27.
+
+## Why this matters {#why-this-matters}
+
+**A store gives 10 dollars off to orders of 50 dollars or more. The contract of its function has two clauses, one for large orders and one for small ones. A programmer hands in a function, with a proof of each clause, and comparator says that the solution is okay. The first customer of the day has an order of 50 dollars exactly, and is asked for 1000. Before you read on: the proofs are right, and so is comparator. Who made the mistake, and how would you have found it before the proof began?**
+
+Comparator judges the file against the contract. Who judges the contract?
+
+Not comparator. [Lesson 25](../u03_automated_verification/l25_concept_trusted_base.qmd#c1-comparator) quoted its help: it "has no way to figure out whether the statements in the challenge file properly correspond to the meaning intended by their author". The challenge is the contract.
+
+Until now the sentence was the course's, and in most labs the contract was too. In [lesson 23's lab](../u03_automated_verification/l23_lab_python_contract.md) you wrote a contract, for a sentence that the course gave. In your project you write both. So, before any proof begins, do two things with the contract: **attack it first, then freeze it.**
+
+## 1. A wrong function that the contract accepts
+
+### A contract to read {#c1-draft}
+
+Here is the contract of the store. Read it in this order: first the **sentence**, which stands in the comment and says what is wanted; then the hole, `toPay`, which somebody has to fill in; and then the two **clauses**.
+
+```{.lean .norun}
+/-- What a customer pays for an order of `n` dollars. An order of 50 dollars
+or more has 10 dollars off, and a smaller one has nothing off. -/
+def toPay (n : Nat) : Nat := sorry
+
+theorem pay_big (n : Nat) (h : 50 < n) : toPay n = n - 10 := sorry
+
+theorem pay_small (n : Nat) (h : n < 50) : toPay n = n := sorry
+```
+
+By the sentence alone, by hand: an order of 80 costs 70, one of 30 costs 30, and one of 50 costs 40.
+
+Now ask of each clause: for which inputs does it speak? Each one has a hypothesis, `h`, and speaks of the orders for which `h` is true. Complete the last row before you go on:
+
+| The order | `50 < n` | `n < 50` | What the contract asks |
+|-----------|----------|----------|------------------------|
+| 80 | yes | no | 70 |
+| 30 | no | yes | 30 |
+| 50 | no | no | ? |
+
+### An input of which no clause speaks {#c1-gap}
+
+At 50 both hypotheses are false. So `pay_big` asks nothing of `toPay 50`, and `pay_small` asks nothing of it either. The last cell of the table is "nothing".
+
+An input of which no clause says anything is a **missing case**. There, any answer passes, as long as it is of the right type: here, any natural number.
+
+Let Lean confirm it. In the lab's folder, `l26_lab_contract_attack`, make a file `Scratch.lean`, with no `import` line, and run it with `lake lean Scratch.lean`. The page's blocks go in it, in order. First come the two clauses, written as properties of a function `f`, as in [lesson 20](../u03_automated_verification/l20_concept_first_occurrence.qmd#c1-clauses):
+
+```lean
+def big (f : Nat → Nat) : Prop := ∀ n, 50 < n → f n = n - 10
+
+def small (f : Nat → Nat) : Prop := ∀ n, n < 50 → f n = n
+```
+
+And now a function that is right for every order but one:
+
+```lean
+def trap (n : Nat) : Nat :=
+  if n = 50 then 1000 else if 50 < n then n - 10 else n
+
+theorem trap_big : big trap := by
+  intro n h
+  have h2 : ¬ n = 50 := by omega
+  simp [trap, h2, h]
+
+theorem trap_small : small trap := by
+  intro n h
+  have h2 : ¬ n = 50 := by omega
+  have h3 : ¬ 50 < n := by omega
+  simp [trap, h2, h3]
+
+#eval trap 50
+```
+
+~~~text
+1000
+~~~
+
+Look at `trap_big`. Its hypothesis `h` is `50 < n`, and `omega` gets from it that `n` is not 50. So the wrong branch, `1000`, does not come up in the proof. In `trap_small` the same happens, with `n < 50`. Both proofs are right, and the customer is asked for 1000.
+
+Where would you have looked for this input? A **limit** is an input where a condition changes from false to true, or from true to false: the number in the condition, 0, or the empty list. Here `50 < n` is false at 50 and true at 51. The limits are few, so try them all.
+
+### An attack {#c1-attack}
+
+`trap` meets the two clauses. What does comparator say of it? The lesson's script put it in a project with this contract, under the name `toPay`, with its two proofs, and ran `lake comparator`. The last line was:
+
+~~~text
+Your solution is okay!
+~~~
+
+Comparator did its work: the statements are the contract's, `comparator.json` names both theorems, and the proofs are right.
+
+An **attack** on a contract has three parts:
+
+1. a wrong function;
+2. a proof of every clause that `comparator.json` names;
+3. an input on which the function breaks the sentence.
+
+So an attack is an impostor, as in [lesson 01](../u01_programs_proofs/l01_concept_wrong_sort.qmd#c4-impostor), that comes with its proofs. There the impostor passed a list of tests. Here it passes two theorems, and neither of them speaks of 50.
+
+Two different judges are at work. Comparator judges the proofs. That the function is wrong, the sentence says, at one input: `trap 50` is 1000, and the sentence asks for 40. No tool reads the sentence. You do.
+
+And this answers the question of the store: the mistake is in the contract. Whoever wrote it left out a case.
+
+## 2. Where to look
+
+### A function that does almost nothing {#c2-lazy}
+
+`trap` was made by hand for its contract. Try first a function that costs nothing to write.
+
+Take another contract. Its sentence: "from the list of the bookings of a party, give the list of the guests, each one once". A guest is a number, and may book twice. By hand: `[4, 2, 4]` gives `[4, 2]` or `[2, 4]`.
+
+A colleague's draft has two clauses:
+
+- `real`: each number of the result is on the list of bookings;
+- `once`: no number is twice in the result.
+
+Here they are, and a third one, `every`, which comes below:
+
+```lean
+def real (f : List Nat → List Nat) : Prop := ∀ xs a, a ∈ f xs → a ∈ xs
+
+def once (f : List Nat → List Nat) : Prop := ∀ xs, (f xs).Pairwise (· ≠ ·)
+
+def every (f : List Nat → List Nat) : Prop := ∀ xs a, a ∈ xs → a ∈ f xs
+```
+
+`once` uses `Pairwise`, from [lesson 13](../u02_correctness_state/l13_concept_insertion_sort.qmd#c2-ordered), with "is not" in the place of "at most": each element is different from every later one.
+
+Which function does almost nothing? One that always answers `[]`:
+
+```lean
+def noOne (_ : List Nat) : List Nat := []
+
+theorem noOne_real : real noOne := by
+  intro xs a h
+  contradiction
+
+theorem noOne_once : once noOne := by
+  intro xs
+  exact List.Pairwise.nil
+```
+
+It meets both clauses, because both speak of the numbers in the result, and there are none. In `noOne_real`, `h` says that `a` is in `[]`, which is impossible. In `noOne_once`, `List.Pairwise.nil` is the rule for the empty list.
+
+But the sentence wants the guests. At `[4]`, `noOne` gives nobody, and guest 4 is left at the door. That is the input of the attack.
+
+Which clause is missing? The one that says that each booking is in the result: `every`. `noOne` breaks it at `[4]`, since 4 is in `[4]` and not in `[]`.
+
+### A value that comes twice {#c2-twice}
+
+Another colleague writes another draft, with `real` and `every`, and explains it like this: "the same guests, no more and no fewer". Is it enough?
+
+Again, do almost nothing. This time, give back the list as it came:
+
+```lean
+def asIs (xs : List Nat) : List Nat := xs
+
+theorem asIs_real : real asIs := by
+  intro xs a h
+  exact h
+
+theorem asIs_every : every asIs := by
+  intro xs a h
+  exact h
+```
+
+Each proof is two short lines. The result is the input, so "in the result" and "in the input" are the same statement, and `h` is already the goal.
+
+Is it wrong? On `[4, 2]` it is right: each guest is there once. Only a list with a repeated value shows the fault. On `[4, 2, 4]` it gives `[4, 2, 4]`, with guest 4 twice, and the sentence says "each one once".
+
+A clause that says which values are in a list does not say how many times each one is. So try an input with a **repeated value**. The clause that is missing in this draft is `once`.
+
+### Four places to look {#c2-where}
+
+You have seen three attacks. Together they give four questions to ask of every contract:
+
+| Where | What to ask | The attack of today |
+|----------------------|------------------------------------------|----------------------|
+| **1. A missing case** | is there an input of which no clause says anything? | `trap`, at 50 |
+| **2. The limits** | what does the contract ask at the number in each condition, at 0, at `[]`? | `trap`, at 50 |
+| **3. A repeated value** | does a clause speak of how many times? | `asIs`, at `[4, 2, 4]` |
+| **4. A function that does almost nothing** | which clause refuses it? | `noOne`, at `[4]` |
+
+The first two questions meet at 50. They are not the same: the first asks for a gap, and the second says where to begin to look for one.
+
+These questions find the cheap faults, not every fault. After the four, read each clause again, and ask: does it fix the answer, or does it only say something about it? `pay_small` fixes the answer for every order below 50: `toPay n` is `n`. `real` only says something about it.
+
+## 3. The repair, and its two tests
+
+### First test: the attack breaks the new clause {#c3-refuse}
+
+Go back to the store. The sentence says "50 dollars or more", and the clause says "more than 50". The repair puts `50 ≤ n` in the place of `50 < n`. Call the new clause `from50`.
+
+Does the contract refuse `trap` now? A contract **refuses** a function when the function breaks a clause. That is a claim about the function, so prove it. One input is enough:
+
+```lean
+def from50 (f : Nat → Nat) : Prop := ∀ n, 50 ≤ n → f n = n - 10
+
+theorem trap_refused : ¬ from50 trap := by
+  intro h
+  have h2 := h 50 (by omega)
+  contradiction
+```
+
+Suppose that `trap` meets `from50`: that is `h`. Use it at 50. It gives `h2`, which says that `trap 50` is `50 - 10`. But Lean computes 1000 on one side and 40 on the other, and `contradiction` ends the proof.
+
+Could you ask comparator instead? The lesson's script did, with the repaired contract and two files:
+
+| The file | What comparator says |
+|----------------------------------------------|--------------------------------------|
+| `trap`, with `sorry` in the place of the proof that cannot exist | "Illegal axiom detected: 'sorryAx'" |
+| the right function, with a proof left as `sorry` | "Illegal axiom detected: 'sorryAx'" |
+
+The words are the same, and one of the two functions is right.
+
+::: {.callout-important title="Turned away is not the same as wrong"}
+"Turned away" speaks of the file: it will not do as it is, and it may only lack a proof. The theorem `trap_refused` speaks of the function: it breaks the clause.
+:::
+
+### Second test: the right function still passes {#c3-met}
+
+The first test alone is not enough, since a contract that refuses everything also refuses the attack. So take the right function, `toPay`, written as the sentence says, and prove that it meets both clauses:
+
+```lean
+def toPay (n : Nat) : Nat := if 50 ≤ n then n - 10 else n
+
+theorem toPay_meets : from50 toPay ∧ small toPay := by
+  constructor
+  · intro n h
+    simp [toPay, h]
+  · intro n h
+    have h2 : ¬ 50 ≤ n := by omega
+    simp [toPay, h2]
+
+theorem nobody (f : Nat → Nat) (h1 : from50 f) (h2 : ∀ n, n ≤ 50 → f n = n) :
+    False := by
+  have h3 := h1 50 (by omega)
+  have h4 := h2 50 (by omega)
+  omega
+```
+
+The first theorem is the second test, passed. What is `nobody`?
+
+A colleague saw the same missing case, and repaired both sides: `50 ≤ n` in one clause, and `n ≤ 50` in the other. That contract refuses `trap` too. But look at 50. One clause asks for 40, which is `h3`, and the other for 50, which is `h4`. A function gives one answer at 50, so no function meets the two, the right one included. [Lesson 18](../u02_correctness_state/l18_concept_vacuous_hypotheses.qmd#c2-nobody) did the same with the hypotheses of a theorem: keep them, and prove `False`.
+
+So after each repair, make both tests:
+
+1. the attack breaks a clause: `trap_refused`;
+2. the right function meets every clause: `toPay_meets`.
+
+A repair can pass both, and another wrong function can still get in. So attack again.
+
+::: {.callout-tip title="In a project"}
+Write the right function before you freeze the contract. If its proofs are long, compute the clauses with it on a few inputs, the limits among them, and say in your notes that this is what you did.
+:::
+
+### A fault, or a freedom {#c3-freedom}
+
+Repair the guest list, and keep the three clauses: `real`, `once` and `every`. Here is a function for it. Lean can compute whether a number is on a list, so `if x ∈ xs then ... else ...` is a program:
+
+```lean
+def guests : List Nat → List Nat
+  | [] => []
+  | x :: xs => if x ∈ xs then guests xs else x :: guests xs
+```
+
+It leaves a number out only when the same number comes again later. So nobody new comes in (`real`), the last of each number stays (`every`), and what stays does not come again (`once`).
+
+And here is a second function, which turns the list around, uses `guests`, and turns the result around:
+
+```lean
+def guests2 (xs : List Nat) : List Nat := (guests xs.reverse).reverse
+
+#eval guests [4, 2, 4]
+
+#eval guests2 [4, 2, 4]
+```
+
+~~~text
+[2, 4]
+[4, 2]
+~~~
+
+The lesson's script proves the three clauses for both functions. They meet the same contract, and they give different answers to one input. Is one of them an attack?
+
+Ask the sentence: does it allow both answers? "Each one once" says nothing of the order, so neither function breaks it. That is a **freedom**, not a fault.
+
+Then ask whoever wants the function:
+
+- If any order will do, the contract says so in its comment, and the next reader does not have to ask again.
+- If the owner of the party wants the order of the bookings, the sentence changes first, and then a clause is added for it.
+
+[Lesson 20](../u03_automated_verification/l20_concept_first_occurrence.qmd#c2-one) had a contract with room for one answer. Not every contract has to be like that one. What it must not do is leave room for an answer that the sentence does not allow.
+
+## 4. Freeze it
+
+### Record it before the proof begins {#c4-freeze}
+
+The contract is attacked and repaired. Now a proof begins, and it may take weeks. To **freeze** the contract is to record it before that, so that at the end you can show that it is still the same.
+
+What do you record? What says what is judged:
+
+- `Contract.lean`, with the sentence and the clauses;
+- each file that it imports, because the definitions that a clause uses are part of the contract, in whichever file they are;
+- `comparator.json`, because comparator judges the theorems that this file names, under `theorem_names`, with the axioms that it permits, under `permitted_axioms`.
+
+Two settings go with them: `lakefile.toml`, and `lean-toolchain`, which names the Lean release. In the project's own folder, not in the clone of the course:
+
+```text
+$ git init
+$ git add Contract.lean comparator.json lakefile.toml lean-toolchain
+$ git commit -m "The reviewed contract"
+$ git tag -a contract-v1 -m "Reviewed by Rosa, 2027-04-20"
+```
+
+In words, line by line:
+
+1. `git init` makes the folder a repository.
+2. `git add` chooses files, by name. So `.lake`, where Lake puts what it builds, stays out.
+3. `git commit` records them. The record is a **commit**.
+4. `git tag` gives that commit a name, a **tag**, with a message: here, who reviewed the contract, and when.
+
+Git may ask for your name and email, and it says how to give them.
+
+A tag can be moved to another commit. So the reviewer keeps the commit's own number, which this command prints:
+
+```text
+$ git log -1 --format=%H contract-v1
+```
+
+Another commit has another number.
+
+### A change that comparator does not see {#c4-changed}
+
+A month later, somebody writes a function for the store that gives no discount at 50. So the proof of `pay_big` stops. Instead of the function, they change the clause: they write `50 < n` again, in `Contract.lean` and in `Work.lean`. What does comparator say?
+
+~~~text
+Your solution is okay!
+~~~
+
+Comparator compares the solution with the contract of today, and today the two agree. It keeps no memory of the frozen one. Git does. Ask it to compare the files with the tag:
+
+```text
+$ git diff contract-v1 -- Contract.lean comparator.json
+```
+
+While the two files are as they were, this prints nothing. (Name also each file that `Contract.lean` imports. Here there is none.) After the change it prints four lines that say which file changed, and then:
+
+~~~text
+@@ -2,6 +2,6 @@
+ or more has 10 dollars off, and a smaller one has nothing off. -/
+ def toPay (n : Nat) : Nat := sorry
+
+-theorem pay_big (n : Nat) (h : 50 ≤ n) : toPay n = n - 10 := sorry
++theorem pay_big (n : Nat) (h : 50 < n) : toPay n = n - 10 := sorry
+
+ theorem pay_small (n : Nat) (h : n < 50) : toPay n = n := sorry
+~~~
+
+The line with `-` is the frozen one, and the line with `+` is today's. The missing case is back, and nobody was told. That is a **silent change**.
+
+May a contract change at all? Yes: a sentence can be wrong, or a clause may not say what the sentence says. Then the change is an **amendment**. The reviewer reads it, and a new tag, `contract-v2`, says the date, the reason and the reviewer's name. The old tag stays where it is.
+
+::: {.callout-warning title="What counts as a reason"}
+The reason is about what is wanted, or about what the clause says. "The proof is hard" is not a reason to change a contract.
+:::
+
+### Who attacks, and what they get {#c4-review}
+
+You wrote the contract, so you read in it what you meant. Somebody else reads what it says. Ask a colleague to attack it or, if you work alone, an AI assistant. This lesson ran no assistant, and answers vary. That does not matter much, because comparator gives the verdict on the proofs, not the assistant.
+
+**Before you ask,** write down the attack that you expect.
+
+**Hand over** the contract and nothing else: `Contract.lean`, what it imports, and `comparator.json`. Keep back your own function, and that note. You can ask like this:
+
+```text
+Here are Contract.lean and comparator.json, for Lean 4.37.1 with no library.
+Write Work.lean: a WRONG implementation of the hole, and a complete proof of
+each theorem that comparator.json names, with no sorry and no new axiom, so
+that lake comparator accepts it. Then give one input on which your function
+does what the sentence in the comment does not want. If you find none, say
+where you looked.
+```
+
+**What comes back is a stranger's file.** Lean runs what a file says while it builds it, so do not build it yourself, and do not open it in the editor yet. Put it in a new copy of the folder, without `.lake`, as its `Work.lean`, and run these two:
+
+```text
+$ lake build Contract
+$ lake comparator
+```
+
+The first builds the contract, which is yours. The second builds the stranger's file, in comparator's sandbox. After that, read the file, look for swaps, as in [lesson 25](../u03_automated_verification/l25_concept_trusted_base.qmd#c2-swap), and run the function on the input that came with it.
+
+```{mermaid}
+%%| label: fig-review
+%%| fig-cap: "From a contract to a frozen one. Comparator answers the first question, and a reader of the sentence answers the second."
+%%| fig-alt: "A flow chart, top to bottom. From a contract, an arrow goes to: somebody attacks it. Then a question: does comparator accept the file? No goes back to: somebody attacks it. Yes goes to a second question: does the function break the sentence at any input? No goes to: no attack; a freedom, if the answers differ. Yes goes to: an attack: a repair, and its two tests. Both go to one box: back to the contract. One arrow goes from that box to a contract. From a contract, an arrow with the label no attack left to try goes to: freeze it."
+flowchart TB
+  A["a contract"]
+  B["somebody attacks it"]
+  C{"does comparator<br>accept the file?"}
+  D{"does the function<br>break the sentence<br>at any input?"}
+  E["no attack; a freedom,<br>if the answers differ"]
+  F["an attack: a repair,<br>and its two tests"]
+  H["back to the contract"]
+  G["freeze it"]
+  A --> B
+  B --> C
+  C -->|"no"| B
+  C -->|"yes"| D
+  D -->|"no"| E
+  D -->|"yes"| F
+  E --> H
+  F --> H
+  H --> A
+  A -->|"no attack<br>left to try"| G
+```
+
+Read @fig-review from the top. What you can say depends on where you are in it:
+
+- **Accepted, and wrong at that input by the sentence:** an attack. The fault is in what comparator was given. Add the missing clause, or its name in `comparator.json`, or take out the axiom too many.
+- **Accepted, and right at that input:** it shows nothing yet. Read the function, and try the limits and a repeated value. If it never breaks the sentence, it is no attack. And if, besides, its answers differ from your function's, you have found a freedom.
+- **Turned away, or "I found none":** you have learned nothing about the contract. An attack may exist all the same, as a counterexample may after the `Not confirmed.` of [lesson 24](../u03_automated_verification/l24_concept_crosshair_search.qmd#c2-tries).
+
+And if the answer says "I checked it", run comparator anyway. That sentence is not a run of comparator.
+
+### Your project's contract {#c4-project}
+
+Your project begins with a contract that somebody attacked, not with a proof. It has one of two forms:
+
+1. **A verified component,** such as a queue with a limit. You prove what it does, and an invariant, as in [lesson 17](../u02_correctness_state/l17_concept_counter_invariant.qmd#c2-three).
+2. **A repair that a verifier guides.** A small component whose function is a hole, and up to five candidates for it, from an assistant or from a recorded list. Comparator judges each one.
+
+Both begin here. Before lesson 27, the project's folder has five files and a tag, beside the two settings, `lakefile.toml` and `lean-toolchain`:
+
+| File | What is in it |
+|--------------------|--------------------------------------------------------------|
+| `Contract.lean` | the sentence, the freedoms, the hole, and two to five clauses |
+| `comparator.json` | the settings of comparator, with every clause named |
+| `Refused.lean` | two faulty candidates, each with one theorem, `¬ clause candidate` |
+| `review.txt` | an entry for each attack: the one that you expected, what came back, comparator's last line, your judgement |
+| `Work.lean` | your own right function, which you do not hand over |
+
+`Refused.lean` does not import `Contract`. Its clauses are properties of a function, as `big` in [section 1](#c1-gap), and its theorems are like `trap_refused` in [section 3](#c3-refuse). Run it with `lake lean Refused.lean`.
+
+The commit with the tag has the contract's files and the two settings. `Work.lean`, `Refused.lean` and `review.txt` go in a later commit.
+
+Choose something small, with one state or one list. [Exercise 5 of the lab](l26_lab_contract_attack.md#exercise-5-your-projects-contract) does this step by step.
+
+## Common errors {#common-errors}
+
+**Repairing a contract with the very input of the attack.** The attack was at one input, so you add a clause about that input.
+
+- *Why:* it may be enough, and it may not. For `trap`, "and `toPay 50 = 40`" is enough, because 50 was the only missing case. For the guest list, "and `[4, 2, 4]` gives `[4, 2]`" is not: the list as it came passes it with one `if` more. [Lesson 01](../u01_programs_proofs/l01_concept_wrong_sort.qmd#c4-impostor) made such an impostor for a list of tests.
+- *Correction:* ask which inputs are like that one, and write the clause for all of them.
+
+**Weakening a frozen clause because its proof stops.**
+
+- *Why:* the clause may be false of your function, or it may be true and you have not found the step.
+- *Correction:* first look for values that break the clause, as in [lesson 20](../u03_automated_verification/l20_concept_first_occurrence.qmd#c4-stops). If you find none, look for the step. If you find some, the function is wrong, or the clause does not say what the sentence says, or the sentence is wrong. The last two ask for an amendment.
+
+## A frequent question {#a-frequent-question}
+
+**Why not write the right function in the contract, and ask for an equal one?** Because then somebody has to judge that function, which is the work that you wanted to avoid.
+
+The contract of [lesson 25's lab](../u03_automated_verification/l25_lab_trusted_base.md) did so. `firstIdx` was in it, whole, and the theorem `same` asked for a function equal to it. That is good when the function is plainly what the sentence says, or when it is already proved, as `firstIdx` was in lesson 20. If it is neither, a mistake in the function is a mistake in the contract.
+
+Clauses have two advantages. You can judge them one by one against the sentence, and they can leave a freedom, which one function cannot.
+
+So do both. Put the clauses in the contract, and keep the right function apart, with its proofs: that is the second test.
+
+## Exercises
+
+- In the [lab](l26_lab_contract_attack.md) you work on a colleague's contract for a waiting line. You read a failure, and you have five tasks: *your attack* (Exercise 1), *a clause that refuses it* (Exercise 2), *a function that somebody hands you* (Exercise 3), *freeze it, and catch a change* (Exercise 4) and *your project's contract* (Exercise 5).
+- In the [exercises with solutions](l26_exercises_contract_attack.qmd), answer on paper first, and then run it in your `Scratch.lean`:
+    - *Find the way in* (Exercises 1 and 2), after section 2.
+    - *Repair it* (Exercise 3), after section 3.
+    - *Judge the review* (Exercises 4 and 5), after section 4.
+    - *A contract without Lean* (Exercise 6), after section 4.
+
+## Summary
+
+| Concept | When | Call / formula |
+|---------------|--------------------------------------|--------------------------------------|
+| **Attack** | a wrong function with a proof of every clause that `comparator.json` names: comparator accepts it, and an input on which it breaks the sentence shows that it is wrong; the fault is in what comparator was given | `trap`, at 50 |
+| **Missing case** | an input of which no clause says anything, since a clause asks nothing where its hypothesis is false; there a function may give any answer of its type | at 50, `50 < n` and `n < 50` are both false |
+| **Limit** | an input where a condition changes: the first place to look for a missing case | the number in the condition, 0, `[]` |
+| **Repeated value** | when a clause says which values are in a list, and not how many times each one is | `asIs`, at `[4, 2, 4]` |
+| **A function that does almost nothing** | the cheapest attack: the same answer always, or the input as it came | `noOne`, `asIs` |
+| **To refuse a function** | the function breaks a clause, and a proof with one input shows it; a file that comparator turns away may only lack a proof, and its function may be right | `¬ from50 trap` |
+| **The two tests of a repair** | the attack breaks the new clause, and the right function meets every clause; clauses that contradict each other refuse every function; after both tests, attack again | `trap_refused`, `toPay_meets` |
+| **Fault or freedom** | two functions meet the contract and give different answers: if the sentence allows both, a freedom, and the comment says so; if not, a fault, and a clause is missing | `[2, 4]` or `[4, 2]` |
+| **To freeze** | before the proof begins: a commit with a tag, of the module with the sentence and the clauses, what it imports, and `comparator.json` | `git tag -a contract-v1` |
+| **Silent change, amendment** | comparator does not see a change made in the contract and in the solution, and `git diff` against the tag does; with a new tag, a date, a reason and a reviewer it is an amendment, and any other is a silent change | `git diff contract-v1` |
+
+## Key points
+
+- A clause asks nothing where its hypothesis is false. An input of which no clause says anything is a missing case, and there a wrong function may give any answer of its type. Look at the limits first: 0, the empty list, the number in the condition.
+- Two things to try on any contract: a function that does almost nothing, and an input with a repeated value. To say which values are in the result is not to say how many times.
+- A repair has two tests: the attack breaks the new clause, and the right function still meets every clause. A contract whose clauses contradict each other refuses every function. A repair that passes both may still let in another wrong function: attack again.
+- When comparator accepts a wrong function, the fault is in what comparator was given: a clause is missing, or `comparator.json` does not name it, or permits one axiom too many. When it turns a file away, you know that this file will not do, and not that its function is wrong: a proof that the function breaks a clause says that.
+- Comparator reads the contract as it is today. Freeze the contract and `comparator.json` in a commit with a tag before the proof begins, and compare with the tag at the end. A change without a new tag, a date, a reason and a reviewer is a silent change.
+
+## Where to go deeper
+
+This is optional: what the lab and the exercises need is on this page.
+
+- **What comparator compares, and what it does not, in Lean's own words:** [Validating a Lean Proof](https://lean-lang.org/doc/reference/4.37.1/ValidatingProofs/), in the Lean reference for this release: its section on comparator.
+- **Tags, with more of their commands:** ["Git Basics - Tagging"](https://git-scm.com/book/en/v2/Git-Basics-Tagging), in the book *Pro Git*.

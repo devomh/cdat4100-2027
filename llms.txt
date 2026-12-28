@@ -84,3 +84,9 @@
 - [L25 · What a proof and a program rest on](https://devomh.github.io/cdat4100-2027/u03_automated_verification/l25_concept_trusted_base.md)
 - [L25 · Exercises](https://devomh.github.io/cdat4100-2027/u03_automated_verification/l25_exercises_trusted_base.md)
 - [L25 · Lab](https://devomh.github.io/cdat4100-2027/u03_automated_verification/l25_lab_trusted_base.md)
+
+## Unit IV — AI-Assisted Verification and Project Defense (L26)
+
+- [L26 · Attack and freeze a contract](https://devomh.github.io/cdat4100-2027/u04_ai_project/l26_concept_contract_attack.md)
+- [L26 · Exercises](https://devomh.github.io/cdat4100-2027/u04_ai_project/l26_exercises_contract_attack.md)
+- [L26 · Lab](https://devomh.github.io/cdat4100-2027/u04_ai_project/l26_lab_contract_attack.md)

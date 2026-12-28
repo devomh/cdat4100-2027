@@ -1,0 +1,366 @@
+---
+title: "Attack a Contract, Then Freeze It: exercises"
+unit: "IV"
+lesson: 26
+type: exercises
+tags: [attack, missing case, repeated value, repair, freedom, silent change, amendment]
+difficulty: intermediate
+lean-project: l26_lab_contract_attack
+---
+
+# Attack a Contract, Then Freeze It: exercises
+
+> **Concept page:** [Attack a Contract, Then Freeze It](l26_concept_contract_attack.qmd). Read it first.
+
+Answer each exercise on paper first. Then run your Lean in your `Scratch.lean`, the file that you made in [section 1 of the concept page](l26_concept_contract_attack.qmd#c1-gap). Answer a part before you read the next. The proofs use the tactics of lessons 05 to 15.
+
+## Find the way in
+
+#### Exercise 1 (Basic)
+
+Here are three contracts, in words. Each one accepts a wrong function. For each contract, answer three questions. Which of the places of [section 2 of the concept page](l26_concept_contract_attack.qmd#c2-where) is it? What does a wrong function answer? At which input?
+
+**(a)** `fee h` is what a parking lot charges for `h` hours, a whole number. The sentence: "The first hour is free, and each hour after it costs 3 dollars." The clauses:
+
+- `fee 0` is 0;
+- for every `h` with `1 < h`, `fee h` is `3 * (h - 1)`.
+
+**(b)** `times a xs` is "how many times `a` is on the list `xs`". The clauses:
+
+- if `a` is on `xs`, the answer is more than 0;
+- if `a` is not on `xs`, the answer is 0.
+
+**(c)** `warn t xs` is "the readings of `xs` that are more than `t`, in their order". The clause:
+
+- each number of the result is on `xs`, and is more than `t`.
+
+::: {.solucion}
+**Answer:** (a) A missing case, at a limit: 1 hour. (b) A repeated value: for example, 4 in `[4, 2, 4]`. (c) A function that does almost nothing: it always answers `[]`, for example when `t` is 10 and the readings are `[12, 5]`.
+
+**(a)** Read the clauses one by one, and ask which hours each one speaks of. The first speaks of 0 hours. The second speaks of 2 hours or more, since `1 < h` is false at 1. So no clause speaks of 1 hour, and there a function may give any number. For example, it charges 500 dollars for 1 hour, and the right price for all the others. The sentence wants 0: the first hour is free.
+
+**(b)** The clauses separate two cases, on the list or not on the list. They do not say how many times. So a wrong function answers 1 whenever `a` is there, and 0 when it is not. For 4 in `[4, 2, 4]` it answers 1, and the sentence wants 2.
+
+**(c)** The clause speaks of the numbers of the result, and `[]` has none. So a function that always answers `[]` meets it. When `t` is 10 and the readings are `[12, 5]`, the sentence wants `[12]`. Your input needs a reading that is more than `t`: without one, `[]` is the right answer.
+
+Your wrong function may be another one. It is an answer if it meets every clause and breaks the sentence at the input that you name.
+
+**A mistake to look for:** to answer "0 hours" in (a). Zero is a limit, and it is good to try it, but the first clause speaks of it.
+:::
+
+#### Exercise 2 (Intermediate)
+
+This is `times` again, from Exercise 1 (b). Here are the two clauses of the draft in Lean, as properties of a function `f`:
+
+```lean
+def found (f : Nat → List Nat → Nat) : Prop :=
+  ∀ a xs, a ∈ xs → 0 < f a xs
+
+def gone (f : Nat → List Nat → Nat) : Prop :=
+  ∀ a xs, ¬ a ∈ xs → f a xs = 0
+```
+
+**(a)** Write the impostor, and call it `seen`. Prove that it meets the two clauses: call the theorems `seen_found` and `seen_gone`. You may write `if a ∈ xs then ... else ...`, which asks whether `a` is on the list: Lean can compute that.
+
+**(b)** Run `seen` on an input that shows that it is wrong.
+
+**(c)** A colleague proposes a repair: one more clause, which gives the right answer for your input of (b), and no more. It refuses `seen`. Is it a good repair?
+
+**(d)** Write a clause `oneMore`. It says what one more `a` in front of any list does to the answer. Prove that `seen` breaks it.
+
+**(e)** On paper: is the repair finished? Attack the three clauses, `found`, `gone` and `oneMore`.
+
+::: {.solucion}
+**Answer:** (a) `seen a xs` is 1 if `a` is on `xs`, and 0 if not. (b) `seen 4 [4, 2, 4]` gives 1, and the sentence wants 2. (c) No: it is a test, and another wrong function passes it. (d) One more `a` in front adds 1 to the answer. (e) No: a wrong function still meets the three clauses.
+
+**(a) and (b)**
+
+```lean
+def seen (a : Nat) (xs : List Nat) : Nat := if a ∈ xs then 1 else 0
+
+theorem seen_found : found seen := by
+  intro a xs h
+  simp [seen, h]
+
+theorem seen_gone : gone seen := by
+  intro a xs h
+  simp [seen, h]
+
+#eval seen 4 [4, 2, 4]
+```
+
+~~~text
+1
+~~~
+
+The two proofs are the same text, and `h` is different in each. In `seen_found`, `h` says that `a` is on `xs`, so `simp` takes the first branch, and `0 < 1` is left, which it closes. In `seen_gone`, `h` says that `a` is not on `xs`, so it takes the second branch, and the answer is 0. The proofs and the value of `#eval` together are the attack: `seen` meets the contract, and it breaks the sentence.
+
+**(c)** The colleague's clause is "`times 4 [4, 2, 4]` is 2". It speaks of one input. Take the function that answers 2 for 4 in `[4, 2, 4]`, and is `seen` everywhere else. It meets the three clauses, and for 7 in `[7, 7]` it answers 1.
+
+**(d)**
+
+```lean
+def oneMore (f : Nat → List Nat → Nat) : Prop :=
+  ∀ a xs, f a (a :: xs) = f a xs + 1
+
+theorem seen_refused : ¬ oneMore seen := by
+  intro h
+  have h2 := h 4 [4]
+  contradiction
+```
+
+The input is the list `[4]`, with one more 4 in front. `seen` answers 1 before and 1 after, so `h2` says that 1 is 1 + 1. Lean computes both sides, and `contradiction` closes the goal.
+
+**(e)** This function meets the three clauses. It counts the copies of `a` at the front of the list, before any other number, and adds 1 if `a` comes again later.
+
+- `found`: if `a` is on the list, it is at the front or it comes later, so the answer is more than 0.
+- `gone`: if `a` is not on the list, there is nothing to count and nothing to add.
+- `oneMore`: one more `a` in front is one more copy at the front, and the rest of the list is the same.
+
+For 4 in `[2, 4, 4]` there is no copy at the front, and 4 comes later. So it answers 1, and the sentence wants 2. The clause `oneMore` speaks of a list with `a` in front. The three clauses do not decide what another number in front does to the answer. It changes nothing:
+
+```{.lean .norun}
+∀ a x xs, ¬ x = a → f a (x :: xs) = f a xs
+```
+
+With this fourth clause, each list has one answer. By `gone`, the answer for `[]` is 0. Then each number that you put in front adds 1 or adds nothing, and the clauses say which.
+
+**A mistake to look for:** in (c), "`seen` is refused, so the contract is right". A clause that refuses `seen` refuses one function. Attack again.
+:::
+
+## Repair it
+
+#### Exercise 3 (Intermediate)
+
+This is `fee` again, from Exercise 1 (a): "The first hour is free, and each hour after it costs 3 dollars." The attack charges 500 dollars for one hour, and the right price for the others. Here are the draft's two clauses in Lean:
+
+```lean
+def free0 (f : Nat → Nat) : Prop := f 0 = 0
+
+def more (f : Nat → Nat) : Prop := ∀ h, 1 < h → f h = 3 * (h - 1)
+```
+
+Three colleagues propose one more clause each:
+
+- **A:** `f 1 ≤ 3`.
+- **B:** `f h = 0` for every `h ≤ 2`.
+- **C:** `f 1 = 0`.
+
+**(a)** Which ones refuse the attack?
+
+**(b)** Which one would you accept? For each of the other two, give one of these: a wrong function that still gets in, in words, or an input at which the clause contradicts the draft.
+
+**(c)** Prove your verdicts, with two theorems. `no_fee`: nobody meets both `more` and the clause that contradicts it. `fee_meets`: the right `fee`, which you write, meets the draft and the clause that you accept.
+
+::: {.solucion}
+**Answer:** (a) All three. (b) C. With A, a function that charges 3 dollars for 1 hour still gets in. B contradicts `more` at 2 hours. (c) The right `fee` is `3 * (h - 1)` for every `h`; the proofs are below.
+
+A repair has two tests ([section 3 of the concept page](l26_concept_contract_attack.qmd#c3-refuse)): the attack breaks the new clause, and the right function meets every clause.
+
+| Clause | Does the attack break it? | Does the right `fee` meet it? |
+|:--|:--|:--|
+| A | Yes: 500 is more than 3 | Yes: it asks 0 for 1 hour |
+| B | Yes: at 1 hour, 500 is not 0 | No: it asks 3 for 2 hours |
+| C | Yes: 500 is not 0 | Yes: it asks 0 for 1 hour |
+
+**A** passes both tests, and it is still not enough. The function that charges 3 dollars for 1 hour, and the right price for the others, meets the draft and A. The sentence says that the first hour is free. So passing both tests does not end the work: attack again.
+
+**B** contradicts the draft: at 2 hours `more` asks for 3, and B asks for 0. Nobody can meet both.
+
+**C** says what the sentence says of 1 hour. With `free0` and `more`, every number of hours now has one answer.
+
+```lean
+theorem no_fee (f : Nat → Nat) (h1 : more f)
+    (h2 : ∀ h, h ≤ 2 → f h = 0) : False := by
+  have h3 := h1 2 (by omega)
+  have h4 := h2 2 (by omega)
+  omega
+
+def fee (h : Nat) : Nat := 3 * (h - 1)
+
+theorem fee_meets : free0 fee ∧ more fee ∧ fee 1 = 0 := by
+  refine ⟨rfl, ?_, rfl⟩
+  intro h _
+  rfl
+```
+
+In `no_fee`, `h3` says that `f 2` is `3 * (2 - 1)`, and `h4` says that it is 0. `omega` finds that both cannot be true.
+
+`fee` needs no case for 0 hours: for natural numbers `0 - 1` is 0, so `fee 0` is 0. In `fee_meets`, `rfl` proves the first part and the last by computing, and `?_` leaves the middle one, `more fee`. The `fee` with an `if` for the first hour is right too, and its proof has more steps.
+
+**A mistake to look for:** to choose B "because it refuses the most". It refuses the attack, and it refuses the right `fee` too.
+:::
+
+## Judge the review
+
+#### Exercise 4 (Intermediate)
+
+A club numbers its members, from 0 on. The sentence: "from the list `xs` of the members' numbers, give a number for a new member, one that no member has". Here are the contract's one clause, `fresh`, and Ivan's function, `next`. It uses `top`, the largest number of a list (0 for the empty list):
+
+```lean
+def fresh (f : List Nat → Nat) : Prop := ∀ xs, ¬ f xs ∈ xs
+
+def top : List Nat → Nat
+  | [] => 0
+  | x :: xs => if top xs < x then x else top xs
+
+def next (xs : List Nat) : Nat := top xs + 1
+```
+
+For `[0, 1, 3]` there are three answers:
+
+- Ivan's function gives 4, the largest number plus 1;
+- Marta's gives 2, the smallest number that nobody has;
+- Pablo's gives 3, how many members there are.
+
+**(a)** Pablo says: "Three answers, so two of us are wrong." Judge each answer by the sentence, and then his conclusion.
+
+**(b)** Three people want the function:
+
+- the secretary needs only that no two members have the same number;
+- the caretaker gives member `n` the locker `n`, and wants every locker before it to be in use;
+- the desk finds a member by the number.
+
+Ivan's function and Marta's give different answers. For each person, is that a fault of the contract, or a freedom? What do you write, and where?
+
+**(c)** Somebody proposes one more clause, `below`:
+
+```lean
+def below (f : List Nat → Nat) : Prop := ∀ xs m, m < f xs → m ∈ xs
+```
+
+Say it in words, and prove that Ivan's function breaks it. Who wants it?
+
+::: {.solucion}
+**Answer:** (a) 4 and 2 are right, and 3 is wrong. The conclusion is false: two different answers can both be right. (b) For the secretary and the desk, a freedom. For the caretaker, a freedom by this sentence, but the sentence is not the one that the caretaker needs: change it first, and then add a clause. (c) "Each number below the answer is in use." The caretaker wants it.
+
+**(a)** No member has 4, and no member has 2. The sentence asks for no more, so both answers are right. A member has 3, so Pablo's answer is wrong, and `fresh` refuses his function: `[0, 1, 3]` is the input that shows it. One of the three is wrong, not two.
+
+**(b)** The sentence decides ([section 3 of the concept page](l26_concept_contract_attack.qmd#c3-freedom)).
+
+- **The secretary and the desk:** both need a number that no other member has, and 4 and 2 are both good for that. It is a freedom. Write it in the contract's comment: "any number that no member has".
+- **The caretaker:** the sentence allows 4, so by this sentence it is a freedom too. But with 4, locker 2 is not in use, and the sentence does not say that this matters. So change the sentence first, in the comment: "the smallest number that no member has". By the new sentence 4 is wrong. Now it is a fault: a clause is missing.
+
+**(c)** In words, `below` says: each number below the answer is on the list.
+
+```lean
+theorem next_refused : ¬ below next := by
+  intro h
+  have h2 := h [0, 1, 3] 2 (by decide)
+  contradiction
+```
+
+`by decide` proves that 2 is less than `next [0, 1, 3]`, which is 4. So `h2` says that 2 is on the list `[0, 1, 3]`, and it is not.
+
+With `fresh`, this clause leaves one answer for each list, Marta's. Suppose that two answers are possible for one list. The smaller one is below the larger one, so by `below` it is on the list, and by `fresh` it is not.
+
+**A mistake to look for:** to add `below` for the secretary too. It refuses Ivan's function, which is right for the secretary.
+:::
+
+#### Exercise 5 (Intermediate)
+
+**(a)** Here are five conclusions. For each one: does it follow? If not, what does?
+
+**(1)** "Comparator turned the candidate away, with `Illegal axiom detected: 'sorryAx'`. So my contract refuses that function."
+
+**(2)** "The assistant worked for an hour and found no attack. So the contract is right."
+
+**(3)** "The assistant writes that comparator accepts its file. So I need another clause."
+
+**(4)** "The contract has five clauses, and comparator accepted my file. So the five are proved."
+
+**(5)** "I proved that the candidate breaks the third clause. So comparator will not accept it, whatever proofs it brings." (`comparator.json` names that clause, and permits only the three standard axioms.)
+
+**(b)** A contract has the tag `contract-v1`. Here are four things that happen later. For each one: is it the contract as frozen, a silent change, or an amendment? In (1), (2) and (3), `contract-v1` is the only tag.
+
+**(1)** `Work.lean` has forty new lines. `Contract.lean` imports nothing, and this command prints nothing:
+
+```text
+$ git diff contract-v1 -- Contract.lean comparator.json
+```
+
+**(2)** A clause has one hypothesis more, and comparator accepts the solution.
+
+**(3)** `comparator.json` has one more name under `permitted_axioms`.
+
+**(4)** A clause has changed. There is a tag `contract-v2`, with a date, the reason "the clinic now closes at 5", and the reviewer's name.
+
+::: {.solucion}
+**Answer:** (a) Only (5) follows. (b) (1) As frozen. (2) A silent change. (3) A silent change. (4) An amendment.
+
+**(a)**
+
+**(1)** Does not follow. `sorryAx` says that a proof is missing. The function may meet every clause, and it may even be the right one. What follows is that this file does not prove the clauses. To say that the contract refuses the function, prove that it breaks a clause, with one input.
+
+**(2)** Does not follow. What follows is that this search found no attack. It is like CrossHair's `Not confirmed.` in [lesson 24](../u03_automated_verification/l24_concept_crosshair_search.qmd): no counterexample was found, and that does not prove that there is none.
+
+**(3)** Does not follow yet. The assistant's message is not comparator's verdict: run comparator yourself. If it accepts the file, look for an input on which the function breaks the sentence. If there is none, the function is right, and it is no attack.
+
+**(4)** Follows only for the clauses that `comparator.json` names. If it names four of the five, comparator did not judge the fifth. Read the list of names before you say "five".
+
+**(5)** Follows. The clause is false of that function. A false statement has no proof without another axiom, and comparator permits no other one.
+
+**(b)**
+
+**(1)** As frozen. The solution may change: that is where the work is. The two files are the same as on the day of the tag, and the contract imports no file that could have changed.
+
+**(2)** A silent change. With one hypothesis more, the clause may speak of fewer inputs, and there is no new tag. Comparator reads the contract as it is today, and the solution changed with it, so the two agree.
+
+**(3)** A silent change. The clauses are the same, but their proofs may now rest on more. If the new name is `sorryAx`, they may rest on a `sorry`.
+
+**(4)** An amendment. It has a new tag, a date, a reason and a reviewer, so a reader knows what changed and why.
+
+**A mistake to look for:** in (b) (2), "comparator would have told us". It compares the solution with today's contract, not with the contract of the tag. `git diff` against the tag shows the change ([section 4 of the concept page](l26_concept_contract_attack.qmd#c4-changed)).
+:::
+
+## A contract without Lean
+
+#### Exercise 6 (Advanced)
+
+A school pays a company for a program that gives rooms to students. The sentence: "each student who asked gets a place in one room of the school, and no room gets more students than its beds". The program's result is a list of pairs, a student and a room. The company is paid if the result meets these terms:
+
+- **Term 1:** each student of the result had asked.
+- **Term 2:** no room of the school has more students than its beds.
+
+**(a)** What does a company that wants to work as little as possible hand in?
+
+**(b)** The school adds a term:
+
+- **Term 3:** each student who asked is in the result.
+
+Give two wrong results that the terms still accept: one with a repeated value, and one with a room. Add a term for each.
+
+**(c)** This year 90 students asked, and the school has 80 beds. What do your terms ask? What do you propose?
+
+**(d)** In May the company says: "We have met the terms." Which terms do you compare with, and who should have kept them?
+
+::: {.solucion}
+**Answer:** (a) An empty list. (b) A student in two rooms, and a student in a room that the school does not have. (c) Something that no program can do: terms 2, 3 and 5 contradict each other. Change the sentence first. (d) With the terms of the day of the agreement, dated, in a copy that the company cannot change alone.
+
+**(a)** An empty list has no student who had not asked, and it puts nobody in a room. So it meets terms 1 and 2, and nobody has a room. It is the function that does almost nothing.
+
+**(b)** Two wrong results, and a term for each:
+
+- A student is in the result twice, in two rooms, and both have a free bed. Term 3 says that the student is there, and not how many times. **Term 4:** no student is twice in the result.
+- A student is in room 999, and the school has no such room. Term 2 speaks of the rooms of the school, so it says nothing of room 999. **Term 5:** each room of the result is one of the school's.
+
+**(c)** By term 3 the 90 students are in the result. By term 5 all of them are in rooms of the school. By term 2 those rooms take 80 at most. So nobody can meet the terms, as nobody meets B and the draft in Exercise 3, and the right program is refused with the wrong ones. The sentence has the same fault: it promises a place to each student.
+
+One proposal: when beds are missing, the result also says who waits, and by which rule, for example the date on which each one asked. Change the sentence first, and then the terms. Yours may be another one, if somebody can meet it when beds are missing.
+
+**(d)** Compare with the terms of the day of the agreement. That copy has a date, and the company cannot change it alone: the school keeps one too. A later change is good if it has a date, a reason and the two signatures. It is then an amendment. Without them it is a silent change, and "we have met the terms" speaks of other terms.
+
+**A mistake to look for:** in (c), "the program does its best". The terms do not say what that is, so nobody can judge it.
+:::
+
+## Special cases and common errors
+
+::: {.error-comun}
+**Incorrect:** to look for the fault in the proofs of an attack. "The proof of `asIs_every` is two short lines, so there must be a trick."
+
+There is no trick. `asIs` gives back the list of bookings as it came ([section 2 of the concept page](l26_concept_contract_attack.qmd#c2-twice)), and Lean checked the proof. A short proof is the sign of an easy clause: "each booking is in the result" is easy to meet when the result is the list of bookings.
+
+**Correct:** ask what the clauses do not say. Here, `real` and `every` do not say how many times each guest is in the result.
+:::
+
+A special case: **a case left out on purpose.** An input of which no clause speaks is not always a fault. If whoever calls the function never has an empty list, the contract may leave `[]` out, as a precondition does in Dafny ([lesson 21](../u03_automated_verification/l21_concept_dafny_conditions.qmd#c2-bound)). The contract says so in its comment, and then it is a freedom.

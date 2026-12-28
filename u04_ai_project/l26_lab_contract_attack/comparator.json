@@ -1,0 +1,7 @@
+{
+  "challenge_module": "Contract",
+  "solution_module": "Work",
+  "theorem_names": ["cancel_absent", "cancel_length"],
+  "definition_names": ["cancel"],
+  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
+}
