@@ -116,7 +116,7 @@ website:
         href: u02_correctness_state/l18_exercises_vacuous_hypotheses.qmd
       - text: <span class="nav-lnum">L18 · </span>Lab
         href: u02_correctness_state/l18_lab_vacuous_hypotheses.md
-    - section: Unit III — Automated Verification and Its Limits (L20–L22)
+    - section: Unit III — Automated Verification and Its Limits (L20–L23)
       contents:
       - text: L20 · First occurrence, three checks
         href: u03_automated_verification/l20_concept_first_occurrence.qmd
@@ -136,3 +136,9 @@ website:
         href: u03_automated_verification/l22_exercises_loop_invariant.qmd
       - text: <span class="nav-lnum">L22 · </span>Lab
         href: u03_automated_verification/l22_lab_loop_invariant.md
+      - text: L23 · The search contract in Python
+        href: u03_automated_verification/l23_concept_python_contract.qmd
+      - text: <span class="nav-lnum">L23 · </span>Exercises
+        href: u03_automated_verification/l23_exercises_python_contract.qmd
+      - text: <span class="nav-lnum">L23 · </span>Lab
+        href: u03_automated_verification/l23_lab_python_contract.md

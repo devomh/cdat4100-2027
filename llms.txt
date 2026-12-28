@@ -64,7 +64,7 @@
 - [L18 · Exercises](https://devomh.github.io/cdat4100-2027/u02_correctness_state/l18_exercises_vacuous_hypotheses.md)
 - [L18 · Lab](https://devomh.github.io/cdat4100-2027/u02_correctness_state/l18_lab_vacuous_hypotheses.md)
 
-## Unit III — Automated Verification and Its Limits (L20–L22)
+## Unit III — Automated Verification and Its Limits (L20–L23)
 
 - [L20 · First occurrence, three checks](https://devomh.github.io/cdat4100-2027/u03_automated_verification/l20_concept_first_occurrence.md)
 - [L20 · Exercises](https://devomh.github.io/cdat4100-2027/u03_automated_verification/l20_exercises_first_occurrence.md)
@@ -75,3 +75,6 @@
 - [L22 · A search loop and its invariant](https://devomh.github.io/cdat4100-2027/u03_automated_verification/l22_concept_loop_invariant.md)
 - [L22 · Exercises](https://devomh.github.io/cdat4100-2027/u03_automated_verification/l22_exercises_loop_invariant.md)
 - [L22 · Lab](https://devomh.github.io/cdat4100-2027/u03_automated_verification/l22_lab_loop_invariant.md)
+- [L23 · The search contract in Python](https://devomh.github.io/cdat4100-2027/u03_automated_verification/l23_concept_python_contract.md)
+- [L23 · Exercises](https://devomh.github.io/cdat4100-2027/u03_automated_verification/l23_exercises_python_contract.md)
+- [L23 · Lab](https://devomh.github.io/cdat4100-2027/u03_automated_verification/l23_lab_python_contract.md)

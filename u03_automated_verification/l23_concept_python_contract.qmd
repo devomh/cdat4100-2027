@@ -1,0 +1,437 @@
+---
+title: "The Search Contract in Python: Positions, Signs and None"
+unit: "III"
+lesson: 23
+type: concept
+tags: [Python, contract, check, None, negative position, range clause, type hint, first occurrence]
+difficulty: intermediate
+duration: "50 mins"
+---
+
+## Learning objectives
+
+By the end of this lesson you will be able to:
+
+- **Write** the contract of a search as a check in Python: (a) a test for each clause; (b) with the tests in an order in which none reads outside the list, and `None` asked about first. *(Apply)*
+- **Compare** a search in Lean, in Dafny and in Python: (a) which numbers each one takes; (b) how each one writes a position and a missing answer, and translate one form into another. *(Analyze)*
+- **Inspect** Python code that goes wrong with no complaint: (a) find a call and an answer that show it; (b) say what Python did there, and repair it. *(Analyze)*
+- **Judge** what a check establishes: (a) when it accepts an answer, or every answer of some cases; (b) beside a proof in Lean or in Dafny. *(Evaluate)*
+
+> **Where this sits:** [Lesson 22](l22_concept_loop_invariant.qmd) proved a search with a loop in Dafny, and ended Lab 8. This lesson writes the search in Python, and its clauses as a check that Python runs. In lesson 24 a tool looks for a call that breaks a contract like this one.
+
+> **Practice:** [The lab: the search contract in Python](l23_lab_python_contract.md) · [Exercises with solutions](l23_exercises_python_contract.qmd)
+
+> **Before, during and after the class.** Before the class, run `git pull` in your clone of the course. The class goes through sections 1 to 3 and the first two parts of section 4, and then the lab up to its Exercise 2. The rest is for later: *Accepted, and proved* in section 4, the common errors, the frequent question and the exercise page, and the lab's Exercises 3 and 4, before lesson 24.
+
+## Why this matters {#why-this-matters}
+
+**A search gives the position of the first package that weighs more than 20 kilos. A colleague writes, in Python, a check that says whether an answer is right: she turns each clause into a line, word by word. She tries it on the order `[25, 5, 30]`. It accepts 0, the right answer. It refuses 2, and it refuses `None`. And it accepts -1. No package is at position -1. Before you read on: which clause let it in? And why did nobody meet this problem in Lean or in Dafny?**
+
+Section 1 writes her check, and section 2 finds the line.
+
+In lessons 20 to 22 the clauses of a search were proved, in Lean and in Dafny. Python proves nothing. But you can still write the clauses there, and Python can run them on an answer. This lesson writes them, and asks what changes on the way: a clause that is translated word by word can mean something else in the new language.
+
+## 1. A contract that runs
+
+### The search, in Python {#c1-call}
+
+The search is lesson 22's loop: it takes the positions in order, and stops at the first one that will do. When there is none, its answer is `None`, Python's missing answer.
+
+First make a new folder, `python23`, outside your clone of the course. A block on this page with a file name above it is a file in that folder. You need Python 3.10 or later, and nothing else: `python --version` says which one you have. On some machines the command is `python3`. The outputs on this page are of Python 3.13.
+
+`first_heavy(xs, cap)` takes an order `xs`, with the weight of each package, and `cap`, the most that a package may weigh. A package is **heavy** when it weighs more than `cap`. The answer is the position of the first heavy package, or `None` when there is none:
+
+```{.python filename="orders.py"}
+def first_heavy(xs: list[int], cap: int) -> int | None:
+    for i in range(len(xs)):
+        if xs[i] > cap:
+            return i
+    return None
+```
+
+- `def` begins a function, and what is indented under it is its body.
+- `range(len(xs))` gives 0, 1 and so on, up to the last position. So the `for` takes the positions in order.
+- `return` gives the answer and ends the function at once.
+- `xs: list[int]` and `-> int | None` are **type hints**: a list of whole numbers; a whole number or `None`. (Lesson 21's hint, an `assert` for Dafny, is another thing.)
+
+This file only defines the function, and prints nothing. A second file takes the function from the first one, and prints three answers:
+
+```{.python filename="calls.py"}
+from orders import first_heavy
+
+print(first_heavy([25, 5, 30], 20))
+print(first_heavy([5, 25, 8], 20))
+print(first_heavy([5, 0, 8], 20))
+```
+
+~~~text
+0
+1
+None
+~~~
+
+Run it in your `python23` with `python calls.py`. The answers 0 and 1 are positions. `None` says that no package of `[5, 0, 8]` weighs more than 20.
+
+### A test for each clause {#c1-check}
+
+A check takes a call and one answer, and says whether that answer is right.
+
+What is right? [Lesson 20's clauses](l20_concept_first_occurrence.qmd#c1-clauses) say it, with "is heavy" in the place of "holds the target":
+
+- **`hit`:** the package at the position answered is heavy.
+- **`earliest`:** no earlier package is heavy.
+- **`missing`:** the answer is `None` only when no package is heavy.
+
+The colleague's check is a function, `meets`. It takes the call's `xs` and `cap`, and then an answer, `r`. Each clause becomes a test:
+
+- **`missing`.** The check asks `r is None` first. If it is, only this clause is left: `all(x <= cap for x in xs)` is `True` when each `x` of the list is at most `cap`. The question goes first because `None` is not a number: `xs[None]` ends with an error.
+- **`hit`.** If `r` is a number, `xs[r] > cap` asks whether the package there is heavy.
+- **`earliest`.** In `all(xs[j] <= cap for j in range(r))`, `j` goes from 0 to `r - 1`: the earlier positions. For `r` equal to 0 there is none, and `all` of nothing is `True`. (`any` in the place of `all` would ask for one at least.)
+
+This is the file. In its first line, `-> bool` is the hint for what `meets` gives: `True` or `False`, the two values of type `bool`. The loop at its end tries four answers to one call, `[25, 5, 30]` with 20. Before you read the output, say what each line should print.
+
+```{.python filename="draft.py"}
+def meets(xs: list[int], cap: int, r: int | None) -> bool:
+    if r is None:
+        return all(x <= cap for x in xs)
+    return xs[r] > cap and all(xs[j] <= cap for j in range(r))
+
+for r in [0, 2, -1, None]:
+    print(r, meets([25, 5, 30], 20, r))
+```
+
+~~~text
+0 True
+2 False
+-1 True
+None False
+~~~
+
+The right answer is 0. So the line for 0 should say `True`, and the others `False`. Three lines are as they should be. The one for -1 is not, and section 2 follows it.
+
+The clauses of a function together are its **contract**, in any language. In [lesson 01](../u01_programs_proofs/l01_concept_wrong_sort.qmd#c6-contract) a contract was a Lean module: that is one way to write it. This one is a contract that runs. It **accepts** an answer (`True`) or **refuses** it (`False`). It is no proof about `first_heavy`, which this file does not even call.
+
+## 2. Two answers that Python confuses
+
+### A position that is not one {#c2-minus}
+
+On `[25, 5, 30]`, Python reads `xs[-1]` with no complaint: it is 30, the last element.
+
+Follow -1 through the colleague's check:
+
+1. `r is None`: no, so the last line decides.
+2. `xs[-1] > cap`: with a negative number Python counts from the end. `xs[-1]` is the last element, `xs[-2]` the one before it (here 5), and so on. So `xs[-1]` is 30, and 30 is more than 20: `True`.
+3. `all(... for j in range(-1))`: `range(-1)` has no number in it, and `all` of nothing is `True`.
+
+So `hit` let it in. In words, the clause says "the package at position `r`", and there is no position -1. In Python, `xs[r]` says something else.
+
+Why did nobody meet this in Lean or in Dafny?
+
+- **In Lean** nobody can ask: -1 is not a `Nat`, and Lean refuses the call.
+- **In Dafny** `s[-1]` is a condition that could not be proved: "index out of range". ("Index" is the tools' word for a position.) Dafny made us write [the range clause](l21_concept_dafny_conditions.qmd#c3-clauses). Python does not.
+
+This is the repaired contract. The file prints nothing:
+
+```{.python filename="check.py"}
+def meets(xs: list[int], cap: int, r: int | None) -> bool:
+    if r is None:
+        return all(x <= cap for x in xs)
+    return (
+        0 <= r < len(xs)
+        and xs[r] > cap
+        and all(xs[j] <= cap for j in range(r))
+    )
+```
+
+The new line, `0 <= r < len(xs)`, is the **range clause**: `r` is at least 0, and less than the length. It goes first for a reason. `and` goes from left to right and stops at the first test that is false. So `xs[r]` is read only when `r` is a position of the list.
+
+Dafny's range clause begins with -1, and this one with 0. Here the missing answer is `None`, and the first `if` has already dealt with it.
+
+Try five answers: the four from before, and 3, one past the end.
+
+```{.python filename="again.py"}
+from check import meets
+
+for r in [0, 2, -1, 3, None]:
+    print(r, meets([25, 5, 30], 20, r))
+```
+
+~~~text
+0 True
+2 False
+-1 False
+3 False
+None False
+~~~
+
+Now only 0 is accepted. For 3 the colleague's check would have stopped with an `IndexError`. This one gives `False`, as it does for -1.
+
+::: {.callout-important title="The range clause goes first"}
+Before any test that reads `xs[r]`, ask `0 <= r < len(xs)`. A number past the end stops the program, so you see it. A negative one can read an element, and then you see nothing.
+:::
+
+### Position 0 and no position {#c2-zero}
+
+0 is an answer, and `None` is a missing one. An `if` treats them alike.
+
+This program uses the search on `[25, 5, 30]`, and then asks `if r:`. In Python one `=` gives a name to a value: here `r` is the answer of the search.
+
+```{.python filename="caller.py"}
+from orders import first_heavy
+
+r = first_heavy([25, 5, 30], 20)
+print(r, bool(r), bool(None))
+
+if r:
+    print("The first heavy package is at position", r)
+else:
+    print("No heavy package")
+```
+
+~~~text
+0 False False
+No heavy package
+~~~
+
+The search is right: it answers 0. In an `if`, Python takes a value that is no `bool` as true or false, and `bool(r)` says which. 0 counts as false, and so does `None`. So the program says that there is no heavy package, and the first one weighs 25.
+
+It goes wrong for each order whose first package is heavy, and for no other. A test on `[5, 25, 8]` would show nothing.
+
+In Lean, a [`match`](../u01_programs_proofs/l03_concept_lists_options.qmd#c2-match) has a case for `none` and one for `some i`, and `some 0` goes to the second. In Python, ask what you mean: `r is None`, or `r is not None`, which asks whether there is a position.
+
+**Repair it.** In `caller.py`, write `if r is not None:` in the place of `if r:`, leave the two branches as they are, and run it again. The last line is now "The first heavy package is at position 0".
+
+The same mistake can be in a check. With `if not r:` in the place of `if r is None:`, `check.py` would refuse 0 here, the right answer: it would take 0 for a missing answer, and ask whether no package is heavy.
+
+## 3. The same search in three languages
+
+### One answer, three forms {#c3-answers}
+
+You have now met three searches: in Lean, in Dafny and in Python. To compare them, translate the answers first, and then compare.
+
+Take lesson 20's search, for the first `t` in a list:
+
+| | In Lean | In Dafny | In Python |
+|------------------|------------------|------------------|------------------|
+| The answer's type | `Option Nat` | `int` | `int`, or `None` |
+| The first `t` is at position `i` | `some i` | `i` | `i` |
+| `t` is absent | `none` | `-1` | `None` |
+| An answer that means nothing, on a list of three | `some 7` | `-2`, or `7` | `-1`, or `7` |
+| What keeps it out | `hit`, since `lookup xs 7` is `none` | the range clause | the range clause |
+
+For example, on `[5, 0, 8]`, in Lean, in Dafny and in Python: looking for 8, the answers are `some 2`, 2 and 2; looking for 3, they are `none`, -1 and `None`.
+
+The two range clauses are not the same. Dafny's is `-1 <= r < |s|`, and Python's is `0 <= r < len(xs)`. So -1 means "absent" in Dafny's search, and nothing in Python's. Python itself would not tell you so: for `[5, 0, 8]`, `xs[-1]` is 8.
+
+A comparison without a translation goes wrong both ways:
+
+- -1 in Dafny and `None` in Python are different values, and one answer.
+- In Python, -1 and the last position read the same element, and only one of them is an answer.
+
+### Which numbers go in {#c3-numbers}
+
+The answers are one half of the comparison. The other half is what each search takes.
+
+`Nat` in Lean and `nat` in Dafny keep a negative number out. Python's `int` lets it in, and a hint keeps nothing out:
+
+```{.python filename="signs.py"}
+from orders import first_heavy
+
+print(first_heavy([-5, 25], 20))
+print(first_heavy([2.5, 20.5], 20))
+print(2 - 5)
+```
+
+~~~text
+1
+1
+-3
+~~~
+
+- **Line 1:** an order with a weight of -5. No scale gives it, and Python answers.
+- **Line 2:** the weights are not whole, against the hint `list[int]`, and Python answers too. A type hint is for readers and tools: Python does not check it when the program runs.
+- **Line 3:** on `Nat`, `2 - 5` is 0, as [lesson 22](l22_concept_loop_invariant.qmd#c4-lean) said. Python goes below 0, as Dafny does.
+
+| | In Lean | In Dafny | In Python |
+|------------------|------------------|------------------|------------------|
+| A list with -5 | refused, where a `List Nat` goes | at the call, it could not prove that -5 is a `nat` | runs |
+| `2 - 5` | 0 | -3 | -3 |
+
+What the type said is, in Python, a precondition that somebody has to write. `Nat` said two things of a weight: it is whole, and it is 0 or more. Of a list of whole numbers, `all(x >= 0 for x in xs)` says all that is left. But Python does not ask for whole numbers either, and `[2.5, 20.5]` meets that test.
+
+And if a call breaks the precondition? Then the contract asks nothing of the answer: the caller is at fault, [as in lesson 21](l21_concept_dafny_conditions.qmd#c2-bound).
+
+So to compare the three searches, give them natural numbers only, in the list and as the cap or the target. Lean refuses the target -1 too.
+
+## 4. What the check establishes
+
+### Try the contract {#c4-cases}
+
+A contract that refuses no wrong program is not worth much. So try it with some.
+
+Here are four wrong searches. The file prints nothing:
+
+```{.python filename="faulty.py"}
+from orders import first_heavy
+
+def last_heavy(xs: list[int], cap: int) -> int | None:
+    found = None
+    for i in range(len(xs)):
+        if xs[i] > cap:
+            found = i
+    return found
+
+def at_cap(xs: list[int], cap: int) -> int | None:
+    for i in range(len(xs)):
+        if xs[i] >= cap:
+            return i
+    return None
+
+def no_answer(xs: list[int], cap: int) -> int | None:
+    return None
+
+def from_the_end(xs: list[int], cap: int) -> int | None:
+    r = first_heavy(xs, cap)
+    if r is None:
+        return None
+    return r - len(xs)
+```
+
+- `last_heavy` keeps the last heavy package.
+- `at_cap` has `>=`: it takes a package of exactly 20.
+- `no_answer` always gives `None`.
+- `from_the_end` finds the right package, and counts its position from the end, as Python can.
+
+The next file asks each of them, and `first_heavy`, for an answer on every order of at most three weights out of 5, 20 and 25, with `cap` 20. The weight 20 is the edge: at the cap, and not heavy.
+
+```{.python filename="cases.py"}
+from itertools import product
+
+from check import meets
+from faulty import at_cap, from_the_end, last_heavy, no_answer
+from orders import first_heavy
+
+ORDERS = [list(xs) for n in range(4) for xs in product([5, 20, 25], repeat=n)]
+print(len(ORDERS), "orders")
+
+for search in [first_heavy, last_heavy, at_cap, no_answer, from_the_end]:
+    bad = [xs for xs in ORDERS if not meets(xs, 20, search(xs, 20))]
+    print(search.__name__, len(bad), bad[:1])
+```
+
+~~~text
+40 orders
+first_heavy 0 []
+last_heavy 8 [[25, 25]]
+at_cap 18 [[20]]
+no_answer 25 [[25]]
+from_the_end 25 [[25]]
+~~~
+
+How to read the code:
+
+- `product([5, 20, 25], repeat=n)` gives each row of `n` weights out of the three, repeats allowed, and `n` goes from 0 to 3. That makes $1 + 3 + 9 + 27 = 40$ orders. `ORDERS` has two `for`s: for each `n`, it takes each row `xs`, and `list(xs)` makes a list of the row.
+- A list can be made with a `for` and an `if` inside its brackets. `bad` has each order `xs` whose answer `meets` refuses.
+- Each line has the search's name, `search.__name__`; how many orders `bad` has; and `bad[:1]`, the part before position 1. That is the first refused order, or `[]` when there is none.
+
+No answer of `first_heavy` is refused. Each wrong search has some that are, and the order shows why. For `last_heavy` it is `[25, 25]`: it answers 1, and 0 is an earlier heavy package.
+
+### One clause less {#c4-out}
+
+Is each clause needed? In [lesson 20](l20_concept_first_occurrence.qmd#c2-needed) a clause was needed when a wrong function met all the others. Here you can ask Python: take one clause out of `check.py`, and run `cases.py` again.
+
+This is what happens on the 40 orders:
+
+| The clause taken out | The wrong search that is now accepted |
+|------------------------------------|------------------------------------|
+| the range clause | `from_the_end` |
+| `hit` | `at_cap` |
+| `earliest` | `last_heavy` |
+| `missing` (it always gives `True` for `None`) | `no_answer` |
+
+In each case the other three searches are still refused. So each clause keeps out a wrong search that the others let in. Lesson 20 had three clauses; the range is the fourth.
+
+**Do the first row.** In `check.py`, delete `0 <= r < len(xs)` and the `and` after it, and run `python cases.py`. The line of `from_the_end` now ends in `0 []`. Then put them back.
+
+### Accepted, and proved {#c4-proof}
+
+The check speaks of the answers that it was given. A proof speaks of something else:
+
+| | A proof in Lean | A method verified by Dafny | `meets` over the cases |
+|------------------|------------------|------------------|------------------|
+| It speaks of | the function in Lean | the method in Dafny | the answers of a Python program |
+| When | before anything runs | before anything runs | after each answer |
+| For which calls | every list and every target of natural numbers | every call that the preconditions let in | the 40 that were run |
+| What the types say of the numbers | checked | proved at each call | not checked |
+| What nobody checked | that the clauses say what was asked | that the clauses say what was asked | that the clauses say what was asked |
+
+Two things follow.
+
+- **Accepted on 40 orders is not accepted on all.** A Python search that is wrong only on orders of four packages gets the report of `first_heavy`: 0 refused.
+- **The proofs of lessons 20 and 22 do not pass to `first_heavy`.** Its loop looks like lesson 22's, and it is another program.
+
+What does the check give, then? You can run it on the answers of any program, once they are in Python's form, and nobody has to write a proof. And one refused answer, to a call that the contract is about, settles that something is wrong: the program, or the contract.
+
+## Common errors {#common-errors}
+
+**"My check has all the tests, so it checks."** But there is no `return` before the last ones.
+
+*Why:* Python runs the tests and drops what they say, and a function that ends without a `return` gives `None`. In `check.py`, each answer that is a number then gets `None`, neither `True` nor `False`. An `if` takes it for a refusal, of the right answer too. *Correction:* write `return` before the tests, and print what `meets` gives.
+
+**"The search is right in Dafny's form, so the Python contract will accept it."** Or the reverse.
+
+*Why:* a right search that answers -1 for "absent" is refused by `check.py` when no package is heavy, since -1 is no position. *Correction:* translate the answer, and then check it. You do so in [Exercise 3 of the lab](l23_lab_python_contract.md#exercise-3-from-dafnys-form-to-pythons).
+
+## A frequent question {#a-frequent-question}
+
+**Why not put the check inside the program?** You can. It looks at each answer when it is given, and says nothing before.
+
+Before each `return` of a search, write a line that checks the answer. Before `return i` it is `assert meets(xs, cap, i)`, and before `return None` it is `assert meets(xs, cap, None)`.
+
+When the answer is wrong, that line stops the program with an `AssertionError`. That is often better than a wrong answer that goes on. But it has limits:
+
+- It speaks only when that call is made, perhaps by somebody who already uses the program.
+- It takes time: for a right answer, it reads again each package that the search has read.
+- `python -O` runs the program without its `assert`s.
+
+And it is no proof. Lesson 24 gives a contract like this one to a tool that looks for a call that breaks it.
+
+## Exercises
+
+- In the [lab](l23_lab_python_contract.md) you write the contract of lesson 20's search, for a target `t`, and a judge tries it on small cases. You read a failure, and you have four tasks: *which answers are positions* (Exercise 1), *no earlier position* (Exercise 2), *from Dafny's form to Python's* (Exercise 3) and *what did the judge run?* (Exercise 4).
+- In the [exercises with solutions](l23_exercises_python_contract.qmd), answer on paper first, and then write the file in your `python23`:
+    - *Contracts to write* (Exercises 1 and 2), the first after section 2 and the second after section 4: the last heavy package, and the coldest reading.
+    - *Checks that go wrong* (Exercise 3), after section 2: four checks, one of them right.
+    - *Three ways to say "it is not there"* (Exercise 4), after section 3: two searches that Python brings.
+    - *Does it follow?* (Exercise 5), after section 4: what a check that accepts lets you say.
+    - *A clause from Lean* (Exercise 6), after section 3: minutes until the bus.
+
+## Summary
+
+| Concept | When | Call / formula |
+|------------------|-------------------------------------------------|---------------------------|
+| **Contract, check of an answer** | the clauses of a function together, written in Python as a check: it takes the arguments of a call and an answer, and gives `True` when the answer meets every clause; it speaks of that call and of that answer | `meets(xs, cap, r)` |
+| **A clause as a test** | each clause becomes a test: of the position answered; of the ones before it, which is `True` when there is none; of the whole list, for a missing answer | `xs[r] > cap`, `all(...)` |
+| **`None`** | Python's missing answer: it is not a number, so the check asks about it first, and there only the clause about a missing answer is left | `r is None` |
+| **Negative position** | Python reads `xs[-1]` as the last element of a list that is not empty, so a test that reads `xs[r]` can accept a number that is no position; the range clause goes first, and `and` stops at the first test that is false | `0 <= r < len(xs)` |
+| **0 counts as false** | in an `if`, 0 and `None` both count as false, though 0 is a position and `None` is a missing answer; never ask `if r` | `r is not None` |
+| **Hint** | a type hint is not checked when the program runs, and Python's whole numbers can be negative; what `Nat` and `nat` keep out in Lean and in Dafny, somebody has to ask in Python | `xs: list[int]` |
+| **One answer, three forms** | to compare three programs, give them natural numbers only, in the list and as the target or the cap, and translate the answers first | `some i`, `i`, `i`; `none`, -1, `None` |
+| **To try a contract** | with programs that are known to be wrong: it has to refuse each one on some call; when it lacks a clause that is needed, some wrong one is accepted on every call | `cases.py` |
+| **What "accepted" says** | a check speaks of an answer that is already given, for the calls that were run; a proof in Lean or in Dafny speaks, before the program runs, of every call that the types and the preconditions let in, and of its own program only | 40 orders; every call |
+
+## Key points
+
+- In Python, the contract of a search can be a check: `meets` takes a call and an answer, and gives `True` when the answer meets every clause. "No earlier position" is `all(... for j in range(r))`, which is `True` when there is no earlier position.
+- Python reads `xs[-1]` as the last element of a list that is not empty, with no complaint. So the range clause, `0 <= r < len(xs)`, goes before any test that reads `xs[r]`.
+- `some i`, `i` and `i` are one answer in Lean, in Dafny and in Python; so are `none`, -1 and `None`. Translate before you compare, and compare on natural numbers only, in the list and as the target or the cap: all three searches take those.
+- 0 is a position, and `None` is a missing answer. In an `if` both count as false. Ask `r is None`, or `r is not None`.
+- A check that accepts speaks of one answer to one call, and a run over many cases, of those cases. A proof speaks of every call that its types and preconditions let in, and only of the program that it is about.
+
+## Where to go deeper
+
+This is optional: what the lab and the exercises need is on this page.
+
+- **What counts as false in an `if`:** [Truth Value Testing](https://docs.python.org/3.13/builtins/stdtypes.html#truth-value-testing), in Python's documentation.
+- **A negative position:** the note on it in [Common Sequence Operations](https://docs.python.org/3.13/builtins/stdtypes.html#common-sequence-operations), on the same page.
+- **Type hints:** the first note of [the page of `typing`](https://docs.python.org/3.13/library/typing.html): Python does not enforce them when it runs.

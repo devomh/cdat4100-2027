@@ -1,0 +1,405 @@
+---
+title: "The Search Contract in Python: Positions, Signs and None: exercises"
+unit: "III"
+lesson: 23
+type: exercises
+tags: [Python, contract, runtime check, None, first occurrence]
+difficulty: intermediate
+---
+
+# The Search Contract in Python: Positions, Signs and None: exercises
+
+> **Concept page:** [The Search Contract in Python: Positions, Signs and None](l23_concept_python_contract.qmd). Read it first.
+
+Answer each exercise on paper first. Then write the file in your `python23`, the folder that you made in [section 1 of the concept page](l23_concept_python_contract.qmd#c1-call), and run it with `python` and the name of the file. When a program stops with an error, Python's message also gives the folder of each file. This page leaves the folder out. Answer a part before you read the next.
+
+## Contracts to write
+
+#### Exercise 1 (Basic)
+
+A van is unloaded from the back, so its driver asks for the last package that weighs more than `cap`: its position, or `None`.
+
+**(a)** Say the three clauses in words. Which one is not that of `first_heavy`?
+
+**(b)** Write the contract, `meets(xs, cap, r)`, with its tests in an order that never stops with an error. (`range(a, b)` gives the numbers from `a` to `b - 1`.)
+
+**(c)** What should it say of the answers 0, 2, -1, 3 and `None`, for `[25, 5, 30]` with 20? Run it.
+
+**(d)** A classmate has `range(r, len(xs))` in one test. Which answers does her check accept?
+
+::: {.solucion}
+**Answer:** (a) The package at the position answered is heavy; no later package is heavy; the answer is `None` only when no package is heavy. The second is not that of `first_heavy`. (b) `None` first, then the range clause, then the two tests that read the list. (c) `True` for 2 only. (d) `None` alone, when no package is heavy.
+
+**(a)** The driver's words, "the last package that weighs more than `cap`", give the first two clauses, and "or `None`" gives the third:
+
+| Clause | In words | For `first_heavy` |
+|---|---|---|
+| `hit` | the package at position `r` is heavy | the same |
+| the second | no package after position `r` is heavy | `earliest`: no package before position `r` is heavy |
+| `missing` | the answer is `None` only when no package is heavy | the same |
+
+**(b)** Each clause becomes a test. The order comes from what each test needs:
+
+1. `r is None` goes first. `None` is not a number, so no other test can use it.
+2. The range clause, `0 <= r < len(xs)`, goes next. After it, `r` is a position of the list.
+3. Then come the two tests that read the list. The positions after `r` go from `r + 1` to `len(xs) - 1`, so they are `range(r + 1, len(xs))`.
+
+The last lines of the file try the five answers of (c), one a line:
+
+```{.python filename="last_check.py"}
+def meets(xs: list[int], cap: int, r: int | None) -> bool:
+    if r is None:
+        return all(x <= cap for x in xs)
+    return (
+        0 <= r < len(xs)
+        and xs[r] > cap
+        and all(xs[j] <= cap for j in range(r + 1, len(xs)))
+    )
+
+
+for r in [0, 2, -1, 3, None]:
+    print(r, meets([25, 5, 30], 20, r))
+```
+
+~~~text
+0 False
+2 True
+-1 False
+3 False
+None False
+~~~
+
+The two tests that read the list can also change places: both come after the range clause.
+
+**(c)** Only 2 is accepted.
+
+- **0:** the package there weighs 25, which is heavy. But a later one, at position 2, weighs 30.
+- **2:** the package there weighs 30, and no package comes after it.
+- **-1 and 3:** the range clause refuses both. At 3, `xs[r]` would stop the program, and the program never gets to it.
+- **`None`:** there are heavy packages.
+
+**(d)** `range(r, len(xs))` starts at `r` itself. So her test asks that the package at position `r` is not heavy, and `hit` asks that it is. No number passes both. What is left is `None`, which she accepts when no package is heavy. A right search is refused on every order that has a heavy package.
+
+**A mistake to look for:** the range clause written after `xs[r]`. Then the answer 3 stops the program with an `IndexError` before anybody asks the range.
+:::
+
+#### Exercise 2 (Intermediate)
+
+`coldest(ts)` gives the position of a lowest temperature of a list, or `None` for the empty list. Temperatures are whole numbers, and can be negative.
+
+**(a)** Say the clauses in words, and write `meets(ts, r)`.
+
+**(b)** Which answers does your contract accept for `[-3, 5, -3]`? Does it leave room for one answer, as [lesson 20's three clauses](l20_concept_first_occurrence.qmd#c2-one) do? Is that a mistake?
+
+**(c)** The office wants the first of the lowest readings. Which clause says so?
+
+**(d)** A colleague's `coldest` starts with `low = 0` and `at = None`, goes through the list, and, each time that a reading is less than `low`, keeps it in `low` and its position in `at`. At the end it returns `at`. Find a list for which your contract refuses its answer. Why did her tests, all on days of frost, not find it?
+
+::: {.solucion}
+**Answer:** (a) `r` is a position of the list, and no reading is less than `ts[r]`; the answer is `None` only for the empty list. (b) 0 and 2. No, it leaves room for two. It is no mistake if any lowest reading serves. (c) No earlier reading is as low: `all(ts[j] > ts[r] for j in range(r))`. (d) `[4, 7]`: her program answers `None`, and the list is not empty. In her tests some reading was below 0, and then the program is right.
+
+**(a)** and **(c)** `meets` is the contract of (a), and `meets_first` adds the clause of (c). Two forms are new. `ts == []` asks whether the list is empty. `or` is `True` when at least one of its two tests is.
+
+```{.python filename="coldest_check.py"}
+def meets(ts: list[int], r: int | None) -> bool:
+    if r is None:
+        return ts == []
+    return 0 <= r < len(ts) and all(ts[r] <= x for x in ts)
+
+
+def meets_first(ts: list[int], r: int | None) -> bool:
+    return meets(ts, r) and (r is None or all(ts[j] > ts[r] for j in range(r)))
+
+
+for r in [0, 1, 2, -1, None]:
+    print(r, meets([-3, 5, -3], r), meets_first([-3, 5, -3], r))
+print(meets([4, 7], None))
+```
+
+~~~text
+0 True True
+1 False False
+2 True False
+-1 False False
+None False False
+False
+~~~
+
+Each line has the answer, then what `meets` says of it, then what `meets_first` says. In `meets_first`, `r is None or` keeps `None` away from `range(r)`, which needs a number.
+
+**(b)** The readings at 0 and at 2 are both -3, and nothing is lower. The text says "**a** lowest temperature", so either position is a right answer, and the contract says what was asked. If the office wants only one of them, that is a clause more, the one of (c).
+
+**(d)** On `[4, 7]`, `low` starts at 0. Neither 4 nor 7 is less than 0, so `at` is never changed, and the answer is `None`. The contract accepts `None` only for the empty list: that is the last line of the output, `False`.
+
+On a day of frost some reading is below 0. The first such reading is less than `low`, so the program keeps it, and from there on `low` is the lowest reading so far. Her tests were all of one kind, the kind on which the start at 0 does no harm.
+
+**Two mistakes to look for:**
+
+- `None` allowed when every reading is above 0. The list `[4, 7]` has a lowest reading, 4, and its position is 0.
+- "Two answers are accepted, so the contract is wrong." It is wrong only if the text asks for one of the two.
+:::
+
+## Checks that go wrong
+
+#### Exercise 3 (Intermediate)
+
+A row of seats is a list, with 1 for a free seat and 0 for a taken one. A search gives the position of the first free seat, or `None`. Here are four checks of its answers. The file prints nothing:
+
+```{.python filename="seats.py"}
+def check_a(seats: list[int], r: int | None) -> bool:
+    if r is None:
+        return 1 not in seats
+    return 0 <= r <= len(seats) and seats[r] == 1 and 1 not in seats[:r]
+
+
+def check_b(seats: list[int], r: int | None) -> bool:
+    if r:
+        return 0 <= r < len(seats) and seats[r] == 1 and 1 not in seats[:r]
+    return 1 not in seats
+
+
+def check_c(seats: list[int], r: int | None) -> bool:
+    if r is None:
+        return 1 not in seats
+    return r < len(seats) and seats[r] == 1 and 1 not in seats[:r]
+
+
+def check_d(seats: list[int], r: int | None) -> bool:
+    if r is None:
+        return 1 not in seats
+    return 0 <= r < len(seats) and 1 not in seats[:r] and seats[r] == 1
+```
+
+`1 not in seats[:r]` says that no seat before position `r` is free. For a negative `r`, Python counts the end of that part from the right.
+
+**(a)** One check is right. The other three go wrong: for each, find a list and an answer that show it. Does the check accept a wrong answer, refuse a right one, or stop with an error?
+
+**(b)** What did Python do there, and what do you change?
+
+**(c)** `check.py` asks the range, then `hit`, then `earliest`. In each of the four, change the order of the last two. Does any of them then do something else, for some list and some answer?
+
+::: {.solucion}
+**Answer:** (a) `check_d` is right. `check_a` stops with an `IndexError` on `[0]` with 1. `check_b` refuses 0 on `[1]`, which is right, and accepts 0 on `[0]`, which is wrong. `check_c` accepts -1 on `[0, 1]`. (b) In `check_a`, `<` in the place of `<=`; in `check_b`, `if r is not None`; in `check_c`, `0 <=` before the rest. (c) Only `check_a`: on `[1]` with 1 it no longer stops. That is not a repair.
+
+**(a)** This file runs the four checks. The last line stops the program:
+
+```{.python .fails filename="try_seats.py"}
+from seats import check_a, check_b, check_c, check_d
+
+print(check_b([1], 0), check_b([0], 0))
+print(check_c([0, 1], -1))
+print(check_d([1], 0), check_d([0], 0), check_d([0, 1], -1), check_d([0], 1))
+print(check_a([0], 1))
+```
+
+~~~text
+False True
+True
+True False False False
+Traceback (most recent call last):
+  File "try_seats.py", line 6, in <module>
+    print(check_a([0], 1))
+          ~~~~~~~^^^^^^^^
+  File "seats.py", line 4, in check_a
+    return 0 <= r <= len(seats) and seats[r] == 1 and 1 not in seats[:r]
+                                    ~~~~~^^^
+IndexError: list index out of range
+~~~
+
+- **`check_b`,** the first line of the output. On `[1]` the first free seat is at position 0, and the check refuses that answer. On `[0]` the one seat is taken, and the check accepts 0.
+- **`check_c`,** the second line. -1 is not a position, and the check accepts it.
+- **`check_d`,** the third line. It gives the right verdict on each of the four.
+- **`check_a`,** the last line. With one seat, 1 is not a position. The check should say `False`, and it stops.
+
+**(b)** What Python did in each one, and the repair:
+
+- **`check_a`:** `r <= len(seats)` lets in the number one past the end, and Python cannot read there. Write `0 <= r < len(seats)`.
+- **`check_b`:** 0 counts as false in `if r`, so the answer 0 is taken for a missing answer ([section 2 of the concept page](l23_concept_python_contract.qmd#c2-zero)). Write `if r is not None`, which asks whether `r` is a number.
+- **`check_c`:** Python reads `seats[-1]` as the last seat, which is free ([section 2](l23_concept_python_contract.qmd#c2-minus)). Write `0 <= r < len(seats)`.
+
+**(c)** Only `check_a` does something else. Take `[1]` with the answer 1:
+
+- As it is, `check_a` reads `seats[1]` and stops with an `IndexError`.
+- With `1 not in seats[:r]` first, that test is `False`: the seat at 0 is free. `and` stops there, and nobody reads `seats[1]`. The answer is `False`.
+
+That is not a repair. On `[0]` with 1, no seat is free, so `1 not in seats[:r]` is `True`, the next test reads `seats[1]`, and the check stops in both orders.
+
+In `check_b` and `check_d` a whole range clause goes first. After it, the two tests read only positions of the list, so neither can stop, and `and` gives the same in either order. `check_c` has half a range clause, and the order changes nothing there either. If the list has a seat to read at `seats[r]`, neither test stops. If `r` is so far below 0 that there is none, `seats[:r]` is empty, so `1 not in seats[:r]` is `True` and the check stops in both orders.
+
+**A mistake to look for:** "`check_d` is wrong, because it does not look like `check.py`." It has the same tests, with the last two in the other order.
+:::
+
+## Three ways to say "it is not there"
+
+#### Exercise 4 (Intermediate)
+
+Python brings two searches of its own. `text.find(c)` looks for `c` in a text: you met it in [Exercise 8 of lesson 03](../u01_programs_proofs/l03_exercises_lists_options.qmd#exercise-8-advanced). `xs.index(t)` looks for `t` in a list. A text goes between quotation marks. The last line of this file stops the program:
+
+```{.python .fails filename="searches.py"}
+code = "4024"
+print(code.find("4"), code.find("2"), code.find("7"))
+print([4, 0, 2, 4].index(4), [4, 0, 2, 4].index(2))
+print([4, 0, 2, 4].index(7))
+```
+
+~~~text
+0 2 -1
+0 2
+Traceback (most recent call last):
+  File "searches.py", line 4, in <module>
+    print([4, 0, 2, 4].index(7))
+          ~~~~~~~~~~~~~~~~~~^^^
+ValueError: 7 is not in list
+~~~
+
+**(a)** Make a table: how does each one say "at position 0", "at position 2" and "it is not there"? Put lesson 22's `FirstIdx` and today's search beside them. Which two say "it is not there" in the same form?
+
+**(b)** Take the line `if code.find("7"): print("there")`. What does it print for the code `"4024"`? And with `"4"` in the place of `"7"`? Repair the question.
+
+**(c)** Write `index_or_none(xs, t)`: `index`'s answer, in the form of today's search.
+
+**(d)** `[3, -2].index(-2)` is 1. Can you ask the searches of lessons 20 and 22 for that? On which calls can you compare the three?
+
+::: {.solucion}
+**Answer:** (a) `find` and `FirstIdx` say it in the same form, -1. (b) It prints "there" for `"7"`, which is not there, and nothing for `"4"`, which is at position 0. Repaired: `if code.find("7") != -1:`. (c) `index`'s answer when `t` is on the list, and `None` when it is not: the file is below. (d) No: -2 is not a `Nat`, and not a `nat`. You can compare them on calls with natural numbers only, in the list and as the target.
+
+**(a)** The four searches, side by side:
+
+| Search | At position 0 | At position 2 | It is not there |
+|---|---|---|---|
+| `find` | 0 | 2 | -1 |
+| `index` | 0 | 2 | the program stops with a `ValueError` |
+| `FirstIdx`, in Dafny | 0 | 2 | -1 |
+| today's search | 0 | 2 | `None` |
+
+**(b)** The line is wrong both times. For `"7"`, `find` answers -1, and -1 does not count as false, so the program prints "there". For `"4"`, it answers 0, which counts as false, so the program prints nothing. The repair compares with the sentinel, and `!=` is "different from":
+
+```{.python .norun}
+if code.find("7") != -1:
+    print("there")
+```
+
+**(c)** `t in xs` asks whether `t` is on the list. A line `A if question else B` gives `A` when the question holds, and `B` when it does not. This file prints nothing:
+
+```{.python filename="index_or_none.py"}
+def index_or_none(xs: list[int], t: int) -> int | None:
+    return xs.index(t) if t in xs else None
+```
+
+When `t` is absent, `xs.index(t)` is never run, so nothing stops the program.
+
+**(d)** Lean's search takes a `Nat` and a list of `Nat`, and Dafny's takes a `nat` and a sequence of `nat`. Neither takes -2, in the list or as the target ([section 3 of the concept page](l23_concept_python_contract.qmd#c3-numbers)). So a comparison of the three is about the calls that all three take. It says nothing of the calls with a negative number.
+
+**A mistake to look for:** "-1 counts as false, like 0 and `None`." In Python, of the whole numbers, only 0 does.
+:::
+
+## Does it follow?
+
+#### Exercise 5 (Intermediate)
+
+`meets` is the contract of `check.py`, and `mine` is a colleague's search for the first heavy package. For each sentence: does it follow? If not, what does?
+
+**(a)** "`meets([5, 25], 20, mine([5, 25], 20))` is `True`. So `mine` is right."
+
+**(b)** "For one order, `meets` refused the answer of `mine`. I went through the clauses by hand, and the answer breaks `earliest`. So `mine` is wrong, though it was accepted on 1000 other orders."
+
+**(c)** "`meets` accepted `mine` on [section 4's 40 orders](l23_concept_python_contract.qmd#c4-cases). So `mine` is right for every order of at most three packages."
+
+**(d)** "The first line of `mine` says `xs: list[int]`. So nobody can call it with a text."
+
+**(e)** "I took the range clause out of `meets`, and it still accepts `mine` on the 40 orders. So the contract does not need that clause."
+
+**(f)** "My method in Dafny is verified, with its four clauses, and `mine` is the same loop, line by line. So `mine` meets the contract."
+
+::: {.solucion}
+**Answer:** (b) follows. (a), (c), (d), (e) and (f) do not.
+
+**(a)** No. What follows: that answer, to that call, is right. A program that always answers 1 passes this test too.
+
+**(b)** Yes. The contract is about every call, so one wrong answer is enough, however many right ones there are.
+
+**(c)** No. What follows: `mine` is right on orders of at most three packages with weights 5, 20 and 25 and the cap 20. A search that goes wrong for a weight of 21 is not seen.
+
+**(d)** No. `xs: list[int]` is a **type hint**, and Python does not check it when the program runs. The call is made, and what comes then is not decided by the hint.
+
+**(e)** No. The run says nothing new about `mine`: with one clause less, `meets` still accepts every answer that it accepted before. And this run alone does not say that `mine` meets the range clause. Without that clause, `from_the_end` is accepted on the 40 orders too, and it answers with a negative number whenever a package is heavy ([section 4 of the concept page](l23_concept_python_contract.qmd#c4-out)). That search shows that the clause is needed: a clause is needed when a wrong program meets all the others.
+
+**(f)** No. Dafny's proof is about the method. Nobody proved that the two loops do the same, nor that Python's `int` and lists do what Dafny's do. What you can do is run `meets` on the answers of `mine`. That can find a mistake, and it cannot prove that there is none ([section 4](l23_concept_python_contract.qmd#c4-proof)).
+
+**A mistake to look for:** to reject (b) "because it is only a check". One refused answer, seen by hand to break a clause, settles it.
+:::
+
+## A clause from Lean
+
+#### Exercise 6 (Advanced)
+
+`wait` takes two times of one day, in minutes since midnight, `now` and `bus`. It gives how many minutes are left until the bus, or a missing answer when the bus has gone.
+
+A contract in Lean, for `wait : Nat → Nat → Option Nat`, has two clauses:
+
+- if the answer is `some d`, then `d = bus - now`;
+- if it is `none`, then `bus < now`.
+
+A colleague translates them word by word. The file prints nothing:
+
+```{.python filename="wait_draft.py"}
+def meets(now: int, bus: int, r: int | None) -> bool:
+    if r is None:
+        return bus < now
+    return r == bus - now
+```
+
+**(a)** The bus left at 495, and it is 500. In each language, a program always answers `bus - now`. What does each one answer? Does the answer meet that language's two clauses?
+
+**(b)** What is `bus - now`, in each language, when the bus has gone?
+
+**(c)** Write a contract in Python that accepts one answer to each call, the right one. Use `now + r == bus`. Try it on 500 and 495 with -5, -1, 0, 5 and `None`, and on 480 and 495 with 15 and `None`.
+
+**(d)** For an answer that is a number, in which of the two languages, if in any, is `now + d = bus` enough by itself? Say why.
+
+::: {.solucion}
+**Answer:** (a) `some 0` in Lean and -5 in Python. Yes, both. (b) 0 on `Nat`; on `int` a negative number, here -5. (c) `None` only when `bus < now`; if the answer is a number, `0 <= r` and `now + r == bus`. (d) In Lean it is enough. In Python it is not: `0 <= r` has to be said.
+
+**(a)** and **(b)** The two languages do not subtract in the same way ([section 3 of the concept page](l23_concept_python_contract.qmd#c3-numbers)). On `Nat` a subtraction stops at 0, so `495 - 500` is 0. On Python's `int` it is -5. Each program answers what its own language's clause asks for, and the clause about a missing answer says nothing of an answer that is a number.
+
+The right answer is that the bus has gone. So each contract lets a wrong answer in, and not the same one: "0 minutes left" in Lean, "-5 minutes left" in Python.
+
+**(c)** `None` is asked about first. For a number there are two tests:
+
+```{.python filename="wait_check.py"}
+def meets(now: int, bus: int, r: int | None) -> bool:
+    if r is None:
+        return bus < now
+    return 0 <= r and now + r == bus
+
+
+print([meets(500, 495, r) for r in [-5, -1, 0, 5, None]])
+print([meets(480, 495, r) for r in [15, None]])
+```
+
+~~~text
+[False, False, False, False, True]
+[True, False]
+~~~
+
+Each `print` shows a list: what `meets` says of each answer, in order. For 500 and 495 only `None` is accepted. For 480 and 495, only 15 is.
+
+**(d)** In Lean, 500 + 0 is not 495, and no other `Nat` serves, because adding a `Nat` to 500 never gives less than 500. So the equality by itself refuses every number when the bus has gone. In Python, 500 and -5 do make 495, so the equality lets -5 in. The clause `0 <= r` keeps it out. In Lean nobody had to write it: the type `Nat` said it.
+
+**A mistake to look for:** "the clause is proved in Lean, so its translation is right." The signs are the same, and the numbers are others.
+:::
+
+## Special cases and common errors
+
+::: {.error-comun}
+**Incorrect:** `r >= 0 and xs[r] > cap`, before anybody asked for `None`.
+
+For the answer `None`, the first test is `None >= 0`, and the program stops with a `TypeError`: Python does not say whether `None` is more or less than a number.
+
+**Correct:** ask `r is None` first, and answer that case. After it, `r` is a number, and the range clause comes next ([section 1 of the concept page](l23_concept_python_contract.qmd#c1-check)).
+:::
+
+Two special cases, with the contract of `check.py`:
+
+- **The empty order.** It has no position, so the contract accepts `None` and nothing else.
+- **The answer `True`.** In Python `True` is a whole number, equal to 1, so `meets([5, 25], 20, True)` is `True`. A search that answers "yes, there is one" passes for one that answers position 1. In Lean `true` is not a `Nat`. If it matters, add a test after the one for `None`: `type(r) is int`.
