@@ -1,0 +1,7 @@
+{
+  "challenge_module": "Contract",
+  "solution_module": "Work",
+  "theorem_names": ["finding"],
+  "definition_names": ["cookies", "children"],
+  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
+}

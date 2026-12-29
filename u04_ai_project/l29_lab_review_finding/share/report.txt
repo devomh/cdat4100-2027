@@ -1,0 +1,13 @@
+Project share. Commit: NUMBER
+contract-v1: TAGGED
+Lean 4.37.1, my machine. The outputs: build.txt and judge.txt.
+Claim 1. `each` meets the two clauses of the contract.
+  lake comparator: Your solution is okay!
+Claim 2. When the cookies are given out, fewer cookies than children are
+  left, for every number of cookies and of children.
+  each_most, in Work.lean; its audit has the three standard axioms only
+Claim 3. The contract refuses the two faulty candidates.
+  lake lean Refused.lean: no error; the audits name no axiom
+Claim 4. The contract is the one that Rosa reviewed.
+  git diff contract-v1 -- Contract.lean comparator.json: nothing
+Open: the program that Lean makes.

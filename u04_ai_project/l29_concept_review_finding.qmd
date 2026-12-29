@@ -1,0 +1,473 @@
+---
+title: "Review a Project, File a Finding, and Answer One"
+unit: "IV"
+lesson: 29
+type: concept
+tags: [Lean, review, finding, reproduce, git checkout, git diff, diff, evidence, counterexample, answer, tag]
+difficulty: intermediate
+duration: "50 mins"
+lean-project: l29_lab_review_finding
+---
+
+## Learning objectives
+
+By the end of this lesson you will be able to:
+
+- **Reproduce** a result from its report: (a) go to the tag that was handed over, and see whether its sources are the ones that the report judges; (b) run its commands again, and compare the outputs. *(Apply)*
+- **Examine** a report claim by claim: (a) say what each claim rests on; (b) find a claim that says more than its evidence, and a case that breaks it. *(Analyze)*
+- **Write** a finding that somebody else can check: (a) its five parts; (b) what falls with it, a claim or only its evidence, and what stands. *(Evaluate)*
+- **Judge** a finding that somebody else wrote, an assistant included: (a) repeat its run at its commit; (b) decide whether it stands, and what to do with a wrong case. *(Evaluate)*
+- **Answer** a finding in writing: (a) decide what has to change, or say what stays open; (b) keep the trail, with new commits and a new tag. *(Evaluate)*
+
+> **Where this sits:** in [lesson 28](l28_concept_clean_rebuild.qmd) you rebuilt a project from its commits and wrote a report. In this lesson somebody else repeats that report, says in writing what does not hold, and gets an answer. Lesson 30, the defense of your project, has no pages.
+
+> **Practice:** [The lab: a colleague's project and its review](l29_lab_review_finding.md) · [Exercises with solutions](l29_exercises_review_finding.qmd)
+
+> **Before, during and after the class.** Before the class, run `git pull` in your clone of the course. The class goes through sections 1, 2 and 3, and then the lab up to its Exercise 2. The rest is for later: section 4, the common errors, the frequent question and the exercise page, and the lab's Exercises 3 to 5.
+
+## Why this matters {#why-this-matters}
+
+**Your report says: "A larger order never costs less than a smaller one". You ask an assistant to review it, and it files this finding: "False. An order of 55 dollars costs less than an order of 45." You run both, and each one costs 45. The finding is wrong. Is your claim safe? Write your answer before you read on.**
+
+Write yours on paper before section 2; section 3 comes back to it.
+
+A review is worth what its reader can repeat. That holds on both sides: for the report that is reviewed, and for the finding that the reviewer sends back. Today you do both parts. First you review a project, and then you answer a review. For your own project, an assistant is the reviewer.
+
+## 1. Repeat the result
+
+### A project with a report {#c1-report}
+
+Marta repaired what [lesson 28](l28_concept_clean_rebuild.qmd#c3-rules) found in her project, `pay`. `Rules.lean` says 50 again, and the lemma that was still owed in `Refused.lean` has its proof. She made a new clone, built it and judged it there. Then she committed a report, with the tag `review-1`.
+
+She is the **author**: she wrote the project. You are the **reviewer**: you repeat it. The terminal sessions of this page were run in her project. Read along with them; in the lab you do the same in a project that you have.
+
+In words, her function `toPay` says: an order of 50 dollars or more has 10 dollars off, and a smaller one, nothing. This is her `report.txt`:
+
+```text
+Project pay. Commit: (its number). contract-v1: (its number).
+Lean 4.37.1, a new clone, my machine.
+Claim 1. toPay meets the two clauses of the contract.
+  lake comparator: Your solution is okay! (all of it in judge.txt)
+Claim 2. The contract is the one that Rosa reviewed.
+  git diff contract-v1 -- Contract.lean Rules.lean comparator.json: nothing
+Claim 3. The contract refuses the faulty candidate `late`.
+  lake lean Refused.lean, with an audit of late_refused: no axiom
+Claim 4. A larger order never costs less than a smaller one.
+Open: that the store wants 50.
+```
+
+"Is the project good?" is not a question that you can answer with a command. "Does claim 1 hold, and what shows it?" is one. So a review goes claim by claim.
+
+### Go to the tag, and see what the report judges {#c1-commit}
+
+Start at the tag that was handed over. In the folder above `pay`:
+
+```text
+$ git clone pay review
+$ cd review
+$ git checkout review-1
+```
+
+The first command makes a new clone, in a folder called `review`, and the second goes into it. The third takes the files as they are at the tag, since Marta may have worked on after it. Git answers with a long note, "You are in 'detached HEAD' state". It says that you are at a commit and not on a branch, which is right for somebody who only reads.
+
+Now read in `report.txt` which commit it judges. It is an earlier one. A commit has no number before it is made, so no report can be in the commit that it judges.
+
+Are the sources the same in the two commits? Ask git, with the number that the report gives in the place of `NUMBER`:
+
+```text
+$ git diff --name-only NUMBER review-1
+judge.txt
+report.txt
+```
+
+With two commits, `git diff` compares one with the other, and `--name-only` gives only the names of the files that are not the same in both. Here they are the report and its output. So the sources that you have are the ones that the report judged.
+
+What if `Work.lean` were in that list? Then the outputs of the report would not speak of the file that you have. Build and judge both commits (`git checkout NUMBER` takes the other one), and tell the author. The claim may still be true, but the report's evidence is about other files. Section 2 says it in three words: the evidence falls.
+
+### Run it again, and compare {#c1-compare}
+
+To **reproduce** a result is to get again the lines that its claim rests on. In `review`, send your outputs to files of your own, so that they do not write over Marta's:
+
+```text
+$ lake build > my-build.txt 2>&1
+$ lake comparator > my-judge.txt 2>&1
+$ diff judge.txt my-judge.txt
+```
+
+`diff` prints the lines in which two files differ: `<` marks a line of the first file, and `>` one of the second. Here it prints nothing: claim 1 is reproduced. `judge.txt` has, among others, these lines:
+
+```text
+warning: Contract.lean:5:4: declaration uses `sorry`
+warning: Contract.lean:7:8: declaration uses `sorry`
+warning: Contract.lean:9:8: declaration uses `sorry`
+Your solution is okay!
+```
+
+**Must every line be the same?** No. Two outputs of `lake build` can differ in lines such as `Built Rules (84ms)`. That is a time, and no claim rests on it.
+
+**And if comparator does not start?** That is its code 2, from [lesson 28](l28_concept_clean_rebuild.qmd#c4-report). Then there is no verdict. Before you file anything, read why: the cause can be in your clone or on your machine.
+
+**What does the same output leave out?** Here is a trial, made in a copy of Marta's project: 60 in `Rules.lean`, a build, and comparator again. Comparator's output is the same, word for word. It has the names of the theorems, and not what they say.
+
+So claim 2 needs its own command. Back in `review`, run the one that the report gives, `git diff contract-v1` with the three files. It prints nothing, as the report says.
+
+::: {.callout-important title="The same output is not the same files"}
+When comparator accepts, a change of the number in `Rules.lean` does not show in its output. Compare the contract's files with the tag too.
+:::
+
+## 2. Write a finding
+
+### What does each claim rest on? {#c2-claims}
+
+Put each claim beside its evidence, and ask whether the evidence says as much as the claim does.
+
+| Claim | What it rests on | Does that say it? |
+|--------------------------|--------------------------|--------------------------------------|
+| 1. `toPay` meets the two clauses | comparator's verdict | yes: one clause is for the orders below `least`, the other from `least` on, and they leave out no order |
+| 2. the contract is the one that Rosa reviewed | `git diff` with the tag | yes, for the three files that it names; and `Contract.lean` imports `Rules.lean` only |
+| 3. the contract refuses `late` | `Refused.lean` | read on: this file does not import the contract |
+| 4. a larger order never costs less | nothing | no |
+
+**Claim 3.** The clause in `Refused.lean` is a copy of the contract's. So read the two side by side:
+
+```{.lean .norun}
+-- Contract.lean; in Rules.lean, `least` is 50
+theorem pay_big (n : Nat) (h : least ≤ n) : toPay n = n - 10 := sorry
+theorem pay_small (n : Nat) (h : n < least) : toPay n = n := sorry
+
+-- Refused.lean
+def big (f : Nat → Nat) : Prop := ∀ n, 50 ≤ n → f n = n - 10
+def late (n : Nat) : Nat := if 50 < n then n - 10 else n
+```
+
+`big` is `pay_big`, with 50 for `least`, and it asks the same of any function `f`. So the copy is right. The candidate `late` takes the 10 dollars off only above 50, so with it an order of 50 pays 50, and the clause asks for 40. Run the file, and audit `late_refused`: there is no error and no axiom, as the report says. Claim 3 has its evidence.
+
+**Claim 4.** There is no command under it, and no clause speaks of two orders. So look for a case, and look first where the condition of `toPay` changes, at 50. An order of 49 costs 49. An order of 50 costs $50 - 10 = 40$. The larger order costs less, so the claim is false.
+
+A claim can say more than its evidence in several ways. Three are common:
+
+- **There is no evidence.** No run and no theorem goes with the claim, as here.
+- **The claim leaves out a hypothesis of the theorem.** Then look for a case among the values that the hypothesis kept out.
+- **The evidence says another thing.** It is about a copy that is not the same, or about another commit. Or it is the theorem read backwards: the theorem says "if $P$, then $Q$", and the claim says "if $Q$, then $P$".
+
+### Five parts {#c2-finding}
+
+You know now that claim 4 is false. Marta does not, and she cannot see your screen. A **finding** gives her what she needs to check it:
+
+```text
+Finding 1.
+Commit:  review-1 of pay.
+Claim:   "A larger order never costs less than a smaller one." (claim 4)
+Run:     lake lean Try.lean, where Try.lean has the two lines
+           import Work
+           #eval [toPay 49, toPay 50]
+Seen:    [49, 40]. By the claim, the second is at least the first.
+Falls:   claim 4. Claims 1, 2 and 3 stand.
+```
+
+It has five parts:
+
+1. **The commit:** where the run was made, here by its tag.
+2. **The claim, quoted:** the report's words, not yours.
+3. **The run:** what to type, and what is in each file that you added.
+4. **What the claim makes you expect, and what you saw:** the two together show that they do not agree.
+5. **What falls, a claim or only its evidence, and what stands.**
+
+The finding can also be a theorem. Then Lean checks the case, and nobody has to trust the reviewer's run. In the project, the theorem goes in a file that imports `Work`, so that it speaks of Marta's own function. Here the function is a copy, so read it first beside her sentence in section 1.
+
+Make a file `Scratch.lean` in the lab's folder, `l29_lab_review_finding`, in `u04_ai_project`. It needs no `import` line: the function is written here again, with the number 50 in it. Copy this block into it, and run it with `lake lean Scratch.lean`.
+
+```lean
+def toPay (n : Nat) : Nat := if 50 ≤ n then n - 10 else n
+
+#eval [toPay 49, toPay 50]
+
+theorem larger_less : ¬ ∀ m n, m ≤ n → toPay m ≤ toPay n := by
+  intro h
+  have h2 := h 49 50 (by decide)
+  contradiction
+```
+
+~~~text
+[49, 40]
+~~~
+
+The theorem says: it is not true that, for every two orders, the larger one costs at least as much. The proof uses the case, as in [lesson 6](../u01_programs_proofs/l06_concept_negation_disjunction.qmd#c3-case). `intro h` supposes the claim. `h2` is what the claim says about 49 and 50, that `toPay 49 ≤ toPay 50`. The two values are 49 and 40, so `h2` is false, and `contradiction` ends the proof.
+
+### What falls, and what stands {#c2-falls}
+
+A finding brings down a claim, or only its evidence, with whatever needs it. The rest stands. Go through the report again:
+
+- **Claim 4 falls.** It is false as the report writes it.
+- **Claim 1 stands.** `toPay` still meets the two clauses, and they say nothing about two orders.
+- **Claims 2 and 3 stand.** Neither of them uses claim 4.
+
+**The evidence can fall alone.** Suppose that the copy in `Refused.lean` said `40 ≤ n` in the place of `50 ≤ n`. The file would still run with no error. But the right `toPay` breaks that clause too: an order of 40 costs 40, and the copy would ask for 30. So the file would say nothing about the contract. Claim 3 would still be true, with nothing in the report that shows it.
+
+**Is the function at fault?** Not by the contract: neither its sentence nor a clause asks for what claim 4 says. The finding says what was seen. The author decides what to change, and that is section 4.
+
+### A remark is not yet a finding {#c2-remark}
+
+A reviewer also writes things that are not findings, or not yet. For each one, ask two questions: which claim, and which run? If one of them has no answer, it is a **remark**.
+
+| What a reviewer writes | What is missing | What would make it a finding |
+|--------------------|--------------------|----------------------------------------|
+| "The contract looks weak." | a claim and a case | a function that the contract accepts, and an input where that function does what the sentence does not want ([lesson 26](l26_concept_contract_attack.qmd#c1-attack)) |
+| "Did you think of an order of 0?" | a claim and a run: it is a question | run it: `toPay 0` is 0, as the sentence says, so there is nothing to file |
+| "Call it `price`, not `toPay`." | a claim: it is a suggestion | nothing: no claim falls with a name |
+
+A remark can be useful all the same. But no claim falls with it.
+
+## 3. Judge a finding before you answer it
+
+### Repeat it before you believe it {#c3-repeat}
+
+Now you are with Marta. An assistant has reviewed `pay` too, and it sent three findings, A, B and C. (No assistant was run for this lesson: the three were written for this page.) A finding is a claim too, so it gets two questions:
+
+- Does its run, repeated at its commit, give what the finding says?
+- Does that contradict the claim, or show that the claim's evidence does not say it?
+
+**Finding A.** "`toPay 5` is 0, since 5 - 10 stops at 0. Claim 1 falls."
+
+Marta runs it at `review-1`. You can run it in your `Scratch.lean`, under what it has. The new block prints three values, and the first is for A:
+
+```lean
+#eval [toPay 5, toPay 55, toPay 45]
+```
+
+~~~text
+[5, 45, 45]
+~~~
+
+`toPay 5` is 5, since 5 is less than 50 and nothing is taken off. The run does not give what A says. Could another case break claim 1? No: claim 1 is a theorem, for every order. So A does not stand.
+
+**Finding B.** "`judge.txt` has three warnings about `sorry`. So the proofs are not finished, and claim 1 falls."
+
+The warnings are there: you saw them in [section 1](#c1-compare). But each one names `Contract.lean`. They are the contract's holes, from [lesson 1](../u01_programs_proofs/l01_concept_wrong_sort.qmd#c6-contract). `Work.lean`, where the proofs are, has no `sorry`, and comparator would turn away a proof with one. So what B saw does not contradict claim 1, and comparator's verdict still says the claim. B does not stand.
+
+@fig-stands puts the two questions in order, and adds what to do after a "no".
+
+```{mermaid}
+%%| label: fig-stands
+%%| fig-cap: "From a finding to a decision. A finding stands in three ways. When its own run or its reason fails, the claim still needs something that speaks for it or against it."
+%%| fig-alt: "A flow chart, top to bottom. A finding leads to the question: does it name a claim, and a run that you can repeat? No leads to: a remark, ask for the claim and the run. Yes leads to the question: does your run, at its commit, give what it says? Yes leads to the question: does that contradict the claim? Yes leads to: it stands, the claim falls. No leads to the question: does it show that the evidence does not say the claim? Yes leads to: it stands, the evidence falls. The no of the question about your run and the no of the question about the evidence lead to one more question: what else speaks of the claim? If another case, or your own output, breaks it: it stands, with your case. If a theorem, or a check of every case, says it: it does not stand. If neither: not decided, say what you tried."
+flowchart TB
+  F["a finding"]
+  Q1{"does it name a claim,<br>and a run that<br>you can repeat?"}
+  R["a remark: ask for<br>the claim and the run"]
+  Q2{"does your run,<br>at its commit,<br>give what it says?"}
+  Q3{"does that contradict<br>the claim?"}
+  S1["it stands:<br>the claim falls"]
+  Q4{"does it show that<br>the evidence does<br>not say the claim?"}
+  S2["it stands:<br>the evidence falls"]
+  E{"what else speaks<br>of the claim?"}
+  S3["it stands,<br>with your case"]
+  N["it does not stand"]
+  U["not decided:<br>say what you tried"]
+  F --> Q1
+  Q1 -->|"no"| R
+  Q1 -->|"yes"| Q2
+  Q2 -->|"yes"| Q3
+  Q2 -->|"no"| E
+  Q3 -->|"yes"| S1
+  Q3 -->|"no"| Q4
+  Q4 -->|"yes"| S2
+  Q4 -->|"no"| E
+  E -->|"another case,<br>or your own output,<br>breaks it"| S3
+  E -->|"a theorem, or a check<br>of every case, says it"| N
+  E -->|"neither"| U
+```
+
+Follow the two findings in it. Each one names claim 1, and something that you can run or read again. A leaves at the question about your run, with a "no". B gets a "yes" there, and then a "no" at each of the next two. Both arrive at "what else speaks of the claim?". For claim 1 the answer is a theorem, so neither of them stands.
+
+So a wrong run or a wrong reason does not end the work: it leads to one more question. The third finding shows why.
+
+### A wrong case does not save the claim {#c3-case}
+
+**Finding C.** "Claim 4 falls: an order of 55 costs less than one of 45."
+
+This is the finding of the beginning. You printed its two values already, after the 5:
+
+~~~text
+[5, 45, 45]
+~~~
+
+`toPay 55` is 45, and `toPay 45` is 45. The order of 55 does not cost less, so this case does not break the claim. The case was wrong. The claim is another question.
+
+What else speaks of claim 4? Is there a theorem that says it? There is none. So look for another case, at the limit first. Section 2 has one: 49 costs 49, and 50 costs 40. The orders that cost more than some larger order are the ones from 41 to 49, and 45 is one of them. The assistant compared it with 55; with 50 it would have been right.
+
+So C stands, with your case in the place of its own. The answer to it says both things: the case was wrong, and the claim is false.
+
+Go back to what you wrote on paper. If it said "the finding is wrong, so my claim is safe", it took a wrong case for a proof.
+
+::: {.callout-warning title="A wrong finding proves nothing about the claim"}
+Before you write "does not stand", name the theorem, or the check of every case, that says the claim.
+:::
+
+## 4. Answer, and hand over your own project
+
+### Answer in writing {#c4-answer}
+
+An **answer** says whether the finding stands, by your own run; what changes, and in which commit; and what stays open. What changes depends on what the finding is about:
+
+| The finding is about | What changes | And then |
+|--------------------------|----------------------|--------------------------------------|
+| a sentence of the report | the sentence | a new report |
+| its evidence (`Refused.lean`, an old output) | that file | a new clone, and a new report |
+| the function or a proof | `Work.lean` | a new clone, and a new report |
+| the contract | the contract, by an amendment, `contract-v2`, which the reviewer reads ([lesson 26](l26_concept_contract_attack.qmd#c4-changed)) | `Work.lean`, a new clone and a new report |
+| something that you cannot settle now | nothing | a line under "Open" |
+
+Here is Marta's `answer.txt`. `NUMBER` is the number of the commit that the next part makes first.
+
+```text
+Finding 1 stands. My run gives [49, 40] too.
+Change: claim 4 leaves the report. In its place: among orders of 50 dollars
+  or more, a larger one never costs less than a smaller one (large_orders).
+Commit: NUMBER (Orders.lean). The new report is in review-2.
+Open: 49 dollars cost more than 50. Does the store want that? I will ask.
+The contract and the function do not change: no clause asks for claim 4.
+A does not stand: `toPay 5` is 5, and claim 1 is a theorem.
+B does not stand: the three warnings are the contract's holes.
+C stands, with another case: 55 and 45 cost the same. See Finding 1.
+```
+
+The new claim is narrower, and it has a proof. Add it to your `Scratch.lean`:
+
+```lean
+theorem large_orders (m n : Nat) (h : 50 ≤ m) (h2 : m ≤ n) :
+    toPay m ≤ toPay n := by
+  grind [toPay]
+
+#print axioms large_orders
+```
+
+~~~text
+'large_orders' depends on axioms: [propext, Classical.choice, Quot.sound]
+~~~
+
+The hypothesis `50 ≤ m` keeps out the orders that broke claim 4. Both orders are then of 50 dollars or more, so both have 10 dollars off, and the larger one still costs at least as much. The three axioms are the ones that the project's `comparator.json` permits.
+
+In `pay`, the theorem goes in a file of its own, `Orders.lean`, which imports `Work`. There it says `least` where this page says 50. No clause names it, so comparator does not judge it, and the report gives its audit, as [lesson 28](l28_concept_clean_rebuild.qmd#c3-refused) did for `late_refused`.
+
+### Keep the trail {#c4-trail}
+
+A repair goes in new commits, with a new tag, and nothing is erased. In `pay`, Marta first makes a commit with `Orders.lean`. Then she makes a new clone, builds and judges it there, and takes the output to `pay`, as `judge.txt`. She writes the new report, which names that commit. And then:
+
+```text
+$ git add findings.txt answer.txt prompts.txt report.txt judge.txt
+$ git commit -m "The answer to finding 1"
+$ git tag -a review-2 -m "After the review"
+$ git diff --name-only review-1 review-2
+Orders.lean
+answer.txt
+findings.txt
+prompts.txt
+report.txt
+```
+
+The last command names what the review changed, from one tag to the other. Without `--name-only`, git shows each line that changed.
+
+- `findings.txt` has the findings as they came, A, B and C too.
+- `answer.txt` has an answer for each one.
+- `prompts.txt` has what the assistant was asked.
+- `judge.txt` is not in the list, because comparator gave the same output again.
+
+The tags `review-1` and `contract-v1` stay where they were, so a stranger can see what was handed over and what came after. A repair with no answer leaves the reader to guess why it was made. A `review-1` that was moved hides what the reviewer saw.
+
+### What the assistant gets {#c4-ask}
+
+For your own project, the reviewer is an assistant. It gets a new clone, the question, and nothing of what you know about the weak points.
+
+**Before you ask,** write down the finding that you expect. **Then make a new clone** at `review-1` for the assistant. Do not give it your own folder: it could change your files. You can ask like this:
+
+```text
+This folder is a clone of a Lean 4.37.1 project, at the tag review-1.
+Read report.txt. Build the project, run lake comparator, and repeat each
+command of the report. Say which outputs are not as the report says.
+Then file ONE finding, with: the commit; the claim, quoted; the command that
+you ran; its output, as it came, and what the claim makes one expect; what
+falls and what stands. Do not change the project's files.
+If you find nothing, say which claims you tried, and with which values.
+```
+
+If it cannot run commands, send it the files, and run yourself what it asks for, after you read it. [Lesson 27](l27_concept_repair_loop.qmd#c4-record) says what not to send, and what a record keeps. Here, the question goes in `prompts.txt`, under the questions of lesson 27's loop if it has them, and the finding, as it came, in `findings.txt`.
+
+An assistant can write an output that no run gave. That is why its finding goes through [section 3](#c3-repeat) before you answer it.
+
+### Your project, before the defense {#c4-project}
+
+Both parts of the review, yours and the assistant's, stay in the project.
+
+1. **Start from your folder,** as [lesson 28](l28_concept_clean_rebuild.qmd#c4-project) left it: `report.txt` is in its last commit, with the tag `review-1`.
+2. **Review it yourself, and then ask.** In a new clone at the tag, repeat your report's commands, and say what each claim rests on. Write the finding that you expect. Make another clone for the assistant, and ask.
+3. **Judge what came.** Repeat the finding in your clone, and decide with the two questions of section 3. If it does not stand, or is a remark, it gets its answer too, and then you file a finding yourself, on the claim that you trust least.
+4. **Repair, or write the limit under "Open".** If something in the report changed, write a new one.
+5. **Keep the trail.** Put `prompts.txt`, `findings.txt` and `answer.txt` in a commit, with the new report and its outputs if there is one, and add the tag `review-2`. The tags `contract-v1` and `review-1` stay. If the contract changed, there is a `contract-v2`.
+
+In lesson 30 you demonstrate the final theorem, defend one assumption, and explain a limitation that is not settled. Take the last two from "Open".
+
+[Exercise 5 of the lab](l29_lab_review_finding.md#exercise-5-your-project-reviewed) does this step by step.
+
+## Common errors {#common-errors}
+
+**1. To review the last commit in place of the tag that was handed over.**
+
+- *Why it is wrong:* the author may have gone on working. Suppose that Marta had committed new prices, with 60 for 50, the day after `review-1`. There an order of 55 would cost 55, and a finding about that is not about what was handed over.
+- *Correction:* `git checkout review-1`, and the commit in the finding ([section&nbsp;1](#c1-commit)).
+
+**2. To repair the project while you review it, and to report that it works.**
+
+- *Why it is wrong:* your copy works, and the author's still fails. What you report is about your copy.
+- *Correction:* file the finding, and leave the repair to the author ([section&nbsp;2](#c2-finding)).
+
+## A frequent question {#a-frequent-question}
+
+**"It found nothing. Is that a review?"**
+
+It depends on what it says that it tried.
+
+"I checked everything, and it is right" is a remark: it has no run that somebody can repeat.
+
+"I repeated the three commands, and I tried claim 4 with 10 and 20, 45 and 55, and 60 and 70" can be repeated. It still proves nothing: those pairs do not break claim 4, and 49 and 50 do. It is a search with no counterexample, like "Not confirmed." in [lesson 24](../u03_automated_verification/l24_concept_crosshair_search.qmd#c2-tries).
+
+So when nothing comes back, try yourself the claim that you trust least.
+
+## Exercises
+
+- In the [lab](l29_lab_review_finding.md) you receive a colleague's project with its report and a review. You read a failure, and you have five tasks: *repeat the result* (Exercise 1), *claims and their evidence* (Exercise 2), *file two findings* (Exercise 3), *judge the review, and answer it* (Exercise 4) and *your project, reviewed* (Exercise 5).
+- In the [exercises with solutions](l29_exercises_review_finding.qmd), answer on paper first, a part before you read the next, and run Lean in your `Scratch.lean`:
+    - *Repeat a result* (Exercises 1 and 2), after section 1.
+    - *Claims and findings* (Exercises 3 and 4), after section 3.
+    - *Answers* (Exercise 5), after section 4.
+    - *A review without Lean* (Exercise 6), after section 4.
+
+## Summary
+
+| Concept | When | Call / formula |
+|---------------|--------------------------------------|--------------------------------------|
+| **Reproduce a result** | in a new clone: go to the tag that was handed over, see that its sources are the ones that the report judges, run the report's commands again, and compare what you get with what the report says | `git checkout review-1` |
+| **What came after the judged commit** | a report is in a later commit than the one that it judges; if a source is among the files that are not the same in both, build and judge both | `git diff --name-only NUMBER review-1` |
+| **The same output** | the lines that the claim rests on are the same, and the times may differ; it does not show the same files | `diff judge.txt my-judge.txt` |
+| **A claim wider than its evidence** | no run or theorem goes with it, it leaves out a hypothesis of the theorem, or the evidence says another thing | each claim beside its evidence |
+| **The five parts of a finding** | somebody who cannot see your screen has to check it | the commit; the claim, quoted; the run; expected and seen; what falls and what stands |
+| **Remark** | it names no claim, or no run that somebody can repeat; no claim falls with it | which claim, and which run? |
+| **A finding stands** | its run, repeated at its commit, gives what it says, and that contradicts the claim or shows that its evidence does not say it; or its own case is wrong, and another case or your own output breaks the claim | @fig-stands |
+| **A wrong case** | it does not save the claim: look for another case, at the limits first, or for a theorem that says the claim | 55 and 45: no; 49 and 50: yes |
+| **Answer** | it says whether the finding stands, by your own run, what changes, in which commit, and what stays open; the contract changes only by an amendment | `answer.txt` |
+| **The trail** | the finding, the answer and the repair go in new commits with a new tag, and the old tags stay | `git diff review-1 review-2` |
+
+## Key points
+
+- Go to `review-1`, the tag that was handed over. Its report names the commit that it judges: ask git what is not the same in the two. It should be the report and its outputs only; if a source is there, build and judge both.
+- To reproduce a result is to get again the lines that its claim rests on. Times may differ. The same output does not show the same files: when comparator accepts, it prints the names of the theorems, not what they say.
+- Put each claim of a report beside the theorem or the run that it rests on. If the claim leaves out a hypothesis, look for a case among the values that the hypothesis kept out.
+- A finding is a claim too. Repeat its run at its commit, and ask whether what you see contradicts the claim, or shows that its evidence does not say it. A wrong case does not save the claim: look for another one, and with it the finding stands.
+- Answer in writing: whether the finding stands, what changes, what stays open. Repairs go in new commits with a new tag, and the old tags stay. A change of the contract is an amendment.
+
+## Where to go deeper
+
+This is optional: what the lab and the exercises need is on this page.
+
+- **What a check of somebody else's proof has to include:** [Validating a Lean Proof](https://lean-lang.org/doc/reference/4.37.1/ValidatingProofs/), in the Lean reference for this release.
+- **All that `git diff` can compare:** `git help diff`, in your terminal.

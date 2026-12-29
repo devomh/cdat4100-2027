@@ -1,0 +1,7 @@
+{
+  "challenge_module": "Contract",
+  "solution_module": "Work",
+  "theorem_names": ["each_fits", "each_most"],
+  "definition_names": ["each"],
+  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
+}

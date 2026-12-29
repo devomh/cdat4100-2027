@@ -1,0 +1,8 @@
+Finding 1. Claim 2 falls. With 8 cookies and 3 children, each child gets 2,
+  and 3 are left. 3 is not fewer than 3.
+Finding 2. Claim 1 falls. The audit of each_fits answers [propext], so
+  each_fits rests on something that nobody proved.
+Finding 3. The first line of the report falls. It names one commit, and
+  review-1 is another one, so the report does not speak of the project that
+  was handed over.
+Finding 4. The name `each` says little. I suggest `cookiesForEach`.

@@ -1,0 +1,417 @@
+---
+title: "Review a Project, File a Finding, and Answer One: exercises"
+unit: "IV"
+lesson: 29
+type: exercises
+tags: [review, reproduce a result, git tag, finding, counterexample, answer]
+difficulty: intermediate
+lean-project: l29_lab_review_finding
+---
+
+# Review a Project, File a Finding, and Answer One: exercises
+
+> **Concept page:** [Review a Project, File a Finding, and Answer One](l29_concept_review_finding.qmd). Read it first.
+
+Answer each exercise on paper first, and answer a part before you read the next. Then run your Lean in your `Scratch.lean`, the file that you made in [section 2 of the concept page](l29_concept_review_finding.qmd#c2-finding). The proofs need no new tactic. The reports and the findings below were written for this page, and no assistant was run.
+
+## Repeat a result
+
+#### Exercise 1 (Basic)
+
+A market has a project that computes what each stall pays. These are its last three commits, in this order. The letters stand for the numbers of the commits.
+
+| Commit | Message | Tag |
+|--------|--------|--------|
+| A | The proofs | |
+| B | Report, and a shorter proof | `review-1` |
+| C | Prices for May | |
+
+The report, in B, says:
+
+~~~text
+Commit: A
+Claim 1. Comparator accepts.
+~~~
+
+And git says:
+
+~~~text
+$ git diff --name-only A review-1
+Work.lean
+judge.txt
+report.txt
+~~~
+
+**(a)** You make a new clone, and you do not run `git checkout`. Which commit do you have? Which one do you take first, and how do you get it?
+
+**(b)** You build and judge both A and B. At A, comparator accepts. At B it says `error: Illegal axiom detected: 'sorryAx'`. Is claim 1 false?
+
+**(c)** Which line of the list told you to look at both?
+
+**(d)** Write what you tell the author, in two sentences.
+
+::: {.solucion}
+**Answer:** (a) C, the last one. First B, the tag that was handed over: `git checkout review-1`. (b) No. The claim speaks of A, and there comparator accepts. But for the project that was handed over the report has no evidence: the evidence falls. (c) `Work.lean`, a source. (d) See the two sentences below.
+
+**(a)** A new clone opens at the last commit, C, which came after the project was handed over. The author asked for a review of `review-1`, so that is where you start ([section 1 of the concept page](l29_concept_review_finding.qmd#c1-commit)).
+
+**(b)** Keep two questions apart.
+
+- **Is the claim true?** It says "Commit: A", and at A comparator accepts. So it is true, of A.
+- **Does its evidence speak of what was handed over?** No. At B, `Work.lean` is another file. There, the shorter proof is not finished: `sorryAx` is the axiom that a `sorry` leaves behind.
+
+**(c)** `judge.txt` and `report.txt` are the author's output and the report. They are expected in the list, since a report is written after the commit that it judges. `Work.lean` is different: it is a source, and comparator reads it. With that line in the list, a verdict about A says nothing about B.
+
+**(d)** For example:
+
+> At `review-1` comparator turns `Work.lean` away, with `sorryAx`. The report judges A, whose `Work.lean` is another: for what was handed over, its evidence falls.
+
+**A mistake to look for:** in (b), "the claim is false". It is true, of A. If you write that it is false, the author can run comparator at A, see that it accepts, and turn your finding down.
+:::
+
+#### Exercise 2 (Intermediate)
+
+The contract of the market's project has a clause `stall_big`, for a stall of 10 meters or more. Claim 1 of the report is the one of Exercise 1: comparator accepts. Three reviewers compare the author's outputs with their own. For each one, say what is shown, and what the reviewer does next.
+
+**(a)** `diff build.txt my-build.txt` shows these two lines, one from each file:
+
+~~~text
+< ✔ [7/9] Built Work (105ms)
+> ✔ [7/9] Built Work (101ms)
+~~~
+
+**(b)** `diff judge.txt my-judge.txt` prints nothing. The author writes: "So `stall_big` is still the clause that was reviewed."
+
+**(c)** `diff judge.txt my-judge.txt` shows these two lines, one from each file:
+
+~~~text
+< Your solution is okay!
+> error: Challenge and solution theorem statement do not match: 'stall_big'
+~~~
+
+::: {.solucion}
+**Answer:** (a) The time of one step. No claim rests on it: nothing to file. (b) Comparator gave the same answer, and no more. Its output has the names of the theorems, not what they say. Next: `git diff` against `contract-v1`. (c) Claim 1 is not reproduced. Before a finding, check your own steps. If they are right, file it, with the line.
+
+**(a)** The step is the same, `Built Work`, and it has the same mark. Only the time changed: 105 and 101 milliseconds. The output is reproduced ([section 1 of the concept page](l29_concept_review_finding.qmd#c1-compare)).
+
+**(b)** Write `20 ≤ n` in place of `10 ≤ n` in that clause, both in `Contract.lean` and in `Work.lean`. Comparator accepts, and its output is the same, word for word. So the output cannot show which of the two clauses was judged. This command compares the text of the contract:
+
+~~~text
+$ git diff contract-v1 -- Contract.lean comparator.json
+~~~
+
+If the contract imports other files of the project, name them too.
+
+**(c)** In your run, `stall_big` says one thing in the contract and another in `Work.lean`. In the author's run it did not. Before you file it, answer four questions:
+
+- Are you at the tag that was handed over?
+- Are you in a new clone?
+- Do you have the same release of Lean?
+- Are the sources the ones that the report judges?
+
+With four times "yes", file the finding, and quote the line that starts with `error:`.
+
+**A mistake to look for:** in (b), "the same output, so the same contract".
+:::
+
+The lab has a project whose outputs you compare yourself, in [Exercise 1 of the lab](l29_lab_review_finding.md#exercise-1-repeat-the-result).
+
+## Claims and findings
+
+#### Exercise 3 (Intermediate)
+
+The gap between the scores of two teams:
+
+```lean
+def gap (a b : Nat) : Nat := a - b
+
+theorem gap_same (a : Nat) : gap a a = 0 := by
+  simp [gap]
+
+theorem gap_adds (a b : Nat) (h : b ≤ a) : gap a b + b = a := by
+  simp only [gap]
+  omega
+```
+
+A report says:
+
+~~~text
+Claim 1. Two teams with the same score have a gap of 0 (gap_same).
+Claim 2. If the gap is 0, the two teams have the same score (gap_same).
+Claim 3. The gap and the score of b make the score of a (gap_adds).
+~~~
+
+**(a)** For each claim: does its theorem say as much?
+
+**(b)** Find one case that breaks every claim whose theorem says less.
+
+**(c)** Prove in Lean that one of those claims is false.
+
+**(d)** What falls, and what stands?
+
+**(e)** The author can change the report or the function. Write a function `gap2` that gives how far apart the two scores are, whoever is ahead. Claims 1 and 2 have to be true for it. Prove claim 2. Who decides between the report and the function?
+
+::: {.solucion}
+**Answer:** (a) Claim 1: yes. Claim 2: no, the theorem goes the other way. Claim 3: no, the theorem asks for `b ≤ a`. (b) Scores of 3 and 5. (c) `claim2_false`, below. (d) Claims 2 and 3 fall. Claim 1 and the two theorems stand. (e) `gap2`, below. Whoever wrote the sentence of the contract decides.
+
+**(a)** Read each claim beside the statement of its theorem ([section 2 of the concept page](l29_concept_review_finding.qmd#c2-claims)).
+
+| Claim | What its theorem says | As much? |
+|------|----------------|----------------|
+| 1 | from the same score, a gap of 0 | yes |
+| 2 | the same sentence, `gap_same`: from the same score, a gap of 0 | no: the claim goes from a gap of 0 to the same score |
+| 3 | the sum is the score of `a`, if `b ≤ a` | no: the claim leaves out `b ≤ a` |
+
+**(b)** Take 3 for `a` and 5 for `b`. A subtraction in `Nat` stops at 0, so the gap is 0.
+
+- **Claim 2:** the gap is 0, and 3 is not 5.
+- **Claim 3:** $0 + 5 = 5$, and the score of `a` is 3.
+
+Every case in which `a` is less than `b` breaks both.
+
+**(c)** The first theorem of this block is the answer. The rest is for (e).
+
+```lean
+theorem claim2_false : ¬ ∀ a b, gap a b = 0 → a = b := by
+  intro h
+  have h2 := h 3 5 (by decide)
+  contradiction
+
+def gap2 (a b : Nat) : Nat := (a - b) + (b - a)
+
+theorem gap2_zero (a b : Nat) (h : gap2 a b = 0) : a = b := by
+  simp only [gap2] at h
+  omega
+```
+
+`intro h` takes claim 2 as a hypothesis. `h 3 5` uses it for the case of (b), and `by decide` proves that the gap of 3 and 5 is 0. Then `h2` says that 3 is 5, a contradiction.
+
+Claim 3 is as good a choice. Its statement is `¬ ∀ a b, gap a b + b = a`, with the same case and the same three steps. There, `h 3 5` stands alone, with no `by decide` after it: claim 3 has no "if" to prove first.
+
+**(d)** The two theorems are proved, and nothing in them changes. What is wrong is what two sentences of the report say about them. Claim 1 says what `gap_same` says, so it stands.
+
+**(e)** In `gap2`, one of the two subtractions is 0, and the other is the gap, whichever team won. With the same score, both are 0: that is claim 1. For claim 2, `simp only [gap2] at h` puts the function's own line in `h`, and `omega` finishes. A function that gives the same numbers with an `if` is right too.
+
+Claim 3 is still false for `gap2`: with 3 and 5, $2 + 5 = 7$. It is false for every function. When `a` is less than `b`, a gap in `Nat` and `b` make at least `b`, more than `a`. So claim 3 needs `b ≤ a` in the report, whichever of the two the author changes.
+
+Lean does not decide between them. The person who wrote the sentence of the contract does:
+
+- If "gap" was meant for any two teams, the function is at fault.
+- If `a` is always the winner, the report is at fault.
+
+**A mistake to look for:** in (a), claim 2 taken for `gap_same`. It has the same words, in the other order.
+:::
+
+#### Exercise 4 (Intermediate)
+
+To send a package of up to 5 kilos costs 4 dollars. Each kilo over 5 costs 1 dollar more. The function gives the price for `w` kilos:
+
+```lean
+def ship (w : Nat) : Nat := if w ≤ 5 then 4 else w - 1
+```
+
+Comparator accepts the project. The tag that was handed over is `review-1`. The report says:
+
+~~~text
+Claim 1. A package of up to 5 kilos costs 4 dollars.
+Claim 2. Every package costs at least 4 dollars.
+Claim 3. To send two packages as one never costs more than to send them apart.
+~~~
+
+And a review of it says:
+
+~~~text
+F1. Claim 3 falls: with 4 kilos and 4 kilos, 8 dollars apart and 9 together.
+F2. Claim 2 falls: ship 0 is 4, and nothing was sent.
+F3. Claim 1: ship 5 is 4, and 5 - 1 is 4 too, so claim 1 falls at 5.
+~~~
+
+**(a)** For each finding: what does your run give? Does it contradict the claim? Decide whether the finding stands, where you already can.
+
+**(b)** Is there a finding whose case is wrong? Is its claim safe? Try the limit.
+
+**(c)** Write, with its five parts, the finding that stands.
+
+::: {.solucion}
+**Answer:** (a) F1: 8 apart, but 7 together, so this case does not break claim 3. Not decided yet. F2 and F3 do not stand. (b) F1's case is wrong, and claim 3 is not safe: with 5 and 5, 8 apart and 9 together. F1 stands, with this case. (c) The finding is below: claim 3 falls.
+
+The first four numbers are for (a), and the last two for (b):
+
+```lean
+#eval [ship 4 + ship 4, ship 8, ship 0, ship 5, ship 5 + ship 5, ship 10]
+```
+
+~~~text
+[8, 7, 4, 4, 8, 9]
+~~~
+
+**(a)** Repeat each run before you believe it ([section 3 of the concept page](l29_concept_review_finding.qmd#c3-repeat)).
+
+| Finding | Your run | Does it contradict the claim? | Decision |
+|------|------------|----------------|------------|
+| F1 | 8 apart, 7 together | no: 7 is not more than 8 | not decided yet |
+| F2 | `ship 0` is 4 | no: 4 is at least 4 | does not stand |
+| F3 | `ship 5` is 4 | no: claim 1 says 4 | does not stand |
+
+- **F2:** its number is right, and it is what claim 2 says. No other case breaks claim 2. A price is 4, or it is `w - 1` with `w` over 5, which is at least 5.
+- **F3:** both rules give 4 at 5 kilos, and that is no contradiction. Claim 1 is the first half of the `if`.
+
+**(b)** F1 says 9 together, and your run gives 7. A wrong case does not save the claim ([section 3 of the concept page](l29_concept_review_finding.qmd#c3-case)). The limit of the function is 5, so try 5 and 5: 8 dollars apart, and 9 together.
+
+F3 shows why. From 5 kilos on, a price is the weight less 1. Two such packages cost, apart, the sum of their weights less 2. Together they cost that sum less 1, one dollar more.
+
+**(c)** For example:
+
+~~~text
+Commit: review-1.
+Claim 3: "To send two packages as one never costs more than to send
+  them apart."
+Run: #eval [ship 5 + ship 5, ship 10], in a file that imports Work.
+Expected: the second number is at most the first. Seen: [8, 9].
+Falls: claim 3. Claims 1 and 2 stand, and so does comparator's verdict.
+~~~
+
+**A mistake to look for:** in (b), to try small packages only. If one of the two has up to 4 kilos, claim 3 holds, whatever the other weighs.
+:::
+
+In [Exercise 3 of the lab](l29_lab_review_finding.md#exercise-3-file-two-findings) you file two findings of your own.
+
+## Answers
+
+#### Exercise 5 (Intermediate)
+
+Here are four findings that stand. Each is about a claim of another project, and the project was handed over at `review-1`.
+
+1. The claim: "It holds for every list." The theorem asks for a list that is not empty.
+2. The claim: "The contract refuses every function that sells one seat twice." It accepts one. The project's own function sells none twice.
+3. The claim: "The contract refuses the two faulty candidates." At `review-1`, `lake lean Refused.lean` stops with an error: a name was changed in the file after its last run.
+4. The claim: "The program answers every line." It stops when the user types no number. No theorem speaks of that part, and there is no time left.
+
+**(a)** For each finding: what falls, the claim or only its evidence? What changes, in which order, and with which tags?
+
+**(b)** Judge these four sentences, each from an author's answer:
+
+- **(i)** "I moved `review-1` to the repaired commit, so there is one tag only."
+- **(ii)** "Finding 2 does not stand, since comparator accepts my function."
+- **(iii)** "Finding 3 stands. I repaired it, and I took it out of `findings.txt`."
+- **(iv)** "Finding 4 stands. The program does not change. The report says so, under Open, and its sentence names the lines that the program answers."
+
+::: {.solucion}
+**Answer:** (a) In 1 and 3, the evidence falls. In 2 and 4, the claim does. What changes: in 1, the sentence of the report, or, if the claim is true of the empty list too, a new theorem that says so; a new report goes with either. In 2, the contract, with the tag `contract-v2`, then the proof and the report. In 3, `Refused.lean`, then the report. In 4, only the report. Each one ends with `review-2`. (b) (i) No. (ii) No. (iii) No. (iv) Yes.
+
+**(a)** Ask first whether the claim is false, or not shown ([section 2 of the concept page](l29_concept_review_finding.qmd#c2-falls)).
+
+| Finding | What falls | What changes, in order |
+|------|----------------|----------------|
+| 1 | the evidence: nothing shows the claim for the empty list | the sentence of the report; a new report. If the claim is true of the empty list too, a theorem that says so is another way: the sentence stays, and the new report names that theorem, after a new clone |
+| 2 | the claim: the contract accepts such a function | the contract, by an amendment with the tag `contract-v2`; its proof in `Work.lean`; a new clone; a new report |
+| 3 | the evidence: a file that stops with an error shows nothing, and the claim may be true | `Refused.lean`; a new clone; a new report |
+| 4 | the claim: the program stops at a line | only the report: its sentence, and a line under "Open" |
+
+Each repair is in new commits, and the last one gets the tag `review-2`. In 2, the amendment is a new clause, and the reviewer reads it before it gets the tag `contract-v2`, as in [lesson 26](l26_concept_contract_attack.qmd).
+
+**(b)** The rules are in [section 4 of the concept page](l29_concept_review_finding.qmd#c4-trail).
+
+- **(i) No.** At the tag, nobody can see any more what was reviewed. `review-1` stays, and the repair gets `review-2`.
+- **(ii) No.** The finding is about the contract, which accepts the other function too. That comparator accepts the author's function does not answer it.
+- **(iii) No.** The repair is right. But now `git diff review-1 review-2` shows what changed, and nothing in it says why.
+- **(iv) Yes.** It says that the finding stands, what changes, and what stays open. The program may stay as it is, if the report says less.
+
+**A mistake to look for:** in (a), for finding 2, to change the function. The author's function is right, and the contract would still accept the other one.
+:::
+
+## A review without Lean
+
+#### Exercise 6 (Advanced)
+
+A student writes a report about bus 14:
+
+~~~text
+From my sheet of Friday, May 7.
+Minutes late, from Monday to Friday: 5, 10, 20, 10, 15.
+Claim 1. That week the bus was 12 minutes late on average.
+Claim 2. Bus 14 is never more than 20 minutes late.
+~~~
+
+On Monday, May 10, the student adds a row to the sheet: 24. On Tuesday, May 11, a reviewer opens the sheet and files two findings:
+
+~~~text
+F1. The average is 14. Claim 1 falls.
+F2. On Wednesday it was 20 minutes late. Claim 2 falls.
+~~~
+
+**(a)** What is here the commit that the report judges? What came after it?
+
+**(b)** Judge F1. Compute both averages.
+
+**(c)** Judge F2, and look for another case. What does claim 2 rest on?
+
+**(d)** Write, with its five parts, the finding that stands.
+
+**(e)** Write the student's answer: both findings, what changes, what stays open, and what must not be erased.
+
+::: {.solucion}
+**Answer:** (a) The sheet of May 7, with five rows. A sixth row came after it. (b) The averages are 12 and 14. F1 does not stand. (c) The case of F2 is wrong, but the row of May 10 breaks claim 2, so F2 stands with that case. Claim 2 rests on five days. (d) and (e) See the texts below.
+
+**(a)** The report names its sheet, "of Friday, May 7", as a report on a project names its commit. The reviewer opened a later one. A dated copy of the sheet, left as it was, would have shown the difference.
+
+**(b)** With the five rows of the report:
+
+$$
+\begin{aligned}
+\frac{5 + 10 + 20 + 10 + 15}{5} &= \frac{60}{5} \\[6pt]
+&= 12
+\end{aligned}
+$$
+
+With the sixth row:
+
+$$
+\begin{aligned}
+\frac{5 + 10 + 20 + 10 + 15 + 24}{6} &= \frac{84}{6} \\[6pt]
+&= 14
+\end{aligned}
+$$
+
+The reviewer's 14 is right, on another sheet. Claim 1 speaks of "that week", from May 3 to 7, and its five days give 12. So F1 does not stand.
+
+**(c)** Claim 2 says "never more than 20", and 20 is not more than 20. The case is wrong, so look for another one. On Monday, May 10, the bus was 24 minutes late, and 24 is more than 20. That breaks the claim, and F2 stands, with that case.
+
+Claim 2 rests on five days, and "never" speaks of every day. Without the sixth row it would still say more than its evidence.
+
+**(d)** For example:
+
+~~~text
+Commit: the report of May 7.
+Claim 2: "Bus 14 is never more than 20 minutes late."
+Run: in the sheet as it is on May 11, read the row of May 10.
+Expected: at most 20. Seen: 24.
+Falls: claim 2. Claim 1 stands.
+~~~
+
+The sixth row counts against claim 2, since "never" speaks of every day. It does not count for F1, since "that week" ended on May 7.
+
+**(e)** For example:
+
+> F1 does not stand: the report's sheet has five rows, and their average is 12.
+>
+> F2 stands. Wednesday does not show it, and May 10 does. Claim 2 is now: "In the week of May 3 to 7, the bus was at most 20 minutes late."
+>
+> Open: any other week.
+
+The sheet of May 7, the first report and the two findings stay, beside the new report. With them, somebody who was not there can see what the review changed, and why.
+
+**A mistake to look for:** in (e), to put 14 in claim 1. The claim is about that week.
+:::
+
+## Special cases and common errors
+
+::: {.error-comun}
+**Incorrect:** "I ran the finding, and its case is wrong, so the claim is true."
+
+One case that does not break a claim says nothing about the others. In Exercise 4 the case of F1 was wrong: 4 and 4 cost 8 dollars apart and 7 together. The claim was false all the same, with 5 and 5.
+
+**Correct:** answer the case, with your own run. Then look for another case, or for a theorem that says the claim.
+:::
+
+**A special case: a run that you cannot repeat.** It needs a machine or a release that you do not have. Then the claim is not reproduced, and it is not shown to be false either. The review says which run was not made, and why.
