@@ -1,0 +1,550 @@
+---
+title: "Rebuild in a New Clone, and Report What It Shows"
+unit: "IV"
+lesson: 28
+type: concept
+tags: [Lean, clean rebuild, git clone, git status, lake clean, imports, package, audit, evidence, comparative audit]
+difficulty: intermediate
+duration: "50 mins"
+lean-project: l28_lab_clean_rebuild
+---
+
+## Learning objectives
+
+By the end of this lesson you will be able to:
+
+- **Rebuild** a result from its commits: (a) make a new clone, build it and judge it there; (b) name the commit, the tag and the tools' releases, so that somebody else can repeat it. *(Apply)*
+- **Find** why a folder and its new clone give different answers: (a) a file or a change that no commit has; (b) a built file that `.lake` kept. *(Analyze)*
+- **Follow** what a result depends on: (a) its imports and its packages; (b) the axioms of each theorem, those that comparator does not judge included. *(Analyze)*
+- **Judge** a rebuilt result against its frozen contract: (a) compare with the tag every file that belongs to the contract; (b) say what the verdict covers, and what it leaves out. *(Evaluate)*
+- **Write** a comparative audit of one sentence in three tools: (a) give each claim its evidence; (b) say where the three programs do different things; (c) say what each tool established, and what stays open. *(Evaluate)*
+
+> **Where this sits:** in [lesson 27](l27_concept_repair_loop.qmd) a repair loop ended with an accepted file, in the folder where you worked. In this lesson the project is built again from its commits, in a new folder, and you report what that shows. In lesson 29 somebody else repeats it.
+
+> **Practice:** [The lab: a colleague's project, rebuilt from a new clone](l28_lab_clean_rebuild.md) · [Exercises with solutions](l28_exercises_clean_rebuild.qmd)
+
+> **Before, during and after the class.** Before the class, run `git pull` in your clone of the course. The class goes through sections 1, 2 and 3, the first two parts of section 4 (up to *Compare the claims, side by side*), and then the lab up to its Exercise 1. The rest is for later: *A claim with its evidence*, *The comparative audit* and *Your project, from a new clone* in section 4, the common errors, the frequent question and the exercise page, and the lab's Exercises 2 to 5: the comparative audit this week, and your project before lesson 29.
+
+## Why this matters {#why-this-matters}
+
+**"My project is finished", says Marta. "It builds, and comparator accepts it." She is right. You make a clone of her repository, and the first build stops with an error. Nobody changed a line on the way. Before you read on: name two things that her folder can have and the repository does not.**
+
+One is a file that she never added. Another is a change that she never committed. There is a third, harder to see: a built file that no source gives. Sections 1 and 2 look for the three.
+
+A result that lives in one folder is not yet one that you can hand over. In lesson 29 somebody else gets your project. Today you are that somebody first.
+
+## 1. From the commits, and nothing else
+
+### A folder where it works {#c1-works}
+
+Marta's folder is called `pay`. It has the contract of `toPay`, from [lesson 26](l26_concept_contract_attack.qmd#c4-freeze), with one difference: the number 50 is in a file of its own, `Rules.lean`.
+
+```{.lean .norun}
+/-- The smallest order, in dollars, that has 10 dollars off. -/
+def least : Nat := 50
+```
+
+`Contract.lean` imports that file, and its clauses say `least` where they said 50:
+
+```{.lean .norun}
+import Rules
+
+/-- What a customer pays for an order of `n` dollars. An order of 50 dollars
+or more has 10 dollars off, and a smaller one has nothing off. -/
+def toPay (n : Nat) : Nat := sorry
+
+theorem pay_big (n : Nat) (h : least ≤ n) : toPay n = n - 10 := sorry
+
+theorem pay_small (n : Nat) (h : n < least) : toPay n = n := sorry
+```
+
+Marta wrote a lemma in another file, `Facts.lean`:
+
+```{.lean .norun}
+import Rules
+
+theorem not_big (n : Nat) (h : n < least) : ¬ least ≤ n := by
+  omega
+```
+
+Her function and its two proofs are in `Work.lean`, which imports the lemma:
+
+```{.lean .norun}
+import Facts
+
+def toPay (n : Nat) : Nat := if least ≤ n then n - 10 else n
+
+theorem pay_big (n : Nat) (h : least ≤ n) : toPay n = n - 10 := by
+  simp [toPay, h]
+
+theorem pay_small (n : Nat) (h : n < least) : toPay n = n := by
+  simp [toPay, not_big n h]
+```
+
+She froze the contract, `Rules.lean` too, with the tag `contract-v1`. Later she committed `Work.lean`. In her folder `lake build` has no error, and `lake comparator` ends with this line:
+
+~~~text
+Your solution is okay!
+~~~
+
+This verdict was given in this folder, with all that this folder has. Each section of this page finds something that it did not say.
+
+### Make a new clone {#c1-clone}
+
+The folder where somebody wrote the project is the **working folder**. A **new clone** is a copy that git makes from the commits, in a new folder. In the folder above `pay`:
+
+```text
+$ git clone pay rebuilt
+$ cd rebuilt
+$ lake build
+```
+
+In words, line by line:
+
+1. `git clone` makes the clone. In [lesson 1](../u01_programs_proofs/l01_concept_wrong_sort.qmd#c1-eval) you gave it an address. It takes a folder too: here `pay`, and then the name of the new folder, `rebuilt`.
+2. `cd` goes into the new folder.
+3. `lake build` builds the project there.
+
+The build fails. Of its lines, these say why (the path is cut to its end):
+
+```text
+error: no such file or directory (error code: 2)
+  file: .../rebuilt/Facts.lean
+error: Work.lean: bad import 'Facts'
+```
+
+`Work.lean` imports a file that is not here. Git made the clone from the commits, and no commit has `Facts.lean`: it stayed behind, in `pay`.
+
+What you have just begun is a **clean rebuild**: a new clone, in a new folder, built and judged there. It starts from a commit and from nothing else.
+
+### Ask the working folder what is missing {#c1-status}
+
+The clone shows that something is missing. The working folder says what. In `pay`:
+
+```text
+$ git status --short
+?? .lake/
+?? Facts.lean
+?? lake-manifest.json
+```
+
+`git status` lists what is not as in the last commit, and `--short` gives each thing one line. The two characters at the start say what happened to it:
+
+| Mark | What it says | What a new clone has |
+|------------|------------------------------------|------------------------------------|
+| `??` | git does not have this file | nothing |
+| <code>&nbsp;M</code> (a space, then M) | the file was changed after the commit | the older text, which may even build |
+| a letter in the first column | the change was added with `git add`, and has no commit yet | what the last commit has |
+
+A file that is not listed is as in the commit, unless a `.gitignore` names it: git does not list those.
+
+Now read Marta's three lines. `.lake/` and `lake-manifest.json` are Lake's, which writes them when it builds. `Facts.lean` is hers. So in `pay`:
+
+```text
+$ git add Facts.lean
+$ git commit -m "The lemma that Work.lean imports"
+```
+
+Then make another new clone, in another folder. It builds, and comparator accepts.
+
+::: {.callout-important title="Repair the commits, not the clone"}
+The clone showed the fault, but the fault is in the commits. Commit what is missing in the working folder, and then make another new clone.
+:::
+
+### Name what you rebuilt {#c1-machine}
+
+What did you rebuild? Not "the project", which changes every week. You rebuilt one commit, and this command prints its number:
+
+```text
+$ git log -1 --format=%H
+```
+
+`-1` asks for one commit, the last one, and `--format=%H` for its number alone. With `contract-v1` at the end, it prints the number of the tag's commit, as in [lesson 26](l26_concept_contract_attack.qmd#c4-freeze).
+
+And with what did you rebuild it? A clone changes the folder, not the machine. The new folder still uses the programs of this machine, so write down their releases:
+
+| Tool | What fixes its release | How you read it |
+|----------------------|----------------------------------------|------------------------------|
+| Lean and Lake | `lean-toolchain`, which is in the commit | `lake --version` |
+| Dafny | nothing | `dafny --version` |
+| CrossHair | a file that you write, `requirements.txt` ([section 4](#c4-audit)) | `python -m pip list` |
+| git, and the system | nothing | `git --version`; the system, in its settings |
+
+Only the first row comes with Marta's clone. A run on another machine tests the other rows too. So does a run in a container, which is a small system made from a written list.
+
+## 2. A built file that no source gives
+
+### Same sources, two verdicts {#c2-lake}
+
+The third thing of the hook leaves no trace in `git diff`. To see it, here is a trial in `pay`, made on purpose:
+
+1. In `Contract.lean`, the clause `pay_big` was changed to say `least < n`, and the project was built. The built file of the contract, `Contract.olean`, was kept in another place.
+2. The source was put back as it was at the tag, and built again.
+3. That one kept file was copied into `.lake`, over the new one.
+
+For this trial `Work.lean`, in a commit of its own, proves `least < n` too. That is a changed statement, as in [lesson 27](l27_concept_repair_loop.qmd#c2-changed), so comparator should turn it away. Now ask:
+
+```text
+$ git diff contract-v1 -- Contract.lean comparator.json Rules.lean
+$ lake build
+$ lake comparator
+```
+
+The first command prints nothing: the sources are the frozen ones. The build has no error. And comparator accepts.
+
+How can that be? Lake builds a file again when its source, or what it imports, is not as Lake noted at the last build. Here nothing had changed since then, so Lake left the file that we put there. It does not check that the source gives the built file. Comparator read that built file, in which the clause still says `least < n`, and `Work.lean` proves exactly that.
+
+Now run `lake clean`, which deletes what Lake built ([lesson 2](../u01_programs_proofs/l02_concept_lean_project.qmd#c1-clean)), and `lake comparator` again:
+
+```text
+error: Challenge and solution theorem statement do not match: 'pay_big'
+```
+
+The challenge is the contract, and the solution is `Work.lean`. The sources are the same as a minute ago, and the verdict is another. This one is right, because now each built file comes from its source.
+
+An older build alone does not do this. If the source changed after the build, or if a whole older `.lake` is copied in, Lake sees the difference and builds again. It took one file, put there by hand.
+
+Comparator has no fault here. Its help asks for a folder with no `.lake` from before, and [lesson 25](../u03_automated_verification/l25_concept_trusted_base.qmd#c1-comparator) had that among the things that it trusts.
+
+::: {.callout-warning title="A stranger's .lake is no evidence"}
+Make a new clone, which has no `.lake`. And never add `.lake` to a commit: then the clone has it too.
+:::
+
+After the trial, `Work.lean` was put back, and committed.
+
+## 3. Follow what the result depends on
+
+### Follow the imports {#c3-imports}
+
+A file says more than its text: it also says what it imports. In the second clone of section 1, the one that builds, `grep` finds those lines:
+
+```text
+$ grep -n "^import" *.lean
+Contract.lean:1:import Rules
+Facts.lean:1:import Rules
+Work.lean:1:import Facts
+```
+
+`grep` prints the lines that have a text. The `^` asks for that text at the beginning of the line, `-n` puts the line's number before it, and `*.lean` means every file of this folder whose name ends in `.lean`.
+
+Follow each line until no file is left. `Work.lean` leads to `Facts.lean`, and that one to `Rules.lean`, which imports nothing. `Contract.lean` leads to `Rules.lean` too.
+
+```{mermaid}
+%%| label: fig-imports
+%%| fig-cap: "Marta's files. An arrow goes from a file to the one that it imports, and a frame says who looks at the files in it. You compare the contract with the tag, comparator judges what the named proofs use, and one file has no judge yet."
+%%| fig-alt: "A flow chart, from left to right, with three frames. The frame compare with the tag has Contract.lean and Rules.lean, with an arrow from Contract.lean to Rules.lean. The frame comparator judges has Work.lean and Facts.lean, with an arrow from Work.lean to Facts.lean. An arrow goes from Facts.lean to Rules.lean, in the frame compare with the tag. The frame no judge yet has Refused.lean alone, with the note: comes in a later commit. It has no arrow."
+flowchart LR
+  subgraph P["compare with the tag"]
+    C["Contract.lean"]
+    R["Rules.lean"]
+  end
+  subgraph Q["comparator judges"]
+    W["Work.lean"]
+    F["Facts.lean"]
+  end
+  subgraph N["no judge yet"]
+    X["Refused.lean<br>(comes in a later commit)"]
+  end
+  C --> R
+  W --> F
+  F --> R
+```
+
+`Rules.lean` is in the frame of the contract, because `Contract.lean` imports it. `Facts.lean` is not: only `Work.lean` imports it, so comparator judges what the named proofs use of it. The next two parts look at the contract's frame, and at the one with no judge.
+
+An import comes from one of three places:
+
+- **The project,** as all of these.
+- **Lean's own library,** which goes with the release.
+- **A package:** somebody else's project that this one uses. `lakefile.toml` would name it under `[[require]]`. For a package taken from a repository, `lake-manifest.json`, which the build writes, would say which commit, in its line `"rev"`.
+
+In this clone the manifest has `"packages": []`. That says that there is none, as in all this course. If a project of yours has one, commit the manifest too, or a later clone can take another commit of the package. Comparator trusts every package that these two files name, whichever file imports it.
+
+### The contract is longer than its file {#c3-rules}
+
+Later, `pay` has two more commits. One brings `Refused.lean`. The other is called "New prices": in `Rules.lean`, 50 is now 60.
+
+You make a new clone. It builds, and comparator accepts. `Contract.lean` and `Work.lean` read the same `Rules.lean`, so on both sides `least` is 60. You compare the contract with its tag, and this prints nothing:
+
+```text
+$ git diff contract-v1 -- Contract.lean comparator.json
+```
+
+Now take an order of 55. By the sentence in `Contract.lean`, an order of 50 or more has 10 dollars off, so it costs $55 - 10 = 45$. The accepted function asks whether $60 \le 55$. It is not, so it gives 55.
+
+What went wrong is the question. `Rules.lean` is part of the contract, and nobody compared it. Ask first which files are not as at the tag, new ones included:
+
+```text
+$ git diff --name-only contract-v1
+Facts.lean
+Refused.lean
+Rules.lean
+Work.lean
+```
+
+`--name-only` gives the names of the files, without their lines. Three of them came after the freeze, as they should. `Rules.lean` is the contract's. So look inside it, with `git diff contract-v1 -- Rules.lean`. Among its lines are these two:
+
+```text
+-def least : Nat := 50
++def least : Nat := 60
+```
+
+This is a silent change, as in [lesson 26](l26_concept_contract_attack.qmd#c4-changed), in a file that the contract imports. If your list has `lakefile.toml` or `lean-toolchain`, read that change too: comparator trusts the project's settings.
+
+Would comparator never complain about `least`? It would, if `Work.lean` had a `least` of its own, with 60, while `Rules.lean` says 50. Then the message says "Const does not match". Comparator sees a difference between the two sides, never one with the past.
+
+::: {.callout-important title="What to compare with the tag"}
+`Contract.lean`, `comparator.json`, and every file of the project that `Contract.lean` imports, directly or through another.
+:::
+
+### A theorem that nobody judged {#c3-refused}
+
+`Refused.lean` says that the contract refuses a faulty candidate, as in [lesson 26](l26_concept_contract_attack.qmd#c3-refuse). In the last clone, the build had no error and comparator accepted. What did they say about this file?
+
+Nothing. `lake build` does not build it, because no default target reaches it ([lesson 2](../u01_programs_proofs/l02_concept_lean_project.qmd#c1-clean)). Comparator does not judge it: `comparator.json` does not name its theorems. There was no error, because nobody asked.
+
+So ask. Make a file `Scratch.lean` in the lab's folder, `l28_lab_clean_rebuild`, in `u04_ai_project`. It needs no `import` line. Copy this block into it, and run it with `lake lean Scratch.lean`. It is what Marta's file has, and a last line of ours, the audit:
+
+```lean
+def big (f : Nat → Nat) : Prop := ∀ n, 50 ≤ n → f n = n - 10
+
+def late (n : Nat) : Nat := if 50 < n then n - 10 else n
+
+theorem late_at_50 : ¬ late 50 = 50 - 10 := sorry
+
+theorem late_refused : ¬ big late := by
+  intro h
+  exact late_at_50 (h 50 (by decide))
+
+#print axioms late_refused
+```
+
+~~~text
+declaration uses `sorry`
+'late_refused' depends on axioms: [sorryAx]
+~~~
+
+The warning is at the lemma, `late_at_50`. The theorem `late_refused` has no warning of its own, but its proof uses the lemma, so it rests on `sorryAx` ([lesson 10](../u01_programs_proofs/l10_concept_audit_repair.qmd#c1-sorry)). "The contract refuses `late`" is still owed.
+
+Here the debt is easy to pay. `late 50` is a closed value: it is 50, and $50 - 10$ is 40. Write `by decide` in the place of `sorry`, and run the file again. The warning is gone, and the audit names no axiom.
+
+With the word `axiom` in the place of `theorem`, and no proof, there would be no warning at all, only the audit's line, as in [lesson 10](../u01_programs_proofs/l10_concept_audit_repair.qmd#c3-axiom). So run the file, and audit each of its theorems.
+
+### Who looks at what {#c3-who}
+
+For each thing that can be wrong, name who would tell you:
+
+| What can be wrong | Who tells you |
+|------------------------------------------------|------------------------------------------|
+| a file or a change that is in no commit | `git status --short`; a new clone, if it fails |
+| a built file that no source gives | `lake clean`, or a new clone |
+| in `Work.lean`, a statement that was changed, or a definition that it uses (the hole apart); a `sorry` or an axiom under a theorem that the contract names, in `Facts.lean` too | comparator |
+| a change in the contract, in what it imports or in the settings | `git diff` against the tag |
+| a tag that was moved | its commit's number, which the reviewer kept ([lesson 26](l26_concept_contract_attack.qmd#c4-freeze)) |
+| a `sorry` or an axiom in `Refused.lean`, or in a lemma that no named proof uses | your audit |
+| a swap ([lesson 25](../u03_automated_verification/l25_concept_trusted_base.qmd#c2-swap)) | you, in the source |
+| a clause that does not say the sentence | a reader |
+
+: {tbl-colwidths="[55,45]"}
+
+"Comparator accepts it" fills one row of this table, the third.
+
+## 4. One sentence, three tools
+
+### One line, three programs {#c4-three}
+
+What is left to pay after a coupon? [Lesson 25](../u03_automated_verification/l25_concept_trusted_base.qmd#c3-python) had this in Dafny. Now write it in three languages. In each one it is a single line, a subtraction:
+
+- **Lean:** `price - coupon`, with two numbers of type `Nat`.
+- **Dafny:** a method `Left`, with `r := price - coupon;`, `nat` for the three numbers, and `requires coupon <= price`.
+- **Python:** `return price - coupon`, with `int`.
+
+Work two calls out by hand:
+
+| Price | Coupon | Lean | Dafny | Python |
+|---------|---------|---------|------------------|---------|
+| 20 | 5 | 15 | 15 | 15 |
+| 5 | 20 | 0 | no answer | -15 |
+
+In the second row the coupon is more than the price. Lean gives 0, because `Nat` stops at 0. Dafny refuses the call: "a precondition for this call could not be proved". Python goes below 0.
+
+Now the clause: *what is left and the coupon make the price*. Is it true, with no hypothesis?
+
+**In Lean it is false.** With 5 and 20, what is left is 0, and $0 + 20$ is not 5. So the theorem `left_adds` asks for `coupon ≤ price`. Add this block to your `Scratch.lean`, and run the file again. After what it printed before, it prints these two lines:
+
+```lean
+def left (price coupon : Nat) : Nat := price - coupon
+
+theorem left_adds (price coupon : Nat) (h : coupon ≤ price) :
+    left price coupon + coupon = price := by
+  simp only [left]
+  omega
+
+#eval [left 20 5, left 5 20]
+#print axioms left_adds
+```
+
+~~~text
+[15, 0]
+'left_adds' depends on axioms: [propext, Classical.choice, Quot.sound]
+~~~
+
+Lean also proves that the clause without the hypothesis is false. Add this block too; it prints nothing:
+
+```lean
+theorem not_always :
+    ¬ ∀ price coupon, left price coupon + coupon = price := by
+  intro h
+  have h2 := h 5 20
+  contradiction
+```
+
+**In Python it is true** of every two whole numbers. With 5 and 20, $-15 + 20 = 5$. Give the function this clause, in a line `post: __return__ + coupon == price`, with no `pre:`. CrossHair answers "Confirmed over all paths.", as in [lesson 24](../u03_automated_verification/l24_concept_crosshair_search.qmd#c2-confirmed).
+
+**In Dafny,** without `requires`, something else fails. What cannot be proved is that the answer is a `nat`.
+
+One line of code, and one clause, say three things. So before the tools' answers, ask two questions of each program: which inputs does it take, and what happens outside them?
+
+### Compare the claims, side by side {#c4-table}
+
+Give each tool a column, and ask the same questions of each. For what is left after a coupon:
+
+| Question | Lean | Dafny | Python, with CrossHair |
+|----------------|--------------------------|--------------------------|--------------------------|
+| **It speaks of** | the definition `left` | the method `Left` | the Python function itself |
+| **For which inputs** | natural numbers, with the coupon at most the price | the same | whole numbers, negative ones too |
+| **5 and 20** | 0 | no call | -15 |
+| **The tool said** | no error; three standard axioms in the audit of `left_adds` | "0 errors" | "Confirmed over all paths." |
+| **It rests on** | the statement, the axioms, the kernel | the clauses, the verifier and its solver | the clause, CrossHair and its solver |
+| **Open** | the program that runs; whether this is what the store wants | the program that runs; whether this is what the store wants | whether this is what the store wants |
+
+The row *It rests on* is [lesson 25](../u03_automated_verification/l25_concept_trusted_base.qmd#c4-table)'s question, and the three axioms are the standard ones of [lesson 10](../u01_programs_proofs/l10_concept_audit_repair.qmd#c1-standard).
+
+For natural numbers with the coupon at most the price, the three answers are the same number. That is three claims, and not one: no tool compared the programs. Outside those inputs, the row *5 and 20* shows them apart.
+
+### A claim with its evidence {#c4-report}
+
+"We verified `toPay` with Lean" says neither of what, nor how. Whoever reads a report should be able to repeat a command, and need not trust an opinion. So a claim has five things. For the clone of section 1 that comparator accepted:
+
+| The claim has | For `pay_big` |
+|----------------------------|--------------------------------------------------------|
+| the sentence | an order of `least` dollars or more has 10 dollars off |
+| the file, with its commit | `Contract.lean` and `Work.lean`, with what they import; the number that `git log -1 --format=%H` prints in the clone |
+| the command, with the tool's release | `lake comparator`, Lean 4.37.1 |
+| the output, as it came | the whole text, whose last line is `Your solution is okay!` |
+| what stays open | that the store wants 50, for one |
+
+To keep an output as it came, send it to a file:
+
+```text
+$ lake comparator > judge.txt 2>&1
+$ echo $?
+```
+
+`>` writes in a file what would go on the screen, and `2>&1` sends the errors there too. `echo $?` prints the code of the last command. It says how comparator ended:
+
+- 0: it accepts;
+- 1: it does not;
+- 2: it did not start, as in a new clone before `lake build`.
+
+Keep the output of a failed run too: it is evidence of what failed. The report goes in a later commit than the one that it judges, and names that one.
+
+### The comparative audit {#c4-audit}
+
+A **comparative audit** is a report on what several tools say of one sentence. Yours is about the search of lessons 20 to 24: one sentence, three programs, two or three pages, this week. It has three parts.
+
+1. **The same meaning.** The sentence, and its clauses in each language. How each one says "absent". Where the programs do different things: which inputs each one takes, and what it does with the others.
+2. **Evidence that can be repeated.** The five things, for each claim. That work is now in several folders, and in no commit. So put it in a new folder, commit it, and work from a new clone.
+3. **Limits.** What each tool established, what it rests on, and what stays open. "Not confirmed." is a limit too ([lesson 24](../u03_automated_verification/l24_concept_crosshair_search.qmd#c3-results)).
+
+For Python, the clone needs the release of CrossHair. In [lesson 24](../u03_automated_verification/l24_concept_crosshair_search.qmd#c1-install)'s active environment:
+
+```text
+$ python -m pip freeze > requirements.txt
+```
+
+`pip freeze` lists CrossHair with its release, and each package that came with it, its solver too. Commit that file. In the new clone, make a new environment, activate it, and install what the file lists:
+
+```text
+$ python -m pip install -r requirements.txt
+```
+
+[Exercise 4 of the lab](l28_lab_clean_rebuild.md#exercise-4-the-comparative-audit) does the audit step by step.
+
+### Your project, from a new clone {#c4-project}
+
+What a clone shows today, nobody has to find in lesson 29. [Lesson 27](l27_concept_repair_loop.qmd#c4-project) left your project's folder with the two settings, lesson 26's five files, `log.txt`, `prompts.txt`, the folder `tries`, and the tag.
+
+1. **In the project's folder,** run `git status --short`, and commit what is missing.
+2. **Make a new clone.** Build it and judge it there.
+3. **In the clone, do what section 3 did:** compare the contract's files with the tag, and read the number of the tag's commit. Look for packages. Audit each theorem that the contract names, in `Work.lean`, and each one of `Refused.lean`. Look for swaps.
+4. **Back in the project's folder, write `report.txt`:** the commit, the tag, the releases, the outputs (copied from the clone), the findings and what stays open. A **finding** is something that the rebuild shows, with its evidence.
+5. **Commit the report there, not in the clone,** later than the commit that it judges, with a tag for lesson 29:
+
+```text
+$ git tag -a review-1 -m "For lesson 29"
+```
+
+The tag `contract-v1` stays where it was.
+
+If a finding asks for a change, make it in the project's folder, commit it, and begin again with another clone: a report speaks of one commit. If no candidate was accepted in lesson 27, the report says so.
+
+[Exercise 5 of the lab](l28_lab_clean_rebuild.md#exercise-5-your-project-from-a-new-clone) does this step by step.
+
+## Common errors {#common-errors}
+
+**1. To copy the folder, or to send it as a zip, and call that a clean rebuild.**
+
+- *Why it is wrong:* the copy has what the folder has. A copy of `pay`, before the repair, is accepted: it has `Facts.lean`, and it has `.lake`.
+- *Correction:* `git clone`, which starts from the commits.
+
+**2. To repair the clone until it builds.**
+
+- *Why it is wrong:* the clone is right. The commits lack something, and the next clone still fails.
+- *Correction:* `git status --short` and a commit in the working folder, and then another clone ([section&nbsp;1](#c1-status)).
+
+## A frequent question {#a-frequent-question}
+
+**"Is `lake clean` not enough?"**
+
+It answers one of the two questions. After `lake clean` and a build, every built file comes from its source. That was section 2.
+
+But the folder keeps `Facts.lean`, which no commit had, and each change that was not committed. In `pay`, before the repair, `lake clean`, `lake build` and `lake comparator` all pass. For something that somebody else receives, make a clone.
+
+## Exercises
+
+- In the [lab](l28_lab_clean_rebuild.md) you receive a colleague's project. You read a failure, and you have five tasks: *two folders, two answers* (Exercise 1), *what the verdict did not see* (Exercise 2), *repair, rebuild, report* (Exercise 3), *the comparative audit* (Exercise 4) and *your project, from a new clone* (Exercise 5).
+- In the [exercises with solutions](l28_exercises_clean_rebuild.qmd), answer on paper first, a part before you read the next, and run Lean in your `Scratch.lean`:
+    - *The folder and the clone* (Exercises 1 and 2), after section 2.
+    - *What it depends on* (Exercises 3 and 4), after section 3.
+    - *One sentence, three programs* (Exercise 5), after section 4.
+    - *A rebuild without Lean* (Exercise 6), after section 4.
+
+## Summary
+
+| Concept | When | Call / formula |
+|---------------|--------------------------------------|--------------------------------------|
+| **Clean rebuild** | it starts from a commit and from nothing else: a new clone, in a new folder, has the files that the commit has, as the commit has them; there the project is built and judged | `git clone`, `lake build`, `lake comparator` |
+| **What no commit has** | in the working folder, see what a new clone will not have, except a file that a `.gitignore` names; the repair is a commit there, and then another new clone | `git status --short` |
+| **What a clone does not change** | a new clone changes the folder, and not the machine: `lean-toolchain` fixes the release of Lean, and the other tools' releases have to be written down | `lake --version` |
+| **What `.lake` keeps** | Lake does not check that the source gives the built file, so one put there from elsewhere can stay, and comparator reads it | `lake clean`, or a new clone if `.lake` is in no commit |
+| **The contract's imports** | every file of the project that `Contract.lean` imports, directly or through another, is part of the contract: compare it with the tag too | `git diff --name-only contract-v1` |
+| **Package** | somebody else's project that this one uses, named under `[[require]]`; the manifest says, for one taken from a repository, which commit | `"packages": []`: none |
+| **A theorem with no judge** | `comparator.json` does not name it, and no named proof uses it: run its file, and audit it | `#print axioms late_refused` |
+| **A claim with its evidence** | in a report | the sentence, the file with its commit, the command with the release, the output, what stays open |
+| **Comparative audit** | before you compare what three tools say, compare what the three programs do: which inputs, what happens with the others, how each says "no answer" | 5 and 20: 0, no call, -15 |
+
+## Key points
+
+- A new clone has what the commits have: a file that was never added is not there, and a change that was never committed is not there either. `git status --short`, in the working folder, names both, unless a `.gitignore` names the file.
+- Lake compares a source with what it noted at the last build, not with the built file that comparator reads. When a folder and its new clone have the same sources and different verdicts, believe the clone: if `.lake` is in no commit, every built file there comes from its source.
+- The contract is `Contract.lean`, `comparator.json` and every file of the project that `Contract.lean` imports, directly or through another. Compare them all with the tag: comparator reads them as they are today, and trusts them.
+- Comparator judges the theorems that `comparator.json` names. The build and comparator say nothing about `Refused.lean`: run it, and audit each of its theorems.
+- One sentence in three languages is three programs. Before you compare the tools' answers, compare what the programs do with an input that the sentence leaves out.
+
+## Where to go deeper
+
+This is optional: what the lab and the exercises need is on this page.
+
+- **What a check of somebody else's proof has to include:** [Validating a Lean Proof](https://lean-lang.org/doc/reference/4.37.1/ValidatingProofs/), in the Lean reference for this release.
+- **What comparator asks of the folder, the settings and the machine:** `lake comparator --help`, its part REQUIREMENTS.

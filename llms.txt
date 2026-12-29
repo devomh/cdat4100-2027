@@ -85,7 +85,7 @@
 - [L25 · Exercises](https://devomh.github.io/cdat4100-2027/u03_automated_verification/l25_exercises_trusted_base.md)
 - [L25 · Lab](https://devomh.github.io/cdat4100-2027/u03_automated_verification/l25_lab_trusted_base.md)
 
-## Unit IV — AI-Assisted Verification and Project Defense (L26–L27)
+## Unit IV — AI-Assisted Verification and Project Defense (L26–L28)
 
 - [L26 · Attack and freeze a contract](https://devomh.github.io/cdat4100-2027/u04_ai_project/l26_concept_contract_attack.md)
 - [L26 · Exercises](https://devomh.github.io/cdat4100-2027/u04_ai_project/l26_exercises_contract_attack.md)
@@ -93,3 +93,6 @@
 - [L27 · A repair loop with limits](https://devomh.github.io/cdat4100-2027/u04_ai_project/l27_concept_repair_loop.md)
 - [L27 · Exercises](https://devomh.github.io/cdat4100-2027/u04_ai_project/l27_exercises_repair_loop.md)
 - [L27 · Lab](https://devomh.github.io/cdat4100-2027/u04_ai_project/l27_lab_repair_loop.md)
+- [L28 · Clean rebuild and report](https://devomh.github.io/cdat4100-2027/u04_ai_project/l28_concept_clean_rebuild.md)
+- [L28 · Exercises](https://devomh.github.io/cdat4100-2027/u04_ai_project/l28_exercises_clean_rebuild.md)
+- [L28 · Lab](https://devomh.github.io/cdat4100-2027/u04_ai_project/l28_lab_clean_rebuild.md)

@@ -154,7 +154,7 @@ website:
         href: u03_automated_verification/l25_exercises_trusted_base.qmd
       - text: <span class="nav-lnum">L25 · </span>Lab
         href: u03_automated_verification/l25_lab_trusted_base.md
-    - section: Unit IV — AI-Assisted Verification and Project Defense (L26–L27)
+    - section: Unit IV — AI-Assisted Verification and Project Defense (L26–L28)
       contents:
       - text: L26 · Attack and freeze a contract
         href: u04_ai_project/l26_concept_contract_attack.qmd
@@ -168,3 +168,9 @@ website:
         href: u04_ai_project/l27_exercises_repair_loop.qmd
       - text: <span class="nav-lnum">L27 · </span>Lab
         href: u04_ai_project/l27_lab_repair_loop.md
+      - text: L28 · Clean rebuild and report
+        href: u04_ai_project/l28_concept_clean_rebuild.qmd
+      - text: <span class="nav-lnum">L28 · </span>Exercises
+        href: u04_ai_project/l28_exercises_clean_rebuild.qmd
+      - text: <span class="nav-lnum">L28 · </span>Lab
+        href: u04_ai_project/l28_lab_clean_rebuild.md

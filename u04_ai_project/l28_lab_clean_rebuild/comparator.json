@@ -1,0 +1,7 @@
+{
+  "challenge_module": "Contract",
+  "solution_module": "Work",
+  "theorem_names": ["board_waiting", "board_fits", "board_most"],
+  "definition_names": ["board"],
+  "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
+}

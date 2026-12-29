@@ -1,0 +1,443 @@
+---
+title: "Rebuild in a New Clone, and Report What It Shows: exercises"
+unit: "IV"
+lesson: 28
+type: exercises
+tags: [clean rebuild, git clone, lake, comparator, axioms, comparative audit]
+difficulty: intermediate
+lean-project: l28_lab_clean_rebuild
+---
+
+# Rebuild in a New Clone, and Report What It Shows: exercises
+
+> **Concept page:** [Rebuild in a New Clone, and Report What It Shows](l28_concept_clean_rebuild.qmd). Read it first.
+
+Answer each exercise on paper first, and answer a part before you read the next. Then run your Lean in your `Scratch.lean`, the file that you made in [section 3 of the concept page](l28_concept_clean_rebuild.qmd#c3-refused). The proofs need no new tactic.
+
+## The folder and the clone
+
+#### Exercise 1 (Basic)
+
+A project, `ferry`, builds in its folder, and comparator accepts it there. `Work.lean` imports `Tables.lean`, in the last commit and in the folder. In the folder, git says:
+
+~~~text
+$ git status --short
+ M Work.lean
+?? .lake/
+?? Tables.lean
+?? lake-manifest.json
+?? notes.txt
+~~~
+
+**(a)** For each line, what does a new clone have in its place?
+
+**(b)** You run `lake build` in a new clone. Which line of which file stops it?
+
+**(c)** The owner adds and commits `Tables.lean`. A second clone builds, with a warning, and comparator says `error: Illegal axiom detected: 'sorryAx'`. Which of the five lines explains that?
+
+**(d)** Which of the five go in a commit, which never, and for which is it a choice?
+
+::: {.solucion}
+**Answer:** (a) For `Work.lean`, the older text, of the last commit. For the other four, nothing. (b) The `import` of `Tables` in `Work.lean`: `Tables.lean` is not there. (c) <code>&nbsp;M Work.lean</code>: the commit has an older version, with a `sorry`. (d) `Work.lean` and `Tables.lean` go in. `.lake/` never does. `notes.txt` is a choice, and so is `lake-manifest.json` in a project with no package.
+
+**(a)** A new clone has the files that the commit has, as the commit has them ([section 1 of the concept page](l28_concept_clean_rebuild.qmd#c1-status)).
+
+| Line | What it says | In a new clone |
+|--------|--------|--------|
+| <code>&nbsp;M Work.lean</code> | changed after the commit | the older `Work.lean` |
+| `?? .lake/` | git does not have it | nothing |
+| `?? Tables.lean` | git does not have it | nothing |
+| `?? lake-manifest.json` | git does not have it | nothing |
+| `?? notes.txt` | git does not have it | nothing |
+
+**(b)** The older `Work.lean` imports `Tables` too, so Lake looks for `Tables.lean` and does not find it. The owner's folder has the file, so there the build never stops at that line.
+
+**(c)** With `Tables.lean` in a commit, the import works, and the clone shows its second problem. The warning is Lean's, for the `sorry` in the older `Work.lean`. The owner has a finished proof in the folder, and never committed it. The repair is a commit of `Work.lean` in the owner's folder, and then another new clone.
+
+**(d)**
+
+- **They go in:** `Work.lean` and `Tables.lean`. The result needs both.
+- **Never:** `.lake/`. It holds built files. In a commit it would go with each clone, and the clone would no longer start from the sources alone.
+- **A choice:** `notes.txt`, since nothing imports it.
+- **A choice here:** `lake-manifest.json`. With no package, `lake build` writes it again in the clone. With a package, it goes in: it says which commit of the package was taken.
+
+**A mistake to look for:** in (a), "the clone has no `Work.lean`". It has one, in its older form. That is why the second clone builds, and is refused.
+:::
+
+#### Exercise 2 (Intermediate)
+
+A project has the function `fee` of a parking lot. Its owner sends you the whole folder in a zip, `.lake` included. There, `lake build` has no error, and comparator accepts. You also make a new clone of the same commit. In the clone, comparator says:
+
+~~~text
+Challenge and solution theorem statement do not match: 'fee_more'
+~~~
+
+In the zip's folder, git says this, and the project has no `.gitignore`:
+
+~~~text
+$ git status --short
+?? .lake/
+?? lake-manifest.json
+~~~
+
+**(a)** Are the sources the same in the two folders? How do you know?
+
+**(b)** What is different, and how can it change a verdict?
+
+**(c)** Which verdict speaks of the contract that you can read?
+
+**(d)** In the zip's folder, somebody runs `lake build` again "to be sure". What does that change? And `lake clean`, before comparator?
+
+**(e)** The owner says: "Comparator said yes and no to one project, so it has a fault." Judge it.
+
+::: {.solucion}
+**Answer:** (a) Yes: no line has <code>&nbsp;M</code>, and no source has `??`. (b) `.lake`: it has a built file that these sources do not give. (c) The clone's. (d) `lake build` changes nothing. After `lake clean`, comparator answers as in the clone. (e) No fault: comparator asks for a folder with no `.lake` from before, and the zip had one.
+
+**(a)** A source changed after the commit would have a line with <code>&nbsp;M</code>. A source that git does not have would have a line with `??`, since no `.gitignore` hides it. So each source is as the commit has it, and the clone has the same ones.
+
+**(b)** The zip's `.lake` has a built file, of `Contract.lean` or of `Work.lean`, that does not come from these sources. Lake compares each source with what it noted at the last build. The sources are as noted, so Lake leaves the built file, and comparator reads it ([section 2 of the concept page](l28_concept_clean_rebuild.qmd#c2-lake)).
+
+An older build alone does not explain it: with a whole older `.lake`, Lake sees that a source is not as noted, and builds it again. The folder does not say who put the file there, or how.
+
+**(c)** The commit has no `.lake`, so in the clone every built file comes from its source. The clone's verdict is about the text of `Contract.lean` that you can open. The zip's verdict rests on a built file that no source in the folder gives.
+
+**(d)** For `lake build`, nothing has changed: each source is as Lake noted, so the built file stays. `lake clean` takes the built files away. Comparator then builds the sources again, and refuses the work as in the clone.
+
+**(e)** The two runs judged different built files. Comparator's help, in its part REQUIREMENTS, asks for a build with no `.lake` directory from before. The clone met that, and the zip's folder did not.
+
+**A mistake to look for:** "the clone lacks something, so its verdict is wrong". It lacks no source, by (a).
+:::
+
+## What it depends on
+
+#### Exercise 3 (Intermediate)
+
+A project is about a water tank. Its imports:
+
+| File | It imports |
+|-----|-----|
+| `Contract.lean` | `Units` |
+| `Units.lean` | `Scale` |
+| `Work.lean` | `Units` and `Lemmas` |
+| `Lemmas.lean` | `Scale` |
+| `Refused.lean` | nothing |
+
+The contract was frozen with the tag `contract-v1`. Today comparator accepts the work, and git says:
+
+~~~text
+$ git diff --name-only contract-v1
+Lemmas.lean
+Refused.lean
+Scale.lean
+Work.lean
+~~~
+
+**(a)** Which files belong to the contract?
+
+**(b)** Which of the four names asks for a question to the owner? Why not the others?
+
+**(c)** Write the whole `git diff` command that compares the contract with its tag.
+
+**(d)** Here are four faults, one at a time. Who tells you: comparator, the command of (c), or an audit that you make?
+
+1. There is an `axiom` in `Lemmas.lean`, and a proof that the contract asks for uses it.
+2. There is an `axiom` in `Refused.lean`.
+3. A number was changed in `Scale.lean`, and a clause uses that number.
+4. That number is defined again in `Work.lean`, with another value, in the place of its imports.
+
+**(e)** The manifest of another project has an entry under `"packages"`, with a `"rev"`. What is that? When does comparator trust it?
+
+::: {.solucion}
+**Answer:** (a) `Contract.lean`, `comparator.json`, `Units.lean` and `Scale.lean`. (b) `Scale.lean`: the contract rests on it, through `Units.lean`. The others are work done after the freeze. (c) The command is below. (d) (1) Comparator. (2) Your audit. (3) The command of (c). (4) Comparator. (e) It is a package, somebody else's project, and the `"rev"` is the commit of it that was taken. Comparator always trusts it.
+
+**(a)** Follow the `import` lines from `Contract.lean`: it imports `Units`, and `Units.lean` imports `Scale`. `Scale.lean` imports nothing, so the walk ends there. `comparator.json` belongs too: it names the theorems to judge and the axioms to permit. `Lemmas.lean` does not belong: only `Work.lean` imports it.
+
+**(b)** Ask the owner: "What changed in `Scale.lean` after the review, and who reviewed it?" The proofs, the lemmas and the refused candidates are written after the freeze, so a change in those three files is expected.
+
+**(c)**
+
+~~~text
+$ git diff contract-v1 -- Contract.lean comparator.json Units.lean Scale.lean
+~~~
+
+**(d)** [Section 3 of the concept page](l28_concept_clean_rebuild.qmd#c3-who) says who looks at what.
+
+| Fault | Who tells you | Why |
+|--|---|--------|
+| (1) | comparator | "Illegal axiom detected": it follows what the named proofs use, in `Lemmas.lean` too |
+| (2) | your audit | no named proof uses that file; run it, and audit each theorem |
+| (3) | the command of (c) | comparator reads the new number on both sides, so nothing differs |
+| (4) | comparator | "Const does not match": the contract and the work have two values for one name |
+
+Faults (3) and (4) change the same number. In (4) the contract keeps the old value, so the two sides differ. In (3) both sides import the changed file.
+
+**(e)** Comparator's help, in its part REQUIREMENTS, trusts `lakefile.toml`, `lake-manifest.json` and every package that they require. It does not ask which file imports the package. If the contract imports it, what the contract asks rests on it too. So the report names the package and its commit.
+
+**A mistake to look for:** to leave `Scale.lean` out of (a) and (c), since `Contract.lean` does not name it. The command then prints nothing, and the change goes by.
+:::
+
+#### Exercise 4 (Intermediate)
+
+How many sheets of paper do `n` pages need, printed on both sides? The contract has two clauses. `covers f` says that the sheets of `f` have a side for each page. `saves f` says that at most one side stays empty.
+
+This `Refused.lean` has two faulty answers, `short` and `oneEach`, and says that each one breaks a clause:
+
+```{.lean .norun}
+def covers (f : Nat → Nat) : Prop := ∀ n, n ≤ 2 * f n
+
+def saves (f : Nat → Nat) : Prop := ∀ n, 2 * f n ≤ n + 1
+
+def short (n : Nat) : Nat := n / 2
+
+def oneEach (n : Nat) : Nat := n
+
+theorem short_at_3 : ¬ 3 ≤ 2 * short 3 := sorry
+
+theorem short_refused : ¬ covers short := by
+  intro h
+  exact short_at_3 (h 3)
+
+axiom oneEach_big : ∀ n, ¬ 2 * oneEach n ≤ n + 1
+
+theorem oneEach_refused : ¬ saves oneEach := by
+  intro h
+  exact oneEach_big 5 (h 5)
+```
+
+**(a)** Predict what Lean prints for the file as it is.
+
+**(b)** Predict the audits of `short_refused` and `oneEach_refused`.
+
+**(c)** Each debt, `short_at_3` and `oneEach_big`, is a statement. Is it true? Decide with values.
+
+**(d)** Pay both debts: prove what the two theorems need. Audit them again.
+
+::: {.solucion}
+**Answer:** (a) One warning, at `short_at_3`. Lean prints nothing about the `axiom`. (b) `sorryAx` for the first, and `oneEach_big` for the second. (c) `short_at_3` is true. `oneEach_big` is false: 0 breaks it. (d) Prove `short_at_3` as it is. Do not prove `oneEach_big`: change it to the statement at 5 only, and prove that.
+
+**(a)** The file again, with what Lean prints:
+
+```lean
+def covers (f : Nat → Nat) : Prop := ∀ n, n ≤ 2 * f n
+
+def saves (f : Nat → Nat) : Prop := ∀ n, 2 * f n ≤ n + 1
+
+def short (n : Nat) : Nat := n / 2
+
+def oneEach (n : Nat) : Nat := n
+
+theorem short_at_3 : ¬ 3 ≤ 2 * short 3 := sorry
+
+theorem short_refused : ¬ covers short := by
+  intro h
+  exact short_at_3 (h 3)
+
+axiom oneEach_big : ∀ n, ¬ 2 * oneEach n ≤ n + 1
+
+theorem oneEach_refused : ¬ saves oneEach := by
+  intro h
+  exact oneEach_big 5 (h 5)
+```
+
+~~~text
+declaration uses `sorry`
+~~~
+
+The warning is at the theorem with the `sorry`, and not at `short_refused`, which uses it. The `axiom` is a debt too. Lean gives no warning for it, and an audit shows it.
+
+**(b)**
+
+```lean
+#print axioms short_refused
+#print axioms oneEach_refused
+```
+
+~~~text
+'short_refused' depends on axioms: [sorryAx]
+'oneEach_refused' depends on axioms: [oneEach_big]
+~~~
+
+Comparator does not make this audit for you. It judges the theorems that `comparator.json` names, with what their proofs use, and two theorems of a `Refused.lean` are usually not among them ([section 3 of the concept page](l28_concept_clean_rebuild.qmd#c3-refused)).
+
+**(c)** `short 3` is 1, so two sides for three pages: 3 is more than 2, and `short_at_3` is true.
+
+`oneEach_big` speaks of every `n`. It says that $2n$ is never at most $n + 1$:
+
+| `n` | $2n$ | $n+1$ | Is $2n$ more than $n+1$? |
+|--|--|--|---|
+| 0 | 0 | 1 | no |
+| 1 | 2 | 2 | no |
+| 2 | 4 | 3 | yes |
+| 5 | 10 | 6 | yes |
+
+So it is false, at 0 and at 1. No proof can pay this debt as it is written. From a false axiom Lean can prove `False`, and so anything:
+
+```lean
+example : False := oneEach_big 0 (by decide)
+```
+
+**(d)** The proof of `oneEach_refused` uses the axiom at 5 and nowhere else. The statement at 5 is true, since 10 is not at most 6. That is all you need to prove:
+
+```lean
+theorem short_3 : ¬ 3 ≤ 2 * short 3 := by decide
+
+theorem oneEach_5 : ¬ 2 * oneEach 5 ≤ 5 + 1 := by decide
+
+theorem short_paid : ¬ covers short := by
+  intro h
+  exact short_3 (h 3)
+
+theorem oneEach_paid : ¬ saves oneEach := by
+  intro h
+  exact oneEach_5 (h 5)
+
+#print axioms short_paid
+#print axioms oneEach_paid
+```
+
+~~~text
+'short_paid' does not depend on any axioms
+'oneEach_paid' does not depend on any axioms
+~~~
+
+The new names are only for this page: in your `Refused.lean`, put the proofs in the place of the `sorry` and of the `axiom`.
+
+**A mistake to look for:** "`oneEach` does break the clause, so the axiom does no harm". The conclusion is true, and this axiom does not show it: the same axiom proves false conclusions too.
+:::
+
+## One sentence, three programs
+
+#### Exercise 5 (Intermediate)
+
+The sentence: "the whole number halfway between `a` and `b`, rounded down". Three programs were written for it.
+
+In Lean, with a theorem:
+
+```lean
+def mid (a b : Nat) : Nat := (a + b) / 2
+
+theorem mid_between (a b : Nat) (h : a ≤ b) :
+    a ≤ mid a b ∧ mid a b ≤ b := by
+  simp only [mid]
+  omega
+```
+
+In Dafny, a method `Mid` takes `a` and `b`, of type `nat`, and gives `r`, a `nat` too. It has `requires a <= b` and `ensures a <= r <= b`, and its body is `r := (a + b) / 2;`. `dafny verify` finds 0 errors.
+
+In Python, the function's body is `return (a + b) / 2`.
+
+In the first two, `/` gives a whole number. In Python it does not.
+
+**(a)** Compute the three answers for 2 and 6, and for 3 and 4.
+
+**(b)** Does each of the six answers meet the clause, "the answer is from `a` to `b`"? And the sentence?
+
+**(c)** In Python, `(a + b) // 2` rounds down. What does it answer for $-3$ and 0? What do the other two programs do with this call?
+
+**(d)** A report has three claims. Which ones follow?
+
+1. "The three programs meet the same clause, so they give the same answers."
+2. "Lean proved the clause, so the Python program meets it too."
+3. "After the repair of (c), the three agree on the two calls of (a)."
+
+**(e)** What does the clause still let through?
+
+::: {.solucion}
+**Answer:** (a) For 2 and 6: Lean 4, Dafny 4, Python 4.0. For 3 and 4: Lean 3, Dafny 3, Python 3.5. (b) The clause: all six. The sentence: all but 3.5. (c) It answers $-2$. The other two do not take $-3$. (d) Only (3). (e) For example, a function that always answers `a`.
+
+**(a)** The two sums are 8 and 7. Half of 7 is 3.5. Lean and Dafny drop the half, and Python's `/` keeps it.
+
+```lean
+#eval mid 2 6
+#eval mid 3 4
+```
+
+~~~text
+4
+3
+~~~
+
+**(b)** Both 3 and 3.5 are from 3 to 4, so the clause accepts both. The sentence asks for a whole number, and 3.5 is not one. Python's 4.0 is the number 4, written as `/` gives it.
+
+**(c)** Halfway between $-3$ and 0 is $-1.5$, and rounded down it is $-2$. In Lean, `mid (-3) 0` is an error: `mid` takes a `Nat`, and there is no negative `Nat`. In Dafny, `dafny verify` refuses the call: $-3$ is not a `nat`. So for this input one program answers, and two do not take it. A report has to say so ([section 4 of the concept page](l28_concept_clean_rebuild.qmd#c4-table)).
+
+**(d)**
+
+- **(1) does not follow.** For 3 and 4 the clause accepts both 3 and 3.5, and the programs give both.
+- **(2) does not follow.** The theorem is about `mid`, a definition in Lean. The Python program is another text, and its `/` does another thing.
+- **(3) follows.** With `//`, Python answers 4 and 3, as the other two do. The claim says no more than two calls: it says nothing of $-3$ and 0.
+
+**(e)** A function that always answers `a` meets the clause, since `a` is from `a` to `b` when $a \le b$. For 2 and 6 it answers 2, and halfway is 4.
+
+**A mistake to look for:** in (b), "the clause holds, so the sentence does". The clause says less than the sentence.
+:::
+
+## A rebuild without Lean
+
+#### Exercise 6 (Advanced)
+
+In August a school signed a rule: a student with an average of 90 or more is on the list of honor. A secretary's spreadsheet makes the list.
+
+**(a)** The principal opens the secretary's file on her own computer, and reads: "a linked file, `limits`, cannot be found". On the secretary's computer it works. What is this in the words of the lesson? What does the secretary have to hand over, and what does she have to name?
+
+**(b)** With `limits` the list comes out, longer than expected: `limits` has 85. The signed paper is in a drawer. What is here the contract, its import, the tag? Who would have told the principal?
+
+**(c)** A teacher's program makes the list too. Ana has 96, 90, and one exam that she missed, an empty cell. The spreadsheet leaves an empty cell out. The program counts it as 0. Compute the two averages. Which program is wrong?
+
+**(d)** The secretary has put 90 in `limits`. Then she compares the two programs' averages of twelve students, none with an empty cell, and writes: "Both programs were checked and agree, so the list is right." Write the claim with its evidence, and what stays open.
+
+::: {.solucion}
+**Answer:** (a) A working folder with a file that was not handed over. She hands over both files, and names their dates and the spreadsheet program with its release. (b) The rule in the spreadsheet is the contract, `limits` is a file that it imports, and the signed paper is the tag. Nobody would have told her, until somebody compares `limits` with the paper. (c) 93 and 62. Neither is wrong yet: the rule does not say what a missed exam counts. (d) A claim about the averages of twelve students, and not about the list; it is written below.
+
+**(a)** The secretary's computer is the working folder, and the principal's is the new clone. The error names the missing file, as `lake build` names a missing import. The dates stand in the place of a commit: they say which version of each file was opened. In the place of `lean-toolchain` stands the release of the program.
+
+**(b)** The file opened with no error, and a list came out. That is a build, and it does not say that the rule is the signed one. The spreadsheet's rule takes its number from `limits`, so whoever reads the spreadsheet alone does not see the 85. In Exercise 3 this file was `Scale.lean`.
+
+**(c)** With the empty cell left out, there are two grades:
+
+$$
+\begin{aligned}
+\frac{96 + 90}{2} &= \frac{186}{2} \\[6pt]
+&= 93
+\end{aligned}
+$$
+
+With the empty cell as 0, there are three:
+
+$$
+\begin{aligned}
+\frac{96 + 90 + 0}{3} &= \frac{186}{3} \\[6pt]
+&= 62
+\end{aligned}
+$$
+
+The spreadsheet lists Ana, and the program does not. The rule says "average", and says nothing of a missed exam. That is a missing case, as in [lesson 26](l26_concept_contract_attack.qmd). Whoever signed the rule decides it, and then at least one of the two programs needs a repair.
+
+**(d)** For example:
+
+> On these twelve students, the spreadsheet (the dates of both files, the release of its program) and the teacher's program (its date) gave the same averages. The outputs are attached.
+>
+> Open: a student with an empty cell, where the two can differ, and every student outside the twelve.
+
+It has the five things of [section 4 of the concept page](l28_concept_clean_rebuild.qmd#c4-report): the sentence, the files with their versions, what was run, the output, and what stays open. It is no claim about the list. None of the twelve has an empty cell, so the comparison could not show the difference that Ana's grades show.
+
+**A mistake to look for:** in (c), to choose a program, "since a missed exam is a 0" or "since it is not a grade". The rule has to say it.
+:::
+
+## Special cases and common errors
+
+::: {.error-comun}
+**Incorrect:** "`git diff contract-v1 -- Contract.lean comparator.json` prints nothing, so the contract is the frozen one."
+
+The command compares the two files that it names, and no other. In Exercise 3 the changed number was in `Scale.lean`, a file that another file imports. This command prints nothing there, and comparator accepts.
+
+**Correct:** follow the imports first, from `Contract.lean` to the last file of the project. Then name every file of the contract in the command.
+:::
+
+**A special case: a project with no tag.** A new clone still shows whether the project builds, and what comparator says today. In the clone, this command shows how the contract changed, commit by commit:
+
+~~~text
+$ git log -p -- Contract.lean comparator.json
+~~~
+
+Add each file of the project that the contract imports. You then see every version that was committed, but nothing says which one was the reviewed one. Write that in the report, among the things that stay open.
